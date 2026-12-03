@@ -144,20 +144,15 @@ public final class StorageDataFoundation {
                     appendManifestItems(model, manifest);
                 }
             }
-            if (legacy) {
-                for (var value : root.getListOrEmpty("items")) {
-                    if (!(value instanceof CompoundTag entry) || entry.getIntOr("dataVersion", 0) <= 0) {
-                        throw new IllegalStateException(
-                                "Old index has an item with an unknown source data version. Restore an index or backup with its original dataVersion; original files are preserved.");
-                    }
-                }
-            }
             sanitizeSavedIndex(model);
             if (legacy) {
                 this.manifests.clear();
                 this.pageIndex = null;
-                this.saveSavedIndex(model);
-                this.backupSavedStorage("before-schema-5", true);
+                int skipped = this.saveSavedIndex(model, root);
+                Path backup = this.backupSavedStorage("before-schema-5", true);
+                if (skipped > 0) {
+                    LOGGER.warn("Skipping {} legacy storage entries with missing item data. Original storage backup: {}", skipped, backup);
+                }
             } else {
                 this.pageIndex = savedIndexToTag(model);
                 this.loadedRevision = revision;
@@ -171,9 +166,21 @@ public final class StorageDataFoundation {
     }
 
     public void saveSavedIndex(SavedIndexFileModel model) {
-        this.transaction(() -> {
+        this.saveSavedIndex(model, null);
+    }
+
+    private int saveSavedIndex(SavedIndexFileModel model, CompoundTag legacyIndex) {
+        return this.transaction(() -> {
             this.validateCachedPageIndex();
             sanitizeSavedIndex(model);
+            Set<String> missingLegacyItems = legacyIndex == null ? Set.of() : new HashSet<>();
+            Set<String> unversionedLegacyItems = legacyIndex == null ? Set.of() : new HashSet<>();
+            if (legacyIndex != null) {
+                for (var value : legacyIndex.getListOrEmpty("items")) {
+                    CompoundTag entry = (CompoundTag) value;
+                    if (entry.getIntOr("dataVersion", 0) <= 0) unversionedLegacyItems.add(entry.getStringOr("id", ""));
+                }
+            }
             Map<String, List<SavedIndexItemEntry>> items = new LinkedHashMap<>();
             for (SavedIndexItemEntry item : model.items)
                 items.computeIfAbsent(item.chunkId, ignored -> new ArrayList<>()).add(item);
@@ -197,8 +204,20 @@ public final class StorageDataFoundation {
                             || previousVersions.getOrDefault(entry.slotInChunk, -1) != entry.dataVersion || entry.contentHash == null
                             || entry.contentHash.isBlank() || entry.contentHashWithoutCount == null || entry.contentHashWithoutCount.isBlank()) {
                         if (chunk == null) chunk = this.readSavedChunk(page.chunkId);
-                        CompoundTag raw = chunk.getCompoundOrEmpty("slot_" + entry.slotInChunk).getCompoundOrEmpty("item");
-                        if (raw.isEmpty()) throw new IllegalStateException("Saved chunk item is missing: " + entry.id);
+                        String slotKey = "slot_" + entry.slotInChunk;
+                        CompoundTag raw = chunk.getCompoundOrEmpty(slotKey).getCompoundOrEmpty("item");
+                        if (raw.isEmpty()) {
+                            if (legacyIndex == null || !isMissingLegacyItem(chunk, slotKey, entry.id)) {
+                                throw new IllegalStateException("Saved chunk item is missing: " + entry.id);
+                            }
+                            chunk.remove(slotKey);
+                            missingLegacyItems.add(entry.id);
+                            continue;
+                        }
+                        if (unversionedLegacyItems.contains(entry.id)) {
+                            throw new IllegalStateException(
+                                    "Old index has an item with an unknown source data version. Restore an index or backup with its original dataVersion; original files are preserved.");
+                        }
                         entry.contentHash = SavedItemContentHash.hash(raw, entry.dataVersion, true);
                         entry.contentHashWithoutCount = SavedItemContentHash.hash(raw, entry.dataVersion, false);
                     }
@@ -214,13 +233,22 @@ public final class StorageDataFoundation {
                     this.transactions.writeChecked(this.paths.chunkFile(page.chunkId), chunk);
                 }
             }
+            if (!missingLegacyItems.isEmpty()) model.items.removeIf(entry -> missingLegacyItems.contains(entry.id));
             CompoundTag index = savedIndexToTag(model);
             if (!index.equals(this.pageIndex)) this.transactions.write(this.paths.savedIndexFile(), index);
             this.manifests.clear();
             this.manifests.putAll(next);
             this.pageIndex = index;
-            return null;
+            return missingLegacyItems.size();
         });
+    }
+
+    private static boolean isMissingLegacyItem(CompoundTag chunk, String slotKey, String id) {
+        var value = chunk.get(slotKey);
+        if (value == null) return true;
+        if (!(value instanceof CompoundTag slot) || !id.equals(slot.getStringOr("id", ""))) return false;
+        var item = slot.get("item");
+        return item == null || item instanceof CompoundTag payload && payload.isEmpty();
     }
 
     <T> T transaction(Supplier<T> action) {
