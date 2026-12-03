@@ -96,8 +96,7 @@ public final class TextComponentUtil {
         return toMarkup(parseMarkup(markup.toString()));
     }
 
-    private static Component parseMarkupInternal(
-            String input, boolean parseEventTokens, boolean parseObjectTokens, boolean preserveEventTokens) {
+    private static Component parseMarkupInternal(String input, boolean parseEventTokens, boolean parseObjectTokens, boolean preserveEventTokens) {
         MutableComponent root = Component.empty();
         if (input == null || input.isEmpty()) {
             return root;
@@ -119,8 +118,7 @@ public final class TextComponentUtil {
             }
             if (input.startsWith(TOKEN_FONT_OPEN, index)) {
                 int end = input.indexOf(TOKEN_SUFFIX, index + TOKEN_FONT_OPEN.length());
-                Identifier font =
-                        end < 0 ? null : Identifier.tryParse(input.substring(index + TOKEN_FONT_OPEN.length(), end));
+                Identifier font = end < 0 ? null : Identifier.tryParse(input.substring(index + TOKEN_FONT_OPEN.length(), end));
                 if (font != null) {
                     flushWithEvents(root, buffer, style, clickStack, hoverStack);
                     style = style.withFont(new FontDescription.Resource(font));
@@ -128,8 +126,7 @@ public final class TextComponentUtil {
                     continue;
                 }
             }
-            int tokenEnd = tryConsumeToken(
-                    input, index, root, buffer, style, clickStack, hoverStack, parseEventTokens, parseObjectTokens);
+            int tokenEnd = tryConsumeToken(input, index, root, buffer, style, clickStack, hoverStack, parseEventTokens, parseObjectTokens);
             if (tokenEnd >= 0) {
                 index = tokenEnd;
                 continue;
@@ -186,20 +183,17 @@ public final class TextComponentUtil {
         return collapseEmptyRoot(root);
     }
 
-    public static Component applyLineStyle(
-            Component component, ItemEditorState.TextStyleDraft styleDraft, List<ValidationMessage> messages) {
+    public static Component applyLineStyle(Component component, ItemEditorState.TextStyleDraft styleDraft, List<ValidationMessage> messages) {
         Style style = component.getStyle();
 
         if (!styleDraft.colorHex.isBlank()) {
-            Integer color = ValidationUtil.parseColor(
-                    styleDraft.colorHex, ItemEditorText.str("display.lore.color_title"), messages);
+            Integer color = ValidationUtil.parseColor(styleDraft.colorHex, ItemEditorText.str("display.lore.color_title"), messages);
             if (color != null) {
                 style = style.withColor(color);
             }
         }
         if (!styleDraft.shadowColorHex.isBlank()) {
-            Integer color = ValidationUtil.parseColor(
-                    styleDraft.shadowColorHex, ItemEditorText.str("text.shadow_color"), messages);
+            Integer color = ValidationUtil.parseColor(styleDraft.shadowColorHex, ItemEditorText.str("text.shadow_color"), messages);
             if (color != null) {
                 style = style.withShadowColor(color | 0xFF000000);
             }
@@ -213,8 +207,7 @@ public final class TextComponentUtil {
         return component.copy().withStyle(style);
     }
 
-    public static Component parseStyledLine(
-            String rawText, ItemEditorState.TextStyleDraft styleDraft, List<ValidationMessage> messages) {
+    public static Component parseStyledLine(String rawText, ItemEditorState.TextStyleDraft styleDraft, List<ValidationMessage> messages) {
         Component component = parseMarkup(rawText);
         if (containsStructuredToken(rawText) || containsFormattingCode(rawText)) {
             return component;
@@ -249,6 +242,19 @@ public final class TextComponentUtil {
         return copy;
     }
 
+    public static Component stripBaseSignColor(Component line, int baseColor) {
+        Style style = line.getStyle();
+        TextColor color = style.getColor();
+        if (color != null && color.getValue() == baseColor) {
+            style = style.withColor((TextColor) null);
+        }
+        MutableComponent rebuilt = MutableComponent.create(line.getContents()).withStyle(style);
+        for (Component sibling : line.getSiblings()) {
+            rebuilt.append(stripBaseSignColor(sibling, baseColor));
+        }
+        return rebuilt;
+    }
+
     public static boolean sameVisibleContent(Component first, Component second) {
         List<StyledChunk> firstChunks = flatten(first == null ? Component.empty() : first);
         List<StyledChunk> secondChunks = flatten(second == null ? Component.empty() : second);
@@ -276,10 +282,7 @@ public final class TextComponentUtil {
         if (input == null || input.isEmpty()) {
             return false;
         }
-        return input.contains(TOKEN_CLICK_OPEN)
-                || input.contains(TOKEN_CLICK_CLOSE)
-                || input.contains(TOKEN_HOVER_OPEN)
-                || input.contains(TOKEN_HOVER_CLOSE);
+        return input.contains(TOKEN_CLICK_OPEN) || input.contains(TOKEN_CLICK_CLOSE) || input.contains(TOKEN_HOVER_OPEN) || input.contains(TOKEN_HOVER_CLOSE);
     }
 
     public static boolean containsFormattingCode(String input) {
@@ -352,14 +355,10 @@ public final class TextComponentUtil {
         if (code == '$' && index + 9 < input.length() && isShadowHexColor(input.substring(index + 2, index + 10))) {
             return 10;
         }
-        if (code == '#'
-                && index + 7 < input.length()
-                && ValidationUtil.isHexColor(input.substring(index + 2, index + 8))) {
+        if (code == '#' && index + 7 < input.length() && ValidationUtil.isHexColor(input.substring(index + 2, index + 8))) {
             return 8;
         }
-        if ((code == 'x' || code == 'X')
-                && index + 13 < input.length()
-                && parseLegacyHex(input, index, prefix) != null) {
+        if ((code == 'x' || code == 'X') && index + 13 < input.length() && parseLegacyHex(input, index, prefix) != null) {
             return 14;
         }
         return ChatFormatting.getByCode(code) != null || code == prefix ? 2 : -1;
@@ -389,11 +388,8 @@ public final class TextComponentUtil {
         if (normalizedKey.isEmpty()) {
             return "";
         }
-        Object[] args = existing == null
-                ? TranslatableContents.NO_ARGS
-                : existing.contents().getArgs();
-        return translationToken(new TranslatableContents(
-                normalizedKey, fallback == null || fallback.isBlank() ? null : fallback, args));
+        Object[] args = existing == null ? TranslatableContents.NO_ARGS : existing.contents().getArgs();
+        return translationToken(new TranslatableContents(normalizedKey, fallback == null || fallback.isBlank() ? null : fallback, args));
     }
 
     public static TranslationTokenData translationTokenData(String source) {
@@ -404,8 +400,7 @@ public final class TextComponentUtil {
         if (tokenLength != source.length()) {
             return null;
         }
-        ObjectToken token = parseTranslationToken(
-                source.substring(TOKEN_TRANSLATE_OPEN.length(), source.length() - TOKEN_SUFFIX.length()));
+        ObjectToken token = parseTranslationToken(source.substring(TOKEN_TRANSLATE_OPEN.length(), source.length() - TOKEN_SUFFIX.length()));
         if (token == null || !(token.component().getContents() instanceof TranslatableContents contents)) {
             return null;
         }
@@ -573,8 +568,7 @@ public final class TextComponentUtil {
         return out.toString();
     }
 
-    private static boolean shouldPreserveEventChunkBoundary(
-            Style current, Style next, char prefix, boolean legacyPaletteOnly) {
+    private static boolean shouldPreserveEventChunkBoundary(Style current, Style next, char prefix, boolean legacyPaletteOnly) {
         if (current == null || next == null) {
             return false;
         }
@@ -620,16 +614,8 @@ public final class TextComponentUtil {
         return true;
     }
 
-    private static int tryConsumeToken(
-            String input,
-            int index,
-            MutableComponent root,
-            StringBuilder buffer,
-            Style currentStyle,
-            ArrayDeque<ClickEvent> clickStack,
-            ArrayDeque<HoverEvent> hoverStack,
-            boolean parseEventTokens,
-            boolean parseObjectTokens) {
+    private static int tryConsumeToken(String input, int index, MutableComponent root, StringBuilder buffer, Style currentStyle,
+            ArrayDeque<ClickEvent> clickStack, ArrayDeque<HoverEvent> hoverStack, boolean parseEventTokens, boolean parseObjectTokens) {
         if (!input.startsWith(TOKEN_PREFIX, index)) {
             return -1;
         }
@@ -744,32 +730,22 @@ public final class TextComponentUtil {
     }
 
     private static Component collapseEmptyRoot(MutableComponent root) {
-        if (!Style.EMPTY.equals(root.getStyle())
-                || root.getSiblings().size() != 1
-                || !isContentsEmpty(root.getContents())) {
+        if (!Style.EMPTY.equals(root.getStyle()) || root.getSiblings().size() != 1 || !isContentsEmpty(root.getContents())) {
             return root;
         }
         return root.getSiblings().getFirst().copy();
     }
 
     private static boolean isContentsEmpty(ComponentContents contents) {
-        return contents.visit(chunk -> chunk.isEmpty() ? Optional.empty() : Optional.of(Boolean.TRUE))
-                .isEmpty();
+        return contents.visit(chunk -> chunk.isEmpty() ? Optional.empty() : Optional.of(Boolean.TRUE)).isEmpty();
     }
 
     private static boolean isObjectToken(String token) {
-        return token.startsWith("translate:")
-                || token.startsWith("head:")
-                || token.startsWith("head_texture:")
-                || token.startsWith("sprite:");
+        return token.startsWith("translate:") || token.startsWith("head:") || token.startsWith("head_texture:") || token.startsWith("sprite:");
     }
 
     private static boolean isRenderableToken(String token) {
-        return isObjectToken(token)
-                || "/click".equals(token)
-                || "/hover".equals(token)
-                || token.startsWith("click:")
-                || token.startsWith("hover:");
+        return isObjectToken(token) || "/click".equals(token) || "/hover".equals(token) || token.startsWith("click:") || token.startsWith("hover:");
     }
 
     private static ClickEvent parseClickToken(String payload) {
@@ -851,10 +827,8 @@ public final class TextComponentUtil {
         String[] parts = split.payload().split(":", 2);
         String playerName = parts.length > 0 ? unescapeTokenValue(parts[0]).trim() : "";
         if (playerName.isBlank()) return null;
-        boolean hat = parts.length > 1
-                && "true".equalsIgnoreCase(unescapeTokenValue(parts[1]).trim());
-        return new ObjectToken(
-                Component.object(new PlayerSprite(ResolvableProfile.createUnresolved(playerName), hat)), split.color());
+        boolean hat = parts.length > 1 && "true".equalsIgnoreCase(unescapeTokenValue(parts[1]).trim());
+        return new ObjectToken(Component.object(new PlayerSprite(ResolvableProfile.createUnresolved(playerName), hat)), split.color());
     }
 
     private static ObjectToken parseHeadTextureToken(String payload) {
@@ -865,25 +839,20 @@ public final class TextComponentUtil {
         }
 
         String body = split.payload().substring(0, hatSeparator);
-        String hatRaw =
-                unescapeTokenValue(split.payload().substring(hatSeparator + 1).trim());
+        String hatRaw = unescapeTokenValue(split.payload().substring(hatSeparator + 1).trim());
         int textureSeparator = body.indexOf(':');
         if (textureSeparator < 0) {
             return null;
         }
 
-        String textureValue =
-                unescapeTokenValue(body.substring(0, textureSeparator).trim());
-        String textureSignature =
-                unescapeTokenValue(body.substring(textureSeparator + 1).trim());
+        String textureValue = unescapeTokenValue(body.substring(0, textureSeparator).trim());
+        String textureSignature = unescapeTokenValue(body.substring(textureSeparator + 1).trim());
         if (textureValue.isBlank()) {
             return null;
         }
 
         boolean hat = "true".equalsIgnoreCase(hatRaw);
-        return new ObjectToken(
-                Component.object(new PlayerSprite(profileFromTextures(textureValue, textureSignature), hat)),
-                split.color());
+        return new ObjectToken(Component.object(new PlayerSprite(profileFromTextures(textureValue, textureSignature), hat)), split.color());
     }
 
     private static ObjectToken parseSpriteToken(String payload) {
@@ -898,10 +867,8 @@ public final class TextComponentUtil {
             return null;
         }
 
-        Identifier atlas = Identifier.tryParse(
-                unescapeTokenValue(raw.substring(0, pipeSeparator)).trim());
-        Identifier sprite = Identifier.tryParse(
-                unescapeTokenValue(raw.substring(pipeSeparator + 1)).trim());
+        Identifier atlas = Identifier.tryParse(unescapeTokenValue(raw.substring(0, pipeSeparator)).trim());
+        Identifier sprite = Identifier.tryParse(unescapeTokenValue(raw.substring(pipeSeparator + 1)).trim());
         if (atlas == null || sprite == null) return null;
         return new ObjectToken(Component.object(new AtlasSprite(atlas, sprite)), split.color());
     }
@@ -913,10 +880,7 @@ public final class TextComponentUtil {
 
     private static Component parseEncodedTranslation(String value) {
         try {
-            Component component = ComponentSerialization.CODEC
-                    .parse(JsonOps.INSTANCE, JsonParser.parseString(value))
-                    .result()
-                    .orElse(null);
+            Component component = ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString(value)).result().orElse(null);
             return component != null && component.getContents() instanceof TranslatableContents ? component : null;
         } catch (Exception ignored) {
             return null;
@@ -928,19 +892,14 @@ public final class TextComponentUtil {
             return "";
         }
         return switch (clickEvent) {
-            case ClickEvent.OpenUrl(var uri) ->
-                TOKEN_CLICK_OPEN + "open_url:" + escapeTokenValue(uri.toString()) + TOKEN_SUFFIX;
-            case ClickEvent.RunCommand(var command) ->
-                TOKEN_CLICK_OPEN + "run_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
-            case ClickEvent.SuggestCommand(var command) ->
-                TOKEN_CLICK_OPEN + "suggest_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
-            case ClickEvent.CopyToClipboard(var value) ->
-                TOKEN_CLICK_OPEN + "copy_to_clipboard:" + escapeTokenValue(value) + TOKEN_SUFFIX;
+            case ClickEvent.OpenUrl(var uri) -> TOKEN_CLICK_OPEN + "open_url:" + escapeTokenValue(uri.toString()) + TOKEN_SUFFIX;
+            case ClickEvent.RunCommand(var command) -> TOKEN_CLICK_OPEN + "run_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
+            case ClickEvent.SuggestCommand(var command) -> TOKEN_CLICK_OPEN + "suggest_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
+            case ClickEvent.CopyToClipboard(var value) -> TOKEN_CLICK_OPEN + "copy_to_clipboard:" + escapeTokenValue(value) + TOKEN_SUFFIX;
             case ClickEvent.ChangePage(var page) -> TOKEN_CLICK_OPEN + "change_page:" + page + TOKEN_SUFFIX;
             case ClickEvent.Custom(var id, var payload) -> {
                 StringBuilder customPayload = new StringBuilder(escapeEventField(id.toString()));
-                payload.map(TextComponentUtil::serializeTagPayload)
-                        .filter(text -> !text.isBlank())
+                payload.map(TextComponentUtil::serializeTagPayload).filter(text -> !text.isBlank())
                         .ifPresent(text -> customPayload.append('|').append(escapeEventField(text)));
                 yield TOKEN_CLICK_OPEN + "custom:" + customPayload + TOKEN_SUFFIX;
             }
@@ -967,14 +926,9 @@ public final class TextComponentUtil {
             }
             case HoverEvent.ShowEntity(var entityInfo) -> {
                 Identifier entityId = BuiltInRegistries.ENTITY_TYPE.getKey(entityInfo.type);
-                StringBuilder encoded = new StringBuilder()
-                        .append(escapeEventField(entityId.toString()))
-                        .append('|')
+                StringBuilder encoded = new StringBuilder().append(escapeEventField(entityId.toString())).append('|')
                         .append(escapeEventField(entityInfo.uuid.toString()));
-                entityInfo
-                        .name
-                        .map(component -> toFormattedString(component, prefix, legacyPaletteOnly))
-                        .filter(text -> !text.isBlank())
+                entityInfo.name.map(component -> toFormattedString(component, prefix, legacyPaletteOnly)).filter(text -> !text.isBlank())
                         .ifPresent(text -> encoded.append('|').append(escapeEventField(text)));
                 yield TOKEN_HOVER_OPEN + "show_entity:" + encoded + TOKEN_SUFFIX;
             }
@@ -1039,8 +993,7 @@ public final class TextComponentUtil {
         if (entityId == null) {
             return null;
         }
-        EntityType<?> entityType =
-                BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
+        EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         if (entityType == null) {
             return null;
         }
@@ -1123,13 +1076,7 @@ public final class TextComponentUtil {
             case PlayerSprite(var player, var hat) -> {
                 ProfileTextures textures = extractProfileTextures(player);
                 if (textures != null) {
-                    yield TOKEN_HEAD_TEXTURE_OPEN
-                            + escapeTokenValue(textures.value())
-                            + ":"
-                            + escapeTokenValue(textures.signature())
-                            + ":"
-                            + hat
-                            + colorSuffix
+                    yield TOKEN_HEAD_TEXTURE_OPEN + escapeTokenValue(textures.value()) + ":" + escapeTokenValue(textures.signature()) + ":" + hat + colorSuffix
                             + TOKEN_SUFFIX;
                 }
                 String name = player.name().orElseGet(() -> {
@@ -1142,36 +1089,23 @@ public final class TextComponentUtil {
                 yield Component.object(objectContents.contents()).getString();
             }
             case AtlasSprite(var atlas, var sprite) ->
-                TOKEN_SPRITE_OPEN
-                        + escapeTokenValue(atlas.toString())
-                        + "|"
-                        + escapeTokenValue(sprite.toString())
-                        + colorSuffix
-                        + TOKEN_SUFFIX;
+                TOKEN_SPRITE_OPEN + escapeTokenValue(atlas.toString()) + "|" + escapeTokenValue(sprite.toString()) + colorSuffix + TOKEN_SUFFIX;
             default -> Component.object(objectContents.contents()).getString();
         };
     }
 
     private static String translationToken(TranslatableContents contents) {
-        return ComponentSerialization.CODEC
-                .encodeStart(JsonOps.INSTANCE, MutableComponent.create(contents))
-                .result()
-                .map(Object::toString)
-                .map(TextComponentUtil::escapeTokenValue)
-                .map(value -> TOKEN_TRANSLATE_OPEN + value + TOKEN_SUFFIX)
-                .orElse("");
+        return ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, MutableComponent.create(contents)).result().map(Object::toString)
+                .map(TextComponentUtil::escapeTokenValue).map(value -> TOKEN_TRANSLATE_OPEN + value + TOKEN_SUFFIX).orElse("");
     }
 
     private static ProfileTextures extractProfileTextures(ResolvableProfile profile) {
         if (profile == null) {
             return null;
         }
-        return profile.partialProfile().properties().get("textures").stream()
-                .findFirst()
-                .map(property -> new ProfileTextures(
-                        Objects.toString(property.value(), ""), Objects.toString(property.signature(), "")))
-                .filter(textures -> !textures.value().isBlank())
-                .orElse(null);
+        return profile.partialProfile().properties().get("textures").stream().findFirst()
+                .map(property -> new ProfileTextures(Objects.toString(property.value(), ""), Objects.toString(property.signature(), "")))
+                .filter(textures -> !textures.value().isBlank()).orElse(null);
     }
 
     private static ResolvableProfile profileFromTextures(String textureValue, String textureSignature) {
@@ -1186,10 +1120,7 @@ public final class TextComponentUtil {
         propertyTags.add(texture);
         profileTag.put("properties", propertyTags);
 
-        return ResolvableProfile.CODEC
-                .parse(NbtOps.INSTANCE, profileTag)
-                .result()
-                .orElseThrow();
+        return ResolvableProfile.CODEC.parse(NbtOps.INSTANCE, profileTag).result().orElseThrow();
     }
 
     private static List<StyledChunk> flatten(Component component) {
@@ -1260,8 +1191,7 @@ public final class TextComponentUtil {
         return style.withClickEvent(null).withHoverEvent(null);
     }
 
-    private static Style styleWithEvents(
-            Style style, ArrayDeque<ClickEvent> clickStack, ArrayDeque<HoverEvent> hoverStack) {
+    private static Style styleWithEvents(Style style, ArrayDeque<ClickEvent> clickStack, ArrayDeque<HoverEvent> hoverStack) {
         ClickEvent clickEvent = clickStack.peekLast();
         HoverEvent hoverEvent = hoverStack.peekLast();
         if (clickEvent != null) style = style.withClickEvent(clickEvent);
@@ -1269,17 +1199,12 @@ public final class TextComponentUtil {
         return style;
     }
 
-    private static void flushWithEvents(
-            MutableComponent root,
-            StringBuilder buffer,
-            Style style,
-            ArrayDeque<ClickEvent> clickStack,
+    private static void flushWithEvents(MutableComponent root, StringBuilder buffer, Style style, ArrayDeque<ClickEvent> clickStack,
             ArrayDeque<HoverEvent> hoverStack) {
         flush(root, buffer, styleWithEvents(style, clickStack, hoverStack));
     }
 
-    private static void appendStyle(
-            StringBuilder builder, Style style, char prefix, boolean legacyPaletteOnly, Style previousStyle) {
+    private static void appendStyle(StringBuilder builder, Style style, char prefix, boolean legacyPaletteOnly, Style previousStyle) {
         if (requiresStyleReset(previousStyle, style)) {
             builder.append(prefix).append('r');
         }
@@ -1299,10 +1224,8 @@ public final class TextComponentUtil {
         if (style.isUnderlined()) builder.append(prefix).append('n');
         if (style.isStrikethrough()) builder.append(prefix).append('m');
         if (style.isObfuscated()) builder.append(prefix).append('k');
-        if (!legacyPaletteOnly
-                && style.getFont() instanceof FontDescription.Resource font
-                && (!font.equals(previousStyle.getFont())
-                        || requiresStyleReset(previousStyle, style) && !font.equals(FontDescription.DEFAULT))) {
+        if (!legacyPaletteOnly && style.getFont() instanceof FontDescription.Resource font
+                && (!font.equals(previousStyle.getFont()) || requiresStyleReset(previousStyle, style) && !font.equals(FontDescription.DEFAULT))) {
             builder.append(TOKEN_FONT_OPEN).append(font.id()).append(TOKEN_SUFFIX);
         }
     }
@@ -1326,18 +1249,12 @@ public final class TextComponentUtil {
         if (previousStyle.isObfuscated() && !nextStyle.isObfuscated()) {
             return true;
         }
-        return previousStyle.getColor() != null && nextStyle.getColor() == null
-                || previousStyle.getShadowColor() != null && nextStyle.getShadowColor() == null;
+        return previousStyle.getColor() != null && nextStyle.getColor() == null || previousStyle.getShadowColor() != null && nextStyle.getShadowColor() == null;
     }
 
     private static boolean isLegacyStyleEmpty(Style style) {
-        return style.getColor() == null
-                && style.getShadowColor() == null
-                && !style.isBold()
-                && !style.isItalic()
-                && !style.isUnderlined()
-                && !style.isStrikethrough()
-                && !style.isObfuscated();
+        return style.getColor() == null && style.getShadowColor() == null && !style.isBold() && !style.isItalic() && !style.isUnderlined()
+                && !style.isStrikethrough() && !style.isObfuscated();
     }
 
     private static ChatFormatting findLegacyColor(TextColor color, boolean approximate) {
@@ -1376,18 +1293,14 @@ public final class TextComponentUtil {
         String hex = String.format(Locale.ROOT, "%06X", color & 0xFFFFFF);
         if (prefix == SECTION_SIGN) {
             builder.append(prefix).append('x');
-            for (int i = 0; i < hex.length(); i++) builder.append(prefix).append(hex.charAt(i));
+            for (int i = 0; i < hex.length(); i++)
+                builder.append(prefix).append(hex.charAt(i));
         } else {
             builder.append(prefix).append('#').append(hex);
         }
     }
 
-    private static void appendEscapedChunkText(
-            StringBuilder out,
-            String text,
-            char prefix,
-            ClickEvent activeClick,
-            HoverEvent activeHover,
+    private static void appendEscapedChunkText(StringBuilder out, String text, char prefix, ClickEvent activeClick, HoverEvent activeHover,
             boolean legacyPaletteOnly) {
         if (text.isEmpty()) {
             return;
@@ -1418,8 +1331,7 @@ public final class TextComponentUtil {
         }
     }
 
-    private static void appendOpenEvents(
-            StringBuilder out, ClickEvent activeClick, HoverEvent activeHover, char prefix, boolean legacyPaletteOnly) {
+    private static void appendOpenEvents(StringBuilder out, ClickEvent activeClick, HoverEvent activeHover, char prefix, boolean legacyPaletteOnly) {
         if (activeClick != null) {
             String openClick = openClickToken(activeClick);
             if (!openClick.isBlank()) {
@@ -1447,11 +1359,7 @@ public final class TextComponentUtil {
 
     private static String escapeTokenValue(String value) {
         if (value == null || value.isEmpty()) return "";
-        return value.replace("\\", "\\\\")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("]", "\\]")
-                .replace("[", "\\[");
+        return value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("]", "\\]").replace("[", "\\[");
     }
 
     private static String unescapeTokenValue(String value) {
@@ -1461,12 +1369,11 @@ public final class TextComponentUtil {
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             if (escaped) {
-                out.append(
-                        switch (c) {
-                            case 'n' -> '\n';
-                            case 'r' -> '\r';
-                            default -> c;
-                        });
+                out.append(switch (c) {
+                    case 'n' -> '\n';
+                    case 'r' -> '\r';
+                    default -> c;
+                });
                 escaped = false;
             } else if (c == '\\') {
                 escaped = true;
@@ -1481,30 +1388,13 @@ public final class TextComponentUtil {
     private record StyledChunk(String text, Style style) {}
 
     private static VisibleStyle visibleStyle(Style style) {
-        return new VisibleStyle(
-                style.getColor() == null ? null : style.getColor().getValue(),
-                style.getShadowColor(),
-                style.isBold(),
-                style.isItalic(),
-                style.isUnderlined(),
-                style.isStrikethrough(),
-                style.isObfuscated(),
-                style.getFont(),
-                serializableClickEvent(style.getClickEvent()),
+        return new VisibleStyle(style.getColor() == null ? null : style.getColor().getValue(), style.getShadowColor(), style.isBold(), style.isItalic(),
+                style.isUnderlined(), style.isStrikethrough(), style.isObfuscated(), style.getFont(), serializableClickEvent(style.getClickEvent()),
                 serializableHoverEvent(style.getHoverEvent(), '&', false));
     }
 
-    private record VisibleStyle(
-            Integer color,
-            Integer shadowColor,
-            boolean bold,
-            boolean italic,
-            boolean underlined,
-            boolean strikethrough,
-            boolean obfuscated,
-            FontDescription font,
-            ClickEvent clickEvent,
-            HoverEvent hoverEvent) {}
+    private record VisibleStyle(Integer color, Integer shadowColor, boolean bold, boolean italic, boolean underlined, boolean strikethrough, boolean obfuscated,
+            FontDescription font, ClickEvent clickEvent, HoverEvent hoverEvent) {}
 
     private record ProfileTextures(String value, String signature) {}
 

@@ -70,20 +70,15 @@ public final class EditorSearchDialog {
     private static JsonObject loadEnglish() {
         try (var stream = EditorSearchDialog.class.getResourceAsStream("/assets/itemeditor/lang/en_us.json")) {
             if (stream == null) return new JsonObject();
-            return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
-                    .getAsJsonObject();
+            return JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
         } catch (IOException exception) {
             return new JsonObject();
         }
     }
 
     public static String normalize(String value) {
-        return Normalizer.normalize(value, Normalizer.Form.NFKD)
-                .replaceAll("\\p{M}+", "")
-                .replaceAll("([a-z])([A-Z])", "$1 $2")
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]+", " ")
-                .trim();
+        return Normalizer.normalize(value, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "").replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
     public static int score(String label, String terms, String query) {
@@ -161,13 +156,11 @@ public final class EditorSearchDialog {
                 }
 
                 @Override
-                public void drawFocusHighlight(
-                        OwoUIGraphics graphics, int mouseX, int mouseY, float partialTicks, float delta) {}
+                public void drawFocusHighlight(OwoUIGraphics graphics, int mouseX, int mouseY, float partialTicks, float delta) {}
             };
             row.gap(4);
             row.verticalAlignment(VerticalAlignment.CENTER);
-            row.padding(Insets.vertical(UiFactory.scaledPixels(4))
-                    .withLeft(UiFactory.scaledPixels(8 * Math.min(3, node.path.size() - 1)))
+            row.padding(Insets.vertical(UiFactory.scaledPixels(4)).withLeft(UiFactory.scaledPixels(8 * Math.min(3, node.path.size() - 1)))
                     .withRight(UiFactory.scaledPixels(4)));
             boolean branch = !node.children.isEmpty();
             Component pathTooltip = Component.literal(String.join(" > ", node.path));
@@ -184,17 +177,14 @@ public final class EditorSearchDialog {
                 toggle.tooltip(pathTooltip);
                 row.mouseDown().subscribe((click, doubled) -> {
                     double left = toggle.x() - row.x();
-                    if (click.button() != InputConstants.MOUSE_BUTTON_LEFT
-                            || click.x() < left
-                            || click.x() >= left + toggle.width()) return false;
+                    if (click.button() != InputConstants.MOUSE_BUTTON_LEFT || click.x() < left || click.x() >= left + toggle.width()) return false;
                     toggle(node);
                     return true;
                 });
                 row.child(toggle);
             } else row.child(UiFactory.row().horizontalSizing(UiFactory.fixed(18)));
             var label = Component.literal(node.path.getLast());
-            label.withStyle(
-                    node.path.size() == 1 ? ChatFormatting.AQUA : branch ? ChatFormatting.GOLD : ChatFormatting.WHITE);
+            label.withStyle(node.path.size() == 1 ? ChatFormatting.AQUA : branch ? ChatFormatting.GOLD : ChatFormatting.WHITE);
             if (branch) label.withStyle(ChatFormatting.BOLD);
             Runnable activate = () -> {
                 if (node.target != null) select.accept(node.target);
@@ -205,10 +195,7 @@ public final class EditorSearchDialog {
             var heading = UiFactory.bodyLabel(label);
             text.child(heading.horizontalSizing(Sizing.fill(100)));
             if (searching && node.target != null && node.path.size() > 1)
-                text.child(UiFactory.muted(
-                                Component.literal(String.join(" > ", node.path.subList(0, node.path.size() - 1))),
-                                Integer.MAX_VALUE,
-                                0.8f)
+                text.child(UiFactory.muted(Component.literal(String.join(" > ", node.path.subList(0, node.path.size() - 1))), Integer.MAX_VALUE, 0.8f)
                         .horizontalSizing(Sizing.fill(100)));
             row.tooltip(pathTooltip);
             text.mouseDown().subscribe((click, doubled) -> {
@@ -241,9 +228,7 @@ public final class EditorSearchDialog {
                 updateHighlight.run();
             });
             row.keyPress().subscribe(input -> {
-                if (input.key() == InputConstants.KEY_RETURN
-                        || input.key() == InputConstants.KEY_NUMPADENTER
-                        || input.key() == InputConstants.KEY_SPACE) {
+                if (input.key() == InputConstants.KEY_RETURN || input.key() == InputConstants.KEY_NUMPADENTER || input.key() == InputConstants.KEY_SPACE) {
                     activate.run();
                     return true;
                 }
@@ -269,9 +254,7 @@ public final class EditorSearchDialog {
             });
             focusableRows.put(node.path, row);
             row.child(text);
-            if (branch)
-                row.child(UiFactory.muted(Component.literal(Integer.toString(node.matches)))
-                        .horizontalSizing(UiFactory.fixed(28)));
+            if (branch) row.child(UiFactory.muted(Component.literal(Integer.toString(node.matches))).horizontalSizing(UiFactory.fixed(28)));
             rows.child(row);
             if (branch && !collapsed.contains(node.path)) node.children.values().forEach(this::append);
         }
@@ -290,19 +273,14 @@ public final class EditorSearchDialog {
             scroll.focusHandler().focus(button, FocusSource.KEYBOARD_CYCLE);
             double offset = ScrollStateUtil.offset(scroll);
             if (button.y() < scroll.y()) offset += button.y() - scroll.y();
-            else if (button.y() + button.height() > scroll.y() + scroll.height())
-                offset += button.y() + button.height() - scroll.y() - scroll.height();
+            else if (button.y() + button.height() > scroll.y() + scroll.height()) offset += button.y() + button.height() - scroll.y() - scroll.height();
             ScrollStateUtil.restore(scroll, offset);
         }
     }
 
     public static FlowLayout create(List<Target> targets, Consumer<Target> select, Runnable cancel) {
         List<Indexed> index = targets.stream()
-                .map(target -> new Indexed(
-                        target,
-                        normalize(target.label()),
-                        normalize(target.terms() + " " + String.join(" ", target.path()))))
-                .toList();
+                .map(target -> new Indexed(target, normalize(target.label()), normalize(target.terms() + " " + String.join(" ", target.path())))).toList();
         FlowLayout overlay = DialogUiUtil.overlay();
         int width = DialogUiUtil.dialogWidth(640);
         var sizing = DialogUiUtil.scrollDialogSizing(340, UiFactory.scaledPixels(100), 64, 160);
@@ -320,11 +298,8 @@ public final class EditorSearchDialog {
         Runnable refresh = () -> {
             String query = normalize(search.getValue());
             shown.clear();
-            index.stream()
-                    .filter(entry -> score(entry.label(), entry.terms(), query) >= 0)
-                    .sorted(Comparator.comparingInt(entry -> score(entry.label(), entry.terms(), query)))
-                    .map(Indexed::target)
-                    .forEach(shown::add);
+            index.stream().filter(entry -> score(entry.label(), entry.terms(), query) >= 0)
+                    .sorted(Comparator.comparingInt(entry -> score(entry.label(), entry.terms(), query))).map(Indexed::target).forEach(shown::add);
             count.text(ItemEditorText.tr("dialog.searchable_picker.results", shown.size(), index.size()));
             tree.update(shown, !query.isEmpty());
             if (shown.isEmpty()) tree.rows.child(UiFactory.muted(ItemEditorText.tr("dialog.searchable_picker.none")));
@@ -343,11 +318,7 @@ public final class EditorSearchDialog {
         });
         search.onChanged().subscribe(value -> refresh.run());
         refresh.run();
-        dialog.child(UiFactory.button(
-                        ItemEditorText.tr("common.cancel"),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        ignored -> cancel.run())
-                .horizontalSizing(Sizing.fill(100)));
+        dialog.child(DialogUiUtil.fullWidthButton("common.cancel", cancel));
         overlay.child(dialog);
         return overlay;
     }

@@ -1,11 +1,17 @@
 package me.noramibu.itemeditor.storage;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 import me.noramibu.itemeditor.storage.model.RawEditorFileModel;
 import me.noramibu.itemeditor.storage.model.RawEditorOptions;
+import me.noramibu.itemeditor.util.StorageSaveFeedback;
 
 public final class RawEditorOptionsService {
 
     private static final RawEditorOptionsService INSTANCE = new RawEditorOptionsService();
+
+    private final Map<RawEditorOptions, RawEditorFileModel> loadedModels = new WeakHashMap<>();
 
     private RawEditorOptionsService() {}
 
@@ -15,13 +21,16 @@ public final class RawEditorOptionsService {
 
     public synchronized RawEditorOptions load() {
         RawEditorFileModel model = StorageServices.foundation().loadRawEditor();
-        return copy(model.options);
+        RawEditorOptions options = copy(model.options);
+        this.loadedModels.put(options, model);
+        return options;
     }
 
-    public synchronized void save(RawEditorOptions options) {
-        RawEditorFileModel model = StorageServices.foundation().loadRawEditor();
+    public synchronized boolean save(RawEditorOptions options) {
+        RawEditorFileModel loaded = this.loadedModels.get(options);
+        RawEditorFileModel model = loaded == null ? StorageServices.foundation().loadRawEditor() : loaded;
         model.options = copy(options);
-        StorageServices.foundation().saveRawEditor(model);
+        return StorageSaveFeedback.run(() -> StorageServices.foundation().saveRawEditor(model));
     }
 
     private static RawEditorOptions copy(RawEditorOptions source) {

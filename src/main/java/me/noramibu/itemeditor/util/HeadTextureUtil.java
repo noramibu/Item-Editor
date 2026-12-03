@@ -27,8 +27,7 @@ public final class HeadTextureUtil {
         }
 
         if (HASH_PATTERN.matcher(value).matches()) {
-            return encodeBase64(
-                    textureJson("https://textures.minecraft.net/texture/" + value.toLowerCase(Locale.ROOT)));
+            return encodeBase64(textureJson("https://textures.minecraft.net/texture/" + value.toLowerCase(Locale.ROOT)));
         }
 
         return value;

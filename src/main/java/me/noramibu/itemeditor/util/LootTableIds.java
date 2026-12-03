@@ -10,15 +10,8 @@ public final class LootTableIds {
 
     public static List<String> fromResources(ResourceManager resourceManager) {
         try {
-            return resourceManager
-                    .listResources("loot_table", id -> id.getPath().endsWith(".json"))
-                    .keySet()
-                    .stream()
-                    .map(id -> RegistryUtil.resourceId(id, "loot_table/", ".json"))
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .sorted()
-                    .toList();
+            return resourceManager.listResources("loot_table", id -> id.getPath().endsWith(".json")).keySet().stream()
+                    .map(id -> RegistryUtil.resourceId(id, "loot_table/", ".json")).filter(Objects::nonNull).distinct().sorted().toList();
         } catch (RuntimeException ignored) {
             return List.of();
         }

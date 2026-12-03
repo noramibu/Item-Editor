@@ -20,11 +20,8 @@ public final class PanelBindings {
         String fullKey = ItemEditorText.key(key);
         var binding = ItemEditorFieldReset.text(fullKey);
         var state = screen.session().state();
-        return UiFactory.bindField(
-                Component.translatable(fullKey),
-                UiFactory.textBox(
-                        binding.read().apply(state),
-                        value -> mutate.accept(() -> binding.write().accept(state, value))));
+        return UiFactory.bindField(Component.translatable(fullKey),
+                UiFactory.textBox(binding.read().apply(state), value -> mutate.accept(() -> binding.write().accept(state, value))));
     }
 
     public static void mutate(ItemEditorScreen screen, Runnable mutation) {

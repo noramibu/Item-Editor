@@ -14,8 +14,7 @@ public final class ItemApplyService {
                 : applyToSlot(minecraft, minecraft.player.getInventory().getSelectedSlot(), stack, null);
     }
 
-    public static ApplyResult applyToSlot(
-            Minecraft minecraft, int slot, ItemStack stack, @Nullable ItemStack expected) {
+    public static ApplyResult applyToSlot(Minecraft minecraft, int slot, ItemStack stack, @Nullable ItemStack expected) {
         if (minecraft.player == null) {
             return ApplyResult.failure(ItemEditorText.str("apply.no_player"));
         }
@@ -32,10 +31,7 @@ public final class ItemApplyService {
 
         inventory.setItem(slot, copy.copy());
         if (ClientInventorySyncService.syncSlot(minecraft, slot, copy)) {
-            return ApplyResult.success(ItemEditorText.str(
-                    minecraft.getSingleplayerServer() == null
-                            ? "apply.creative_success"
-                            : "apply.singleplayer_success"));
+            return ApplyResult.success(ItemEditorText.str(minecraft.getSingleplayerServer() == null ? "apply.creative_success" : "apply.singleplayer_success"));
         }
         inventory.setItem(slot, previous);
 

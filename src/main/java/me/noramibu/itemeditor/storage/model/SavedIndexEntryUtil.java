@@ -21,6 +21,8 @@ public final class SavedIndexEntryUtil {
         copy.itemRegistryKey = source.itemRegistryKey;
         copy.stackCount = Math.max(1, source.stackCount);
         copy.nbtBytes = Math.max(0, source.nbtBytes);
+        copy.contentHash = source.contentHash;
+        copy.contentHashWithoutCount = source.contentHashWithoutCount;
         copy.customNamePlain = source.customNamePlain;
         copy.pageNamePlain = source.pageNamePlain;
         copy.lorePlain = source.lorePlain == null ? new ArrayList<>() : new ArrayList<>(source.lorePlain);

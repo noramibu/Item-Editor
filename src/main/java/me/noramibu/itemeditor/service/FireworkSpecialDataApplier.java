@@ -8,7 +8,6 @@ import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
 
@@ -18,82 +17,57 @@ final class FireworkSpecialDataApplier extends AbstractPreviewApplierSupport imp
     public void apply(SpecialDataApplyContext context) {
         if (this.sameRocketData(context.state(), context.baselineState())) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.FIREWORKS);
-        } else if (context.previewStack().is(Items.FIREWORK_ROCKET)
-                || !context.special().rocketExplosions.isEmpty()) {
-            Integer flight = ValidationUtil.parseInt(
-                    context.special().fireworkFlightDuration,
-                    ItemEditorText.str("special.firework.flight_duration"),
-                    0,
-                    255,
+        } else {
+            Integer flight = ValidationUtil.parseInt(context.special().fireworkFlightDuration, ItemEditorText.str("special.firework.flight_duration"), 0, 255,
                     context.messages());
-            List<FireworkExplosion> explosions = context.special().rocketExplosions.stream()
-                    .map(draft -> this.buildExplosion(draft, context.messages()))
-                    .filter(Objects::nonNull)
-                    .toList();
+            List<FireworkExplosion> explosions = context.special().rocketExplosions.stream().map(draft -> this.buildExplosion(draft, context.messages()))
+                    .filter(Objects::nonNull).toList();
 
             if (flight != null || !explosions.isEmpty()) {
-                context.previewStack()
-                        .set(DataComponents.FIREWORKS, new Fireworks(flight == null ? 0 : flight, explosions));
+                context.previewStack().set(DataComponents.FIREWORKS, new Fireworks(flight == null ? 0 : flight, explosions));
             } else {
                 this.clearToPrototype(context.previewStack(), DataComponents.FIREWORKS);
             }
         }
 
-        if (this.sameExplosionDraft(
-                context.state().special.starExplosion, context.baselineState().special.starExplosion)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.FIREWORK_EXPLOSION);
+        if (this.sameExplosionDraft(context.state().special.starExplosion, context.baselineState().special.starExplosion)) {
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.FIREWORK_EXPLOSION);
             return;
         }
 
-        if (context.previewStack().is(Items.FIREWORK_STAR)) {
-            FireworkExplosion explosion = this.buildExplosion(context.special().starExplosion, context.messages());
-            if (explosion != null) {
-                context.previewStack().set(DataComponents.FIREWORK_EXPLOSION, explosion);
-            } else {
-                this.clearToPrototype(context.previewStack(), DataComponents.FIREWORK_EXPLOSION);
-            }
-        }
+        FireworkExplosion explosion = this.buildExplosion(context.special().starExplosion, context.messages());
+        this.setOrClearComponent(context.previewStack(), DataComponents.FIREWORK_EXPLOSION, explosion, explosion == null);
     }
 
-    private FireworkExplosion buildExplosion(
-            ItemEditorState.FireworkExplosionDraft draft, List<ValidationMessage> messages) {
-        if (draft.colors.isBlank()) {
-            return null;
-        }
-
+    private FireworkExplosion buildExplosion(ItemEditorState.FireworkExplosionDraft draft, List<ValidationMessage> messages) {
         FireworkExplosion.Shape shape;
         try {
             shape = FireworkExplosion.Shape.valueOf(draft.shape);
         } catch (IllegalArgumentException exception) {
-            messages.add(ValidationMessage.error(ItemEditorText.str(
-                    "validation.registry_missing", ItemEditorText.str("special.firework.shape"), draft.shape)));
+            messages.add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.firework.shape"), draft.shape)));
             return null;
         }
 
-        IntList colors =
-                ValidationUtil.parseColorList(draft.colors, ItemEditorText.str("special.firework.colors"), messages);
-        IntList fadeColors = draft.fadeColors.isBlank()
-                ? IntList.of()
-                : ValidationUtil.parseColorList(
-                        draft.fadeColors, ItemEditorText.str("special.firework.fade_colors"), messages);
+        FireworkExplosion original = draft.originalExplosion;
+        IntList colors = original != null && draft.colors.equals(ValidationUtil.joinHexColors(original.colors()))
+                ? original.colors()
+                : ValidationUtil.parseColorList(draft.colors, ItemEditorText.str("special.firework.colors"), messages);
+        IntList fadeColors = original != null && draft.fadeColors.equals(ValidationUtil.joinHexColors(original.fadeColors()))
+                ? original.fadeColors()
+                : draft.fadeColors.isBlank()
+                        ? IntList.of()
+                        : ValidationUtil.parseColorList(draft.fadeColors, ItemEditorText.str("special.firework.fade_colors"), messages);
         return new FireworkExplosion(shape, colors, fadeColors, draft.trail, draft.twinkle);
     }
 
     private boolean sameRocketData(ItemEditorState state, ItemEditorState baselineState) {
         return Objects.equals(state.special.fireworkFlightDuration, baselineState.special.fireworkFlightDuration)
-                && this.sameList(
-                        state.special.rocketExplosions,
-                        baselineState.special.rocketExplosions,
-                        this::sameExplosionDraft);
+                && sameList(state.special.rocketExplosions, baselineState.special.rocketExplosions, this::sameExplosionDraft);
     }
 
-    private boolean sameExplosionDraft(
-            ItemEditorState.FireworkExplosionDraft current, ItemEditorState.FireworkExplosionDraft baseline) {
-        return Objects.equals(current.shape, baseline.shape)
-                && Objects.equals(current.colors, baseline.colors)
-                && Objects.equals(current.fadeColors, baseline.fadeColors)
-                && current.trail == baseline.trail
+    private boolean sameExplosionDraft(ItemEditorState.FireworkExplosionDraft current, ItemEditorState.FireworkExplosionDraft baseline) {
+        return Objects.equals(current.originalExplosion, baseline.originalExplosion) && Objects.equals(current.shape, baseline.shape)
+                && Objects.equals(current.colors, baseline.colors) && Objects.equals(current.fadeColors, baseline.fadeColors) && current.trail == baseline.trail
                 && current.twinkle == baseline.twinkle;
     }
 }

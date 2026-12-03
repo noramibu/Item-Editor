@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.ItemEditorFieldReset;
 import me.noramibu.itemeditor.ui.scale.UiScaleProfile;
 import me.noramibu.itemeditor.ui.scale.UiScaleService;
@@ -41,21 +42,32 @@ import net.minecraft.world.inventory.MenuType;
 
 public final class UiFactory {
     public static List<Component> tooltipLines(Component text, int width) {
-        return Minecraft.getInstance().font.getSplitter().splitLines(text, Math.max(80, width), Style.EMPTY).stream()
-                .map(line -> {
-                    MutableComponent result = Component.empty();
-                    line.visit(
-                            (style, part) -> {
-                                result.append(Component.literal(part).setStyle(style));
-                                return Optional.empty();
-                            },
-                            Style.EMPTY);
-                    return (Component) result;
-                })
-                .toList();
+        return Minecraft.getInstance().font.getSplitter().splitLines(text, Math.max(80, width), Style.EMPTY).stream().map(line -> {
+            MutableComponent result = Component.empty();
+            line.visit((style, part) -> {
+                result.append(Component.literal(part).setStyle(style));
+                return Optional.empty();
+            }, Style.EMPTY);
+            return (Component) result;
+        }).toList();
     }
 
     private static final Map<UIComponent, String> FIELD_KEYS = new WeakHashMap<>();
+    private static final Map<UIComponent, EntryField> ENTRY_FIELDS = new WeakHashMap<>();
+
+    public record EntryField(Component label, Supplier<?> current, Object original, Runnable restore) {
+        public boolean changed() {
+            return !Objects.equals(this.current.get(), this.original);
+        }
+    }
+
+    public static void bindEntryField(UIComponent input, EntryField field) {
+        ENTRY_FIELDS.put(input, field);
+    }
+
+    public static EntryField entryField(UIComponent input) {
+        return ENTRY_FIELDS.get(input);
+    }
 
     public static <T extends UIComponent> T bindField(Component label, T input) {
         if (label.getContents() instanceof TranslatableContents text && ItemEditorFieldReset.supports(text.getKey())) {
@@ -77,10 +89,8 @@ public final class UiFactory {
     }
 
     public static Component withChangedMarker(Component original) {
-        return original.copy()
-                .withStyle(ChatFormatting.ITALIC)
-                .append(Component.literal(" (*)").withStyle(style -> style.withColor(ChatFormatting.YELLOW)
-                        .withItalic(false)));
+        return original.copy().withStyle(ChatFormatting.ITALIC)
+                .append(Component.literal(" (*)").withStyle(style -> style.withColor(ChatFormatting.YELLOW).withItalic(false)));
     }
 
     private static final int UNBOUNDED_TEXT_LIMIT = Integer.MAX_VALUE;
@@ -104,21 +114,11 @@ public final class UiFactory {
     private static final int ACTION_PICKER_COLOR = UiColors.PICKER;
 
     public enum ActionTone {
-        POSITIVE,
-        NEGATIVE,
-        PICKER,
-        EDIT,
-        NEUTRAL
+        POSITIVE, NEGATIVE, PICKER, EDIT, NEUTRAL
     }
 
     public enum TextPreset {
-        TITLE(1.00F),
-        BODY(1.00F),
-        CAPTION(1.00F),
-        BUTTON_TINY(0.95F),
-        BUTTON_COMPACT(1.00F),
-        BUTTON_STANDARD(1.00F),
-        BUTTON_LARGE(1.10F);
+        TITLE(1.00F), BODY(1.00F), CAPTION(1.00F), BUTTON_TINY(0.95F), BUTTON_COMPACT(1.00F), BUTTON_STANDARD(1.00F), BUTTON_LARGE(1.10F);
 
         final float scale;
 
@@ -128,10 +128,7 @@ public final class UiFactory {
     }
 
     public enum ButtonPreset {
-        TINY(16, 28, 12),
-        COMPACT(18, 34, 14),
-        STANDARD(20, 44, 18),
-        LARGE(22, 58, 22);
+        TINY(16, 28, 12), COMPACT(18, 34, 14), STANDARD(20, 44, 18), LARGE(22, 58, 22);
 
         final int minHeight;
         final int minWidth;
@@ -145,10 +142,8 @@ public final class UiFactory {
     }
 
     public enum ButtonTextPreset {
-        TINY(ButtonPreset.TINY, TextPreset.BUTTON_TINY),
-        COMPACT(ButtonPreset.COMPACT, TextPreset.BUTTON_COMPACT),
-        STANDARD(ButtonPreset.STANDARD, TextPreset.BUTTON_STANDARD),
-        LARGE(ButtonPreset.LARGE, TextPreset.BUTTON_LARGE);
+        TINY(ButtonPreset.TINY, TextPreset.BUTTON_TINY), COMPACT(ButtonPreset.COMPACT, TextPreset.BUTTON_COMPACT), STANDARD(ButtonPreset.STANDARD,
+                TextPreset.BUTTON_STANDARD), LARGE(ButtonPreset.LARGE, TextPreset.BUTTON_LARGE);
 
         final ButtonPreset buttonPreset;
         final TextPreset textPreset;
@@ -172,8 +167,7 @@ public final class UiFactory {
         row.mouseDown().subscribe((click, doubled) -> {
             if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
             for (UIComponent child : row.children()) {
-                if (!(child instanceof LabelComponent)
-                        && child.isInBoundingBox(row.x() + click.x(), row.y() + click.y())) return false;
+                if (!(child instanceof LabelComponent) && child.isInBoundingBox(row.x() + click.x(), row.y() + click.y())) return false;
             }
             for (UIComponent child : row.children()) {
                 Runnable toggle = COLLAPSE_ACTIONS.get(child);
@@ -245,9 +239,9 @@ public final class UiFactory {
         UiScaleProfile profile = scaleProfile();
         FlowLayout field = column().gap(profile.tightSpacing());
         int textWidth = responsiveFieldTextWidth();
-        field.child(title(label).shadow(false).maxWidth(textWidth));
+        field.child(title(label).shadow(false).maxWidth(textWidth).horizontalSizing(Sizing.fill(100)));
         if (!helpText.getString().isBlank()) {
-            field.child(muted(helpText, textWidth));
+            field.child(muted(helpText, textWidth).horizontalSizing(Sizing.fill(100)));
         }
         field.child(bindField(label, input).horizontalSizing(Sizing.fill(100)));
         return field;
@@ -290,9 +284,7 @@ public final class UiFactory {
     }
 
     public static LabelComponent muted(Component text, int maxWidth, float scaleFactor) {
-        return styledText(text, TextPreset.CAPTION, scaleFactor)
-                .color(Color.ofRgb(0xA9B5C0))
-                .maxWidth(maxWidth);
+        return styledText(text, TextPreset.CAPTION, scaleFactor).color(Color.ofRgb(0xA9B5C0)).maxWidth(maxWidth);
     }
 
     public static LabelComponent message(String text, int color) {
@@ -300,15 +292,11 @@ public final class UiFactory {
     }
 
     public static LabelComponent message(Component text, int color) {
-        return styledText(safeMessageText(text), TextPreset.BODY)
-                .color(Color.ofRgb(color))
-                .maxWidth(responsiveBodyTextWidth());
+        return styledText(safeMessageText(text), TextPreset.BODY).color(Color.ofRgb(color)).maxWidth(responsiveBodyTextWidth());
     }
 
     public static LabelComponent message(Component text, int color, float scaleFactor) {
-        return styledText(safeMessageText(text), TextPreset.BODY, scaleFactor)
-                .color(Color.ofRgb(color))
-                .maxWidth(responsiveBodyTextWidth());
+        return styledText(safeMessageText(text), TextPreset.BODY, scaleFactor).color(Color.ofRgb(color)).maxWidth(responsiveBodyTextWidth());
     }
 
     public static LabelComponent bodyLabel(Component text) {
@@ -324,27 +312,22 @@ public final class UiFactory {
     }
 
     public static ButtonComponent button(Component text, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
-        return createAdaptiveButton(
-                semanticallyTintActionText(text), buttonTextScale(preset.textPreset), preset.buttonPreset, onPress);
+        return createAdaptiveButton(semanticallyTintActionText(text), buttonTextScale(preset.textPreset), preset.buttonPreset, onPress);
     }
 
-    public static ButtonComponent positiveButton(
-            Component text, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent positiveButton(Component text, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
         return actionToneButton(text, preset, ActionTone.POSITIVE, onPress);
     }
 
-    public static ButtonComponent negativeButton(
-            Component text, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent negativeButton(Component text, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
         return actionToneButton(text, preset, ActionTone.NEGATIVE, onPress);
     }
 
-    public static ButtonComponent actionToneButton(
-            Component text, ButtonTextPreset preset, ActionTone tone, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent actionToneButton(Component text, ButtonTextPreset preset, ActionTone tone, Consumer<ButtonComponent> onPress) {
         return button(tintedActionText(text, tone), preset, onPress);
     }
 
-    public static ButtonComponent actionRowButton(
-            Component text, ButtonTextPreset preset, ActionTone tone, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent actionRowButton(Component text, ButtonTextPreset preset, ActionTone tone, Consumer<ButtonComponent> onPress) {
         ButtonComponent button = new ScrollingButtonComponent(tintedActionText(text, tone), onPress);
         button.tooltip(List.of(text));
         int controlHeight = Math.max(scaleProfile().controlHeight(), scaledPixels(preset.buttonPreset.minHeight));
@@ -362,10 +345,11 @@ public final class UiFactory {
     }
 
     public static ButtonComponent collapseAllButton(boolean anyCollapsed, Consumer<Boolean> setCollapsed) {
-        return button(
-                ItemEditorText.tr(anyCollapsed ? "common.expand_all" : "common.collapse_all"),
-                ButtonTextPreset.STANDARD,
-                button -> setCollapsed.accept(!anyCollapsed));
+        Component expand = ItemEditorText.tr("common.expand_all");
+        Component collapse = ItemEditorText.tr("common.collapse_all");
+        var font = Minecraft.getInstance().font;
+        return fixedWidthButton(anyCollapsed ? expand : collapse, ButtonTextPreset.STANDARD,
+                Math.max(font.width(expand), font.width(collapse)) + Math.max(8, scaledPixels(18)), button -> setCollapsed.accept(!anyCollapsed));
     }
 
     public static FlowLayout packedActionButtonRow(ButtonComponent... buttons) {
@@ -373,22 +357,17 @@ public final class UiFactory {
     }
 
     private static FlowLayout actionButtonLayout(boolean forceSingleRow, boolean fillRows, ButtonComponent... buttons) {
-        List<ButtonComponent> present = buttons == null
-                ? List.of()
-                : Arrays.stream(buttons).filter(Objects::nonNull).toList();
+        List<ButtonComponent> present = buttons == null ? List.of() : Arrays.stream(buttons).filter(Objects::nonNull).toList();
         if (present.isEmpty()) {
             return row();
         }
         if (present.stream().allMatch(button -> itemActionOrder(button.getMessage()) >= 0)) {
-            present = present.stream()
-                    .sorted(Comparator.comparingInt(button -> itemActionOrder(button.getMessage())))
-                    .toList();
+            present = present.stream().sorted(Comparator.comparingInt(button -> itemActionOrder(button.getMessage()))).toList();
         }
         return new PackedActionLayout(present, Math.max(1, scaleProfile().tightSpacing()), forceSingleRow, fillRows);
     }
 
-    public static ButtonComponent scaledTextButton(
-            Component fullText, float textScale, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent scaledTextButton(Component fullText, float textScale, ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
         float preferredScale = Math.clamp(textScale, BUTTON_TEXT_MIN_SCALE, BUTTON_TEXT_MAX_SCALE);
         return createAdaptiveButton(fullText, preferredScale, preset.buttonPreset, onPress);
     }
@@ -421,41 +400,17 @@ public final class UiFactory {
         return reorderableSubCard(title, false, null, false, null, onRemove);
     }
 
-    public static FlowLayout reorderableSubCard(
-            Component title,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
+    public static FlowLayout reorderableSubCard(Component title, boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown,
             Runnable onRemove) {
         FlowLayout card = subCard();
         card.child(reorderableHeader(title, canMoveUp, onMoveUp, canMoveDown, onMoveDown, onRemove));
         return card;
     }
 
-    public static FlowLayout reorderableCollapsibleSubCard(
-            Component title,
-            Component summary,
-            int summaryMaxWidth,
-            boolean collapsed,
-            Runnable onToggle,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
-            Runnable onRemove) {
+    public static FlowLayout reorderableCollapsibleSubCard(Component title, Component summary, int summaryMaxWidth, boolean collapsed, Runnable onToggle,
+            boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onRemove) {
         FlowLayout card = subCard();
-        card.child(reorderableCollapsibleHeader(
-                title,
-                summary,
-                summaryMaxWidth,
-                collapsed,
-                onToggle,
-                canMoveUp,
-                onMoveUp,
-                canMoveDown,
-                onMoveDown,
-                onRemove));
+        card.child(reorderableCollapsibleHeader(title, summary, summaryMaxWidth, collapsed, onToggle, canMoveUp, onMoveUp, canMoveDown, onMoveDown, onRemove));
         return card;
     }
 
@@ -471,22 +426,14 @@ public final class UiFactory {
     }
 
     public static void addPackedRows(FlowLayout parent, int perRow, UIComponent... components) {
+        if (perRow < 1) throw new IllegalArgumentException("perRow must be positive");
         for (int index = 0; index < components.length; index += perRow) {
-            FlowLayout row = UiFactory.row();
             int rowEnd = Math.min(components.length, index + perRow);
-            for (int componentIndex = index; componentIndex < rowEnd; componentIndex++) {
-                row.child(components[componentIndex].horizontalSizing(Sizing.expand(100 / (rowEnd - index))));
-            }
-            parent.child(row);
+            parent.child(new CompactFieldLayout(Arrays.asList(Arrays.copyOfRange(components, index, rowEnd)), scaledPixels(120)));
         }
     }
 
-    public static FlowLayout reorderableHeader(
-            Component title,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
+    public static FlowLayout reorderableHeader(Component title, boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown,
             Runnable onRemove) {
         FlowLayout header = column().gap(Math.max(1, scaleProfile().tightSpacing()));
         FlowLayout titleRow = row();
@@ -497,38 +444,19 @@ public final class UiFactory {
         return header;
     }
 
-    public static FlowLayout reorderableCollapsibleHeader(
-            Component title,
-            Component summary,
-            int summaryMaxWidth,
-            boolean collapsed,
-            Runnable onToggle,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
-            Runnable onRemove) {
+    public static FlowLayout reorderableCollapsibleHeader(Component title, Component summary, int summaryMaxWidth, boolean collapsed, Runnable onToggle,
+            boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onRemove) {
         FlowLayout header = column().gap(Math.max(1, scaleProfile().tightSpacing()));
         header.child(collapsibleHeader(title(title).shadow(false), collapsed, onToggle));
-        header.child(muted(summary, summaryMaxWidth));
+        header.child(muted(summary, summaryMaxWidth).horizontalSizing(Sizing.fill(100)));
 
         addReorderActions(header, canMoveUp, onMoveUp, canMoveDown, onMoveDown, onRemove);
         return header;
     }
 
-    private static void addReorderActions(
-            FlowLayout header,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
+    private static void addReorderActions(FlowLayout header, boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown,
             Runnable onRemove) {
-        FlowLayout actionRow = entryActions(
-                canMoveUp,
-                onMoveUp,
-                canMoveDown,
-                onMoveDown,
-                null,
+        FlowLayout actionRow = entryActions(canMoveUp, onMoveUp, canMoveDown, onMoveDown, null,
                 onRemove == null ? null : actionButton(ItemEditorText.tr("common.remove"), true, onRemove));
         if (!actionRow.children().isEmpty()) {
             header.child(actionRow);
@@ -539,27 +467,18 @@ public final class UiFactory {
         return row().child(title.horizontalSizing(Sizing.expand(100))).child(collapseToggleButton(collapsed, onToggle));
     }
 
-    public static FlowLayout entryActions(
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
-            Runnable onDuplicate,
+    public static FlowLayout entryActions(boolean canMoveUp, Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onDuplicate,
             ButtonComponent... trailing) {
         ButtonComponent[] buttons = new ButtonComponent[3 + trailing.length];
         buttons[0] = onMoveUp == null ? null : actionButton(ItemEditorText.tr("common.up"), canMoveUp, onMoveUp);
-        buttons[1] =
-                onMoveDown == null ? null : actionButton(ItemEditorText.tr("common.down"), canMoveDown, onMoveDown);
-        buttons[2] =
-                onDuplicate == null ? null : actionButton(ItemEditorText.tr("common.duplicate"), true, onDuplicate);
+        buttons[1] = onMoveDown == null ? null : actionButton(ItemEditorText.tr("common.down"), canMoveDown, onMoveDown);
+        buttons[2] = onDuplicate == null ? null : actionButton(ItemEditorText.tr("common.duplicate"), true, onDuplicate);
         System.arraycopy(trailing, 0, buttons, 3, trailing.length);
         return actionButtonRow(buttons);
     }
 
     public static ButtonComponent collapseToggleButton(boolean collapsed, Runnable onToggle) {
-        ButtonComponent collapseToggle = button(
-                Component.literal(collapsed ? SYMBOL_SECTION_COLLAPSED : SYMBOL_SECTION_EXPANDED),
-                ButtonTextPreset.COMPACT,
+        ButtonComponent collapseToggle = button(Component.literal(collapsed ? SYMBOL_SECTION_COLLAPSED : SYMBOL_SECTION_EXPANDED), ButtonTextPreset.COMPACT,
                 button -> onToggle.run());
         collapseToggle.horizontalSizing(Sizing.fixed(scaledPixels(16)));
         COLLAPSE_ACTIONS.put(collapseToggle, onToggle);
@@ -593,8 +512,7 @@ public final class UiFactory {
         return shortened;
     }
 
-    private static void appendFittedText(
-            MutableComponent output, Component component, Style parentStyle, int[] remainingWidth) {
+    private static void appendFittedText(MutableComponent output, Component component, Style parentStyle, int[] remainingWidth) {
         if (component == null || remainingWidth[0] <= 0) {
             return;
         }
@@ -691,8 +609,7 @@ public final class UiFactory {
         return Math.clamp(profile.bodyTextWidth(), BODY_TEXT_MIN, BODY_TEXT_MAX + 200);
     }
 
-    public static int responsiveSquareSize(
-            int availableWidth, int availableHeight, double widthRatio, double heightRatio, int min, int max) {
+    public static int responsiveSquareSize(int availableWidth, int availableHeight, double widthRatio, double heightRatio, int min, int max) {
         int widthBased = (int) Math.round(availableWidth * widthRatio);
         int heightBased = (int) Math.round(availableHeight * heightRatio);
         int responsive = Math.min(widthBased, heightBased);
@@ -738,11 +655,8 @@ public final class UiFactory {
 
     private static ButtonComponent actionButton(Component label, boolean enabled, Runnable onPress) {
         boolean removeAction = label != null && label.getString().equalsIgnoreCase(ItemEditorText.str("common.remove"));
-        ButtonComponent button = actionToneButton(
-                label,
-                removeAction ? ButtonTextPreset.STANDARD : ButtonTextPreset.COMPACT,
-                removeAction ? ActionTone.NEGATIVE : ActionTone.NEUTRAL,
-                component -> onPress.run());
+        ButtonComponent button = actionToneButton(label, removeAction ? ButtonTextPreset.STANDARD : ButtonTextPreset.COMPACT,
+                removeAction ? ActionTone.NEGATIVE : ActionTone.NEUTRAL, component -> onPress.run());
         if (removeAction) {
             int removeWidth = Math.max(REMOVE_ACTION_WIDTH_MIN, scaledPixels(REMOVE_ACTION_WIDTH_BASE));
             button.horizontalSizing(Sizing.fixed(removeWidth));
@@ -756,14 +670,13 @@ public final class UiFactory {
         if (tone == null || tone == ActionTone.NEUTRAL) {
             return safeText;
         }
-        int color =
-                switch (tone) {
-                    case POSITIVE -> ACTION_POSITIVE_COLOR;
-                    case NEGATIVE -> ACTION_NEGATIVE_COLOR;
-                    case PICKER -> ACTION_PICKER_COLOR;
-                    case EDIT -> 0xFFFF55;
-                    case NEUTRAL -> throw new IllegalStateException("Neutral action tone should not be tinted");
-                };
+        int color = switch (tone) {
+            case POSITIVE -> ACTION_POSITIVE_COLOR;
+            case NEGATIVE -> ACTION_NEGATIVE_COLOR;
+            case PICKER -> ACTION_PICKER_COLOR;
+            case EDIT -> 0xFFFF55;
+            case NEUTRAL -> throw new IllegalStateException("Neutral action tone should not be tinted");
+        };
         return safeText.copy().withColor(color);
     }
 
@@ -786,36 +699,16 @@ public final class UiFactory {
         }
         String label = text.getString().trim().toLowerCase(Locale.ROOT);
         if (label.equals("edit") || label.startsWith("edit ")) return ActionTone.EDIT;
-        if (label.equals("+")
-                || label.equals("true")
-                || label.equals("add")
-                || label.startsWith("add ")
-                || label.startsWith("create")
-                || label.startsWith("import")
-                || label.startsWith("paste")) {
+        if (label.equals("+") || label.equals("true") || label.equals("add") || label.startsWith("add ") || label.startsWith("create")
+                || label.startsWith("import") || label.startsWith("paste")) {
             return ActionTone.POSITIVE;
         }
-        if (label.equals("-")
-                || label.equals("x")
-                || label.equals("false")
-                || label.equals("remove")
-                || label.startsWith("remove ")
-                || label.startsWith("clear")
-                || label.startsWith("reset")
-                || label.startsWith("delete")
-                || label.startsWith("discard")) {
+        if (label.equals("-") || label.equals("x") || label.equals("false") || label.equals("remove") || label.startsWith("remove ")
+                || label.startsWith("clear") || label.startsWith("reset") || label.startsWith("delete") || label.startsWith("discard")) {
             return ActionTone.NEGATIVE;
         }
-        if (label.equals("pick")
-                || label.startsWith("pick ")
-                || label.equals("select")
-                || label.startsWith("select ")
-                || label.equals("choose")
-                || label.startsWith("choose ")
-                || label.equals("browse")
-                || label.startsWith("browse ")
-                || label.equals("open")
-                || label.startsWith("open ")) {
+        if (label.equals("pick") || label.startsWith("pick ") || label.equals("select") || label.startsWith("select ") || label.equals("choose")
+                || label.startsWith("choose ") || label.equals("browse") || label.startsWith("browse ") || label.equals("open") || label.startsWith("open ")) {
             return ActionTone.PICKER;
         }
         return ActionTone.NEUTRAL;
@@ -827,17 +720,14 @@ public final class UiFactory {
             String key = contents.getKey();
             if (key.startsWith("itemeditor.")) {
                 if (key.endsWith(".edit") || key.endsWith(".edit_stack")) return 0;
-                if (key.endsWith(".pick")
-                        || key.equals("itemeditor.common.pick_item_list")
-                        || key.equals("itemeditor.common.pick_storage")) return 1;
+                if (key.endsWith(".pick") || key.equals("itemeditor.common.pick_item_list") || key.equals("itemeditor.common.pick_storage")) return 1;
                 if (key.endsWith(".remove")) return 2;
             }
         }
         return -1;
     }
 
-    private static ButtonComponent createAdaptiveButton(
-            Component text, float preferredScale, ButtonPreset preset, Consumer<ButtonComponent> onPress) {
+    private static ButtonComponent createAdaptiveButton(Component text, float preferredScale, ButtonPreset preset, Consumer<ButtonComponent> onPress) {
         Component safeText = text == null ? Component.empty() : text;
         int horizontalPadding = Math.max(8, scaledPixels(preset.horizontalPadding));
         int minWidth = Math.max(16, scaledPixels(preset.minWidth));
@@ -855,8 +745,7 @@ public final class UiFactory {
         return button;
     }
 
-    public static ButtonComponent fixedWidthButton(
-            Component text, ButtonTextPreset preset, int width, Consumer<ButtonComponent> onPress) {
+    public static ButtonComponent fixedWidthButton(Component text, ButtonTextPreset preset, int width, Consumer<ButtonComponent> onPress) {
         ButtonComponent button = button(text, preset, onPress);
         applyFixedButtonLabel(button, text, width);
         return button;
@@ -881,19 +770,9 @@ public final class UiFactory {
         float textScale = Math.clamp(baseScaleForPreset(preset) * normalizedFactor, 0.5F, 2.0F);
         LabelComponent label = new ScaledLabelComponent(text).textScale(textScale);
         return switch (preset) {
-            case TITLE ->
-                label.lineHeight(Math.max(6, profile.titleLineHeight()))
-                        .lineSpacing(bodyLineSpacing)
-                        .color(Color.ofRgb(0xF2F5F8))
-                        .shadow(true);
-            case CAPTION ->
-                label.lineHeight(Math.max(6, profile.captionLineHeight()))
-                        .lineSpacing(bodyLineSpacing)
-                        .color(Color.ofRgb(0xA9B5C0));
-            default ->
-                label.lineHeight(Math.max(6, profile.bodyLineHeight()))
-                        .lineSpacing(bodyLineSpacing)
-                        .color(Color.ofRgb(0xF2F5F8));
+            case TITLE -> label.lineHeight(Math.max(6, profile.titleLineHeight())).lineSpacing(bodyLineSpacing).color(Color.ofRgb(0xF2F5F8)).shadow(true);
+            case CAPTION -> label.lineHeight(Math.max(6, profile.captionLineHeight())).lineSpacing(bodyLineSpacing).color(Color.ofRgb(0xA9B5C0));
+            default -> label.lineHeight(Math.max(6, profile.bodyLineHeight())).lineSpacing(bodyLineSpacing).color(Color.ofRgb(0xF2F5F8));
         };
     }
 

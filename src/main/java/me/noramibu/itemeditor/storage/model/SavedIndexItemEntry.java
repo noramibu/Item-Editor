@@ -15,6 +15,8 @@ public final class SavedIndexItemEntry {
     public long updatedAt;
     public String minecraftVersion = "";
     public int dataVersion;
+    public String contentHash = "";
+    public String contentHashWithoutCount = "";
     public String itemRegistryKey = "";
     public int stackCount = 1;
     public int nbtBytes = 0;

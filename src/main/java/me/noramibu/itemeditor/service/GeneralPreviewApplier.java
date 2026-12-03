@@ -1,30 +1,30 @@
 package me.noramibu.itemeditor.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ItemEditorText;
-import me.noramibu.itemeditor.util.RegistryUtil;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.advancements.criterion.BlockPredicate;
 import net.minecraft.advancements.criterion.DataComponentMatchers;
-import net.minecraft.core.HolderSet;
-import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Unit;
 import net.minecraft.world.item.AdventureModePredicate;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.component.CustomModelData;
-import net.minecraft.world.level.block.Block;
 
 final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implements ItemPreviewApplier {
 
@@ -43,52 +43,41 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
 
         this.applyMaxStackSize(context);
         if (!Objects.equals(state.count, baselineState.count)) {
-            Integer count = ValidationUtil.parseInt(
-                    state.count,
-                    ItemEditorText.str("general.stack_count"),
-                    1,
-                    context.previewStack().getMaxStackSize(),
+            Integer count = ValidationUtil.parseInt(state.count, ItemEditorText.str("general.stack_count"), 1, context.previewStack().getMaxStackSize(),
                     context.messages());
             if (count != null) {
                 context.previewStack().setCount(count);
             }
         }
 
-        if (Objects.equals(state.maxDamage, baselineState.maxDamage)
-                && Objects.equals(state.currentDamage, baselineState.currentDamage)) {
+        if (Objects.equals(state.maxDamage, baselineState.maxDamage) && Objects.equals(state.currentDamage, baselineState.currentDamage)) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.MAX_DAMAGE);
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.DAMAGE);
         } else {
             Integer maxDamage = state.maxDamage.isBlank()
                     ? null
-                    : ValidationUtil.parseInt(
-                            state.maxDamage,
-                            ItemEditorText.str("general.max_damage"),
-                            1,
-                            Integer.MAX_VALUE,
-                            context.messages());
+                    : ValidationUtil.parseInt(state.maxDamage, ItemEditorText.str("general.max_damage"), 1, Integer.MAX_VALUE, context.messages());
             if (maxDamage != null) {
                 context.previewStack().set(DataComponents.MAX_DAMAGE, maxDamage);
             } else if (state.maxDamage.isBlank()) {
-                this.restoreOriginalComponent(
-                        context.originalStack(), context.previewStack(), DataComponents.MAX_DAMAGE);
+                if (Objects.equals(state.maxDamage, baselineState.maxDamage)) {
+                    this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.MAX_DAMAGE);
+                } else {
+                    this.clearToPrototype(context.previewStack(), DataComponents.MAX_DAMAGE);
+                }
             }
 
             if (!state.currentDamage.isBlank()) {
-                int damageUpperBound = maxDamage != null
-                        ? maxDamage
-                        : Math.max(context.previewStack().getMaxDamage(), 1);
-                Integer currentDamage = ValidationUtil.parseInt(
-                        state.currentDamage,
-                        ItemEditorText.str("general.current_damage"),
-                        0,
-                        damageUpperBound,
+                int damageUpperBound = maxDamage != null ? maxDamage : Math.max(context.previewStack().getMaxDamage(), 1);
+                Integer currentDamage = ValidationUtil.parseInt(state.currentDamage, ItemEditorText.str("general.current_damage"), 0, damageUpperBound,
                         context.messages());
                 if (currentDamage != null) {
                     context.previewStack().set(DataComponents.DAMAGE, currentDamage);
                 }
-            } else {
+            } else if (Objects.equals(state.currentDamage, baselineState.currentDamage)) {
                 this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.DAMAGE);
+            } else {
+                this.clearToPrototype(context.previewStack(), DataComponents.DAMAGE);
             }
         }
 
@@ -97,12 +86,7 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         } else {
             Integer repairCost = state.repairCost.isBlank()
                     ? null
-                    : ValidationUtil.parseInt(
-                            state.repairCost,
-                            ItemEditorText.str("general.repair_cost"),
-                            0,
-                            Integer.MAX_VALUE,
-                            context.messages());
+                    : ValidationUtil.parseInt(state.repairCost, ItemEditorText.str("general.repair_cost"), 0, Integer.MAX_VALUE, context.messages());
             if (repairCost != null) {
                 context.previewStack().set(DataComponents.REPAIR_COST, repairCost);
             } else if (state.repairCost.isBlank()) {
@@ -123,8 +107,7 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         if (!Objects.equals(state.glintOverride, baselineState.glintOverride)) {
             this.applyGlintOverride(context, state.glintOverride);
         } else {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.ENCHANTMENT_GLINT_OVERRIDE);
         }
 
         if (Objects.equals(state.rarity, baselineState.rarity)) {
@@ -133,9 +116,7 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
             try {
                 context.previewStack().set(DataComponents.RARITY, Rarity.valueOf(state.rarity));
             } catch (IllegalArgumentException exception) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("preview.validation.unknown_rarity", state.rarity)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.unknown_rarity", state.rarity)));
             }
         } else {
             this.clearToPrototype(context.previewStack(), DataComponents.RARITY);
@@ -155,44 +136,24 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         }
 
         if (this.sameCustomModel(state, baselineState)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.CUSTOM_MODEL_DATA);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.CUSTOM_MODEL_DATA);
         } else {
-            CustomModelData merged = this.mergeCustomModelData(state, context.messages());
-            if (merged.floats().isEmpty()
-                    && merged.flags().isEmpty()
-                    && merged.strings().isEmpty()
-                    && merged.colors().isEmpty()) {
-                this.clearToPrototype(context.previewStack(), DataComponents.CUSTOM_MODEL_DATA);
-            } else {
-                context.previewStack().set(DataComponents.CUSTOM_MODEL_DATA, merged);
-            }
+            CustomModelData merged = this.mergeCustomModelData(context);
+            this.setOrClearComponent(context.previewStack(), DataComponents.CUSTOM_MODEL_DATA, merged,
+                    merged.floats().isEmpty() && merged.flags().isEmpty() && merged.strings().isEmpty() && merged.colors().isEmpty());
         }
 
-        this.applyAdventurePredicate(
-                context,
-                state.canBreakBlockIds,
-                baselineState.canBreakBlockIds,
-                state.canBreakAnyBlock,
-                baselineState.canBreakAnyBlock,
-                DataComponents.CAN_BREAK,
-                ItemEditorText.str("general.adventure.can_break"));
-        this.applyAdventurePredicate(
-                context,
-                state.canPlaceOnBlockIds,
-                baselineState.canPlaceOnBlockIds,
-                state.canPlaceOnAnyBlock,
-                baselineState.canPlaceOnAnyBlock,
-                DataComponents.CAN_PLACE_ON,
-                ItemEditorText.str("general.adventure.can_place_on"));
+        this.applyAdventurePredicate(context, state.canBreakPredicates, baselineState.canBreakPredicates, state.canBreakAnyBlock,
+                baselineState.canBreakAnyBlock, DataComponents.CAN_BREAK, ItemEditorText.str("general.adventure.can_break"));
+        this.applyAdventurePredicate(context, state.canPlaceOnPredicates, baselineState.canPlaceOnPredicates, state.canPlaceOnAnyBlock,
+                baselineState.canPlaceOnAnyBlock, DataComponents.CAN_PLACE_ON, ItemEditorText.str("general.adventure.can_place_on"));
     }
 
     private void applyMaxStackSize(ItemPreviewApplyContext context) {
         String current = context.state().special.maxStackSize;
         String baseline = context.baselineState().special.maxStackSize;
         if (Objects.equals(current, baseline)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.MAX_STACK_SIZE);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.MAX_STACK_SIZE);
             return;
         }
         if (current.isBlank()) {
@@ -200,11 +161,7 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
             return;
         }
 
-        Integer maxStackSize = ValidationUtil.parseInt(
-                current,
-                ItemEditorText.str("special.advanced.component_tweaks.max_stack_size"),
-                1,
-                999,
+        Integer maxStackSize = ValidationUtil.parseInt(current, ItemEditorText.str("special.advanced.component_tweaks.max_stack_size"), 1, 999,
                 context.messages());
         if (maxStackSize != null) {
             context.previewStack().set(DataComponents.MAX_STACK_SIZE, maxStackSize);
@@ -228,18 +185,28 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
     }
 
     private boolean sameCustomModel(ItemEditorState state, ItemEditorState baselineState) {
-        return Objects.equals(state.customModelFloat, baselineState.customModelFloat)
-                && Objects.equals(state.customModelFlags, baselineState.customModelFlags)
+        return Objects.equals(state.customModelFloat, baselineState.customModelFloat) && Objects.equals(state.customModelFlags, baselineState.customModelFlags)
                 && Objects.equals(state.customModelString, baselineState.customModelString)
                 && Objects.equals(state.customModelColor, baselineState.customModelColor);
     }
 
-    private CustomModelData mergeCustomModelData(ItemEditorState state, List<ValidationMessage> messages) {
+    private CustomModelData mergeCustomModelData(ItemPreviewApplyContext context) {
+        ItemEditorState state = context.state();
+        List<ValidationMessage> messages = context.messages();
+        CustomModelData original = context.originalStack().get(DataComponents.CUSTOM_MODEL_DATA);
         return new CustomModelData(
-                this.parseCustomModelFloats(state.customModelFloat, messages),
-                this.parseCustomModelFlags(state.customModelFlags, messages),
-                splitCommaSeparated(state.customModelString),
-                this.parseCustomModelColors(state.customModelColor, messages));
+                original != null && Objects.equals(state.customModelFloat, context.baselineState().customModelFloat)
+                        ? original.floats()
+                        : this.parseCustomModelFloats(state.customModelFloat, messages),
+                original != null && Objects.equals(state.customModelFlags, context.baselineState().customModelFlags)
+                        ? original.flags()
+                        : this.parseCustomModelFlags(state.customModelFlags, messages),
+                original != null && Objects.equals(state.customModelString, context.baselineState().customModelString)
+                        ? original.strings()
+                        : splitCommaSeparated(state.customModelString),
+                original != null && Objects.equals(state.customModelColor, context.baselineState().customModelColor)
+                        ? original.colors()
+                        : this.parseCustomModelColors(state.customModelColor, messages));
     }
 
     private List<Float> parseCustomModelFloats(String raw, List<ValidationMessage> messages) {
@@ -301,35 +268,19 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
     }
 
     private static List<String> splitCommaSeparated(String raw) {
-        List<String> values = new ArrayList<>();
-        for (String part : raw.split(",")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) {
-                values.add(trimmed);
-            }
-        }
-        return values;
+        return Arrays.stream(raw.split(",")).map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toCollection(ArrayList::new));
     }
 
-    private void applyAdventurePredicate(
-            ItemPreviewApplyContext context,
-            List<String> stateBlocks,
-            List<String> baselineBlocks,
-            boolean anyBlock,
-            boolean baselineAnyBlock,
-            DataComponentType<AdventureModePredicate> componentType,
-            String fieldLabel) {
+    private void applyAdventurePredicate(ItemPreviewApplyContext context, List<CompoundTag> stateBlocks, List<CompoundTag> baselineBlocks, boolean anyBlock,
+            boolean baselineAnyBlock, DataComponentType<AdventureModePredicate> componentType, String fieldLabel) {
         if (anyBlock == baselineAnyBlock && Objects.equals(stateBlocks, baselineBlocks)) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), componentType);
             return;
         }
 
         if (anyBlock) {
-            context.previewStack()
-                    .set(
-                            componentType,
-                            new AdventureModePredicate(List.of(new BlockPredicate(
-                                    Optional.empty(), Optional.empty(), Optional.empty(), DataComponentMatchers.ANY))));
+            context.previewStack().set(componentType,
+                    new AdventureModePredicate(List.of(new BlockPredicate(Optional.empty(), Optional.empty(), Optional.empty(), DataComponentMatchers.ANY))));
             return;
         }
         if (stateBlocks.isEmpty()) {
@@ -343,37 +294,13 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         }
     }
 
-    private AdventureModePredicate buildAdventurePredicate(
-            ItemPreviewApplyContext context, List<String> blockIds, String fieldLabel) {
-        Registry<Block> blockRegistry;
-        try {
-            blockRegistry = context.registryAccess().lookupOrThrow(Registries.BLOCK);
-        } catch (RuntimeException exception) {
-            context.messages()
-                    .add(ValidationMessage.error(
-                            ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
-            return null;
+    private AdventureModePredicate buildAdventurePredicate(ItemPreviewApplyContext context, List<CompoundTag> entries, String fieldLabel) {
+        ListTag input = new ListTag();
+        entries.forEach(entry -> input.add(entry.copy()));
+        var result = AdventureModePredicate.CODEC.parse(context.registryAccess().createSerializationContext(NbtOps.INSTANCE), input);
+        if (result.error().isPresent()) {
+            context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
         }
-
-        List<BlockPredicate> predicates = new ArrayList<>();
-        for (String blockId : blockIds) {
-            var blockHolder = RegistryUtil.resolveHolder(blockRegistry, blockId);
-            if (blockHolder == null) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("validation.registry_missing", fieldLabel, blockId)));
-                continue;
-            }
-            predicates.add(new BlockPredicate(
-                    Optional.of(HolderSet.direct(blockHolder)),
-                    Optional.empty(),
-                    Optional.empty(),
-                    DataComponentMatchers.ANY));
-        }
-
-        if (predicates.isEmpty()) {
-            return null;
-        }
-        return new AdventureModePredicate(predicates);
+        return result.result().orElse(null);
     }
 }

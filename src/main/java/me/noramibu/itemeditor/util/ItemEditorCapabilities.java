@@ -43,9 +43,7 @@ public final class ItemEditorCapabilities {
     }
 
     public static boolean supportsContainerData(ItemStack stack) {
-        return stack.has(DataComponents.CONTAINER)
-                || stack.has(DataComponents.CONTAINER_LOOT)
-                || isContainerBlockItem(stack);
+        return stack.has(DataComponents.CONTAINER) || stack.has(DataComponents.CONTAINER_LOOT) || isContainerBlockItem(stack);
     }
 
     public static boolean supportsBundleData(ItemStack stack) {
@@ -66,15 +64,12 @@ public final class ItemEditorCapabilities {
 
     public static boolean supportsSpawnerData(ItemStack stack) {
         TypedEntityData<BlockEntityType<?>> blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        return stack.is(Items.SPAWNER)
-                || (blockEntityData != null && blockEntityData.type() == BlockEntityType.MOB_SPAWNER);
+        return stack.is(Items.SPAWNER) || (blockEntityData != null && blockEntityData.type() == BlockEntityType.MOB_SPAWNER);
     }
 
     public static boolean supportsCommandBlockData(ItemStack stack) {
         TypedEntityData<BlockEntityType<?>> blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        return stack.is(Items.COMMAND_BLOCK)
-                || stack.is(Items.REPEATING_COMMAND_BLOCK)
-                || stack.is(Items.CHAIN_COMMAND_BLOCK)
+        return stack.is(Items.COMMAND_BLOCK) || stack.is(Items.REPEATING_COMMAND_BLOCK) || stack.is(Items.CHAIN_COMMAND_BLOCK)
                 || (blockEntityData != null && blockEntityData.type() == BlockEntityType.COMMAND_BLOCK);
     }
 
@@ -85,8 +80,7 @@ public final class ItemEditorCapabilities {
     public static boolean supportsArmorStandData(ItemStack stack, TypedEntityData<EntityType<?>> originalData) {
         if (supportsSpawnEggData(stack)) return false;
         TypedEntityData<EntityType<?>> entityData = stack.get(DataComponents.ENTITY_DATA);
-        return stack.is(Items.ARMOR_STAND)
-                || (entityData != null && entityData.type() == EntityType.ARMOR_STAND)
+        return stack.is(Items.ARMOR_STAND) || (entityData != null && entityData.type() == EntityType.ARMOR_STAND)
                 || (originalData != null && originalData.type() == EntityType.ARMOR_STAND);
     }
 
@@ -97,10 +91,7 @@ public final class ItemEditorCapabilities {
     public static boolean supportsItemFrameData(ItemStack stack, TypedEntityData<EntityType<?>> originalData) {
         if (supportsSpawnEggData(stack)) return false;
         TypedEntityData<EntityType<?>> entityData = stack.get(DataComponents.ENTITY_DATA);
-        return stack.is(Items.ITEM_FRAME)
-                || stack.is(Items.GLOW_ITEM_FRAME)
-                || isItemFrameType(entityData)
-                || isItemFrameType(originalData);
+        return stack.is(Items.ITEM_FRAME) || stack.is(Items.GLOW_ITEM_FRAME) || isItemFrameType(entityData) || isItemFrameType(originalData);
     }
 
     public static boolean isItemFrameType(TypedEntityData<EntityType<?>> data) {
@@ -120,34 +111,16 @@ public final class ItemEditorCapabilities {
     }
 
     public static boolean supportsEntityVariantData(ItemStack stack) {
-        return stack.getItem() instanceof SpawnEggItem
-                || stack.is(Items.EGG)
-                || stack.is(Items.PAINTING)
-                || stack.has(DataComponents.AXOLOTL_VARIANT)
-                || stack.has(DataComponents.CAT_COLLAR)
-                || stack.has(DataComponents.CAT_VARIANT)
-                || stack.has(DataComponents.CHICKEN_VARIANT)
-                || stack.has(DataComponents.COW_VARIANT)
-                || stack.has(DataComponents.FOX_VARIANT)
-                || stack.has(DataComponents.FROG_VARIANT)
-                || stack.has(DataComponents.HORSE_VARIANT)
-                || stack.has(DataComponents.LLAMA_VARIANT)
-                || stack.has(DataComponents.MOOSHROOM_VARIANT)
-                || stack.has(DataComponents.PAINTING_VARIANT)
-                || stack.has(DataComponents.PARROT_VARIANT)
-                || stack.has(DataComponents.PIG_VARIANT)
-                || stack.has(DataComponents.RABBIT_VARIANT)
-                || stack.has(DataComponents.SALMON_SIZE)
-                || stack.has(DataComponents.SHEEP_COLOR)
-                || stack.has(DataComponents.SHULKER_COLOR)
-                || stack.has(DataComponents.TROPICAL_FISH_PATTERN)
-                || stack.has(DataComponents.TROPICAL_FISH_BASE_COLOR)
-                || stack.has(DataComponents.TROPICAL_FISH_PATTERN_COLOR)
-                || stack.has(DataComponents.VILLAGER_VARIANT)
-                || stack.has(DataComponents.WOLF_COLLAR)
-                || stack.has(DataComponents.WOLF_SOUND_VARIANT)
-                || stack.has(DataComponents.WOLF_VARIANT)
-                || stack.has(DataComponents.ZOMBIE_NAUTILUS_VARIANT);
+        return stack.getItem() instanceof SpawnEggItem || stack.is(Items.EGG) || stack.is(Items.PAINTING) || stack.has(DataComponents.AXOLOTL_VARIANT)
+                || stack.has(DataComponents.CAT_COLLAR) || stack.has(DataComponents.CAT_VARIANT) || stack.has(DataComponents.CHICKEN_VARIANT)
+                || stack.has(DataComponents.COW_VARIANT) || stack.has(DataComponents.FOX_VARIANT) || stack.has(DataComponents.FROG_VARIANT)
+                || stack.has(DataComponents.HORSE_VARIANT) || stack.has(DataComponents.LLAMA_VARIANT) || stack.has(DataComponents.MOOSHROOM_VARIANT)
+                || stack.has(DataComponents.PAINTING_VARIANT) || stack.has(DataComponents.PARROT_VARIANT) || stack.has(DataComponents.PIG_VARIANT)
+                || stack.has(DataComponents.RABBIT_VARIANT) || stack.has(DataComponents.SALMON_SIZE) || stack.has(DataComponents.SHEEP_COLOR)
+                || stack.has(DataComponents.SHULKER_COLOR) || stack.has(DataComponents.TROPICAL_FISH_PATTERN)
+                || stack.has(DataComponents.TROPICAL_FISH_BASE_COLOR) || stack.has(DataComponents.TROPICAL_FISH_PATTERN_COLOR)
+                || stack.has(DataComponents.VILLAGER_VARIANT) || stack.has(DataComponents.WOLF_COLLAR) || stack.has(DataComponents.WOLF_SOUND_VARIANT)
+                || stack.has(DataComponents.WOLF_VARIANT) || stack.has(DataComponents.ZOMBIE_NAUTILUS_VARIANT);
     }
 
     public static boolean supportsBucketCreature(ItemStack stack) {
@@ -217,9 +190,7 @@ public final class ItemEditorCapabilities {
             return false;
         }
 
-        var builtInType = BuiltInRegistries.DATA_COMPONENT_TYPE
-                .getOptional(componentIdentifier)
-                .orElse(null);
+        var builtInType = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(componentIdentifier).orElse(null);
         if (builtInType != null && stack.has(builtInType)) {
             return true;
         }
@@ -242,18 +213,13 @@ public final class ItemEditorCapabilities {
         }
 
         var block = blockItem.getBlock();
-        return block instanceof ChestBlock
-                || block instanceof BarrelBlock
-                || block instanceof ShulkerBoxBlock
-                || block instanceof HopperBlock
+        return block instanceof ChestBlock || block instanceof BarrelBlock || block instanceof ShulkerBoxBlock || block instanceof HopperBlock
                 || block instanceof DispenserBlock;
     }
 
     private static boolean hasSignBlockEntityData(ItemStack stack) {
         TypedEntityData<BlockEntityType<?>> blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        return blockEntityData != null
-                && (blockEntityData.type() == BlockEntityType.SIGN
-                        || blockEntityData.type() == BlockEntityType.HANGING_SIGN);
+        return blockEntityData != null && (blockEntityData.type() == BlockEntityType.SIGN || blockEntityData.type() == BlockEntityType.HANGING_SIGN);
     }
 
     private static SpecialDataFocus detectSpecialDataFocus(ItemStack stack) {
@@ -309,29 +275,18 @@ public final class ItemEditorCapabilities {
     }
 
     private static boolean isPotionRelated(ItemStack stack) {
-        return stack.has(DataComponents.POTION_CONTENTS)
-                || stack.has(DataComponents.POTION_DURATION_SCALE)
-                || stack.has(DataComponents.SUSPICIOUS_STEW_EFFECTS)
-                || stack.is(Items.POTION)
-                || stack.is(Items.SPLASH_POTION)
-                || stack.is(Items.LINGERING_POTION)
-                || stack.is(Items.ARROW)
-                || stack.is(Items.TIPPED_ARROW)
-                || stack.is(Items.SUSPICIOUS_STEW);
+        return stack.has(DataComponents.POTION_CONTENTS) || stack.has(DataComponents.POTION_DURATION_SCALE) || stack.has(DataComponents.SUSPICIOUS_STEW_EFFECTS)
+                || stack.is(Items.POTION) || stack.is(Items.SPLASH_POTION) || stack.is(Items.LINGERING_POTION) || stack.is(Items.ARROW)
+                || stack.is(Items.TIPPED_ARROW) || stack.is(Items.SUSPICIOUS_STEW);
     }
 
     private static boolean isFireworkRelated(ItemStack stack) {
-        return stack.has(DataComponents.FIREWORKS)
-                || stack.has(DataComponents.FIREWORK_EXPLOSION)
-                || stack.is(Items.FIREWORK_ROCKET)
+        return stack.has(DataComponents.FIREWORKS) || stack.has(DataComponents.FIREWORK_EXPLOSION) || stack.is(Items.FIREWORK_ROCKET)
                 || stack.is(Items.FIREWORK_STAR);
     }
 
     private static boolean isBannerRelated(ItemStack stack) {
-        return stack.has(DataComponents.BANNER_PATTERNS)
-                || stack.getItem() instanceof BannerItem
-                || stack.is(Items.SHIELD)
-                || stack.is(Items.WHITE_BANNER);
+        return stack.has(DataComponents.BANNER_PATTERNS) || stack.getItem() instanceof BannerItem || stack.is(Items.SHIELD) || stack.is(Items.WHITE_BANNER);
     }
 
     private static boolean isInstrumentRelated(ItemStack stack) {
@@ -350,8 +305,7 @@ public final class ItemEditorCapabilities {
 
     private static List<String> allowedComponents(RegistryAccess registryAccess) {
         RegistryAccess effectiveRegistryAccess = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
-        return RUNTIME_SUGGESTIONS.registryIds(
-                effectiveRegistryAccess, Registries.DATA_COMPONENT_TYPE, BuiltInRegistries.DATA_COMPONENT_TYPE);
+        return RUNTIME_SUGGESTIONS.registryIds(effectiveRegistryAccess, Registries.DATA_COMPONENT_TYPE, BuiltInRegistries.DATA_COMPONENT_TYPE);
     }
 
     private static String normalizeComponentId(String componentId) {
@@ -366,22 +320,6 @@ public final class ItemEditorCapabilities {
     }
 
     private enum SpecialDataFocus {
-        GENERAL,
-        CONTAINER,
-        BUNDLE,
-        DEBUG_STICK,
-        SIGN,
-        COMMAND_BLOCK,
-        SPAWNER,
-        ARMOR_STAND,
-        ITEM_FRAME,
-        SPAWN_EGG,
-        ENTITY_VARIANTS,
-        BUCKET_CREATURE,
-        POTION,
-        FIREWORK,
-        BANNER,
-        PROFILE,
-        INSTRUMENT
+        GENERAL, CONTAINER, BUNDLE, DEBUG_STICK, SIGN, COMMAND_BLOCK, SPAWNER, ARMOR_STAND, ITEM_FRAME, SPAWN_EGG, ENTITY_VARIANTS, BUCKET_CREATURE, POTION, FIREWORK, BANNER, PROFILE, INSTRUMENT
     }
 }

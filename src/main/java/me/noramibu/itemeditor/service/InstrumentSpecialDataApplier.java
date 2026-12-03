@@ -9,9 +9,9 @@ import me.noramibu.itemeditor.util.RegistryUtil;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.Holder;
-import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Instrument;
@@ -22,56 +22,69 @@ final class InstrumentSpecialDataApplier extends AbstractPreviewApplierSupport i
     @Override
     public void apply(SpecialDataApplyContext context) {
         InstrumentDetails details = InstrumentDetails.fromSpecial(context.special());
-        if (this.matchesBaseline(context, details)) {
-            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.INSTRUMENT);
+        boolean unchanged = this.matchesBaseline(context, details);
+        if (this.handleUnchangedOrCleared(context, DataComponents.INSTRUMENT, unchanged,
+                !unchanged && context.special().instrumentId.isBlank() && details.isBlank()))
             return;
-        }
-
-        if (context.special().instrumentId.isBlank() && details.isBlank()) {
-            this.clearToPrototype(context.previewStack(), DataComponents.INSTRUMENT);
-            return;
-        }
 
         Holder<Instrument> registryInstrument = this.resolveRegistryInstrument(context);
-        if (registryInstrument != null
-                && (details.isBlank()
-                        || details.equals(InstrumentDetails.fromInstrument(registryInstrument.value())))) {
+        if (registryInstrument == null && !context.special().instrumentId.isBlank()) return;
+        if (registryInstrument != null && (details.isBlank() || details.equals(InstrumentDetails.fromSpecial(context.baselineSpecial()))
+                || details.equals(InstrumentDetails.fromInstrument(registryInstrument.value())))) {
             context.previewStack().set(DataComponents.INSTRUMENT, new InstrumentComponent(registryInstrument));
             return;
         }
 
-        Holder<SoundEvent> soundEvent = this.resolveSoundEvent(context, details.soundEventId());
-        if (soundEvent == null) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.registry_missing",
-                            ItemEditorText.str("special.misc.instrument.sound_event"),
-                            details.soundEventId())));
-            return;
-        }
+        Holder<SoundEvent> soundEvent = this.resolveSoundEvent(context, details);
+        if (soundEvent == null) return;
 
-        Float useDuration = ValidationUtil.parseFloat(
-                details.useDuration(), ItemEditorText.str("special.misc.instrument.use_duration"), context.messages());
-        Float range = ValidationUtil.parseFloat(
-                details.range(), ItemEditorText.str("special.misc.instrument.range"), context.messages());
+        Float useDuration = ValidationUtil.parseFloat(details.useDuration(), ItemEditorText.str("special.misc.instrument.use_duration"), context.messages());
+        Float range = ValidationUtil.parseFloat(details.range(), ItemEditorText.str("special.misc.instrument.range"), context.messages());
         if (useDuration == null || range == null) {
             return;
         }
 
-        Instrument instrument =
-                new Instrument(soundEvent, useDuration, range, TextComponentUtil.parseMarkup(details.description()));
-        context.previewStack().set(DataComponents.INSTRUMENT, new InstrumentComponent(Holder.direct(instrument)));
+        InstrumentComponent original = context.originalStack().get(DataComponents.INSTRUMENT);
+        Instrument source = registryInstrument != null
+                ? registryInstrument.value()
+                : original != null ? original.instrument().unwrap(context.registryAccess().lookupOrThrow(Registries.INSTRUMENT)).orElse(null) : null;
+        Component description = source != null && details.description().equals(TextComponentUtil.toMarkup(source.description()))
+                ? source.description()
+                : TextComponentUtil.parseMarkup(details.description());
+        Instrument instrument = new Instrument(soundEvent, useDuration, range, description);
+        context.setValidated(DataComponents.INSTRUMENT, new InstrumentComponent(Holder.direct(instrument)), "");
     }
 
-    private Holder<SoundEvent> resolveSoundEvent(SpecialDataApplyContext context, String soundEventId) {
-        Holder<SoundEvent> registrySound = RegistryUtil.resolveHolder(
-                context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT), soundEventId);
+    private Holder<SoundEvent> resolveSoundEvent(SpecialDataApplyContext context, InstrumentDetails details) {
+        InstrumentComponent original = context.originalStack().get(DataComponents.INSTRUMENT);
+        if (original != null && Objects.equals(details.soundEventId(), context.baselineSpecial().instrumentSoundEventId)
+                && Objects.equals(details.soundRange(), context.baselineSpecial().instrumentSoundRange)) {
+            return original.instrument().unwrap(context.registryAccess().lookupOrThrow(Registries.INSTRUMENT)).map(Instrument::soundEvent).orElse(null);
+        }
+
+        Identifier id = IdFieldNormalizer.parse(details.soundEventId());
+        if (id == null) {
+            context.messages().add(ValidationMessage.error(
+                    ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.misc.instrument.sound_event"), details.soundEventId())));
+            return null;
+        }
+        if (!details.soundRange().isBlank()) {
+            String label = ItemEditorText.str("special.misc.instrument.sound_range");
+            Float range = ValidationUtil.parseFloat(details.soundRange(), label, context.messages());
+            if (range == null) return null;
+            if (!Float.isFinite(range) || range < 0) {
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", label)));
+                return null;
+            }
+            return Holder.direct(SoundEvent.createFixedRangeEvent(id, range));
+        }
+
+        Holder<SoundEvent> registrySound = RegistryUtil.resolveHolder(context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT), id.toString());
         if (registrySound != null) {
             return registrySound;
         }
 
-        Identifier id = IdFieldNormalizer.parse(soundEventId);
-        return id == null ? null : Holder.direct(SoundEvent.createVariableRangeEvent(id));
+        return Holder.direct(SoundEvent.createVariableRangeEvent(id));
     }
 
     private boolean matchesBaseline(SpecialDataApplyContext context, InstrumentDetails details) {
@@ -84,12 +97,7 @@ final class InstrumentSpecialDataApplier extends AbstractPreviewApplierSupport i
             return null;
         }
 
-        Identifier instrumentId = IdFieldNormalizer.parse(context.special().instrumentId);
-        if (instrumentId == null) {
-            return null;
-        }
-
-        Registry<Instrument> registry = context.registryAccess().lookupOrThrow(Registries.INSTRUMENT);
-        return RegistryUtil.resolveHolder(registry, instrumentId.toString());
+        return RegistryUtil.resolveRequiredHolder(context.registryAccess().lookupOrThrow(Registries.INSTRUMENT),
+                IdFieldNormalizer.normalize(context.special().instrumentId), ItemEditorText.str("special.misc.instrument.id"), context.messages());
     }
 }

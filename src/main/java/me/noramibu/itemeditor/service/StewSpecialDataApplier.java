@@ -15,13 +15,9 @@ final class StewSpecialDataApplier extends AbstractPreviewApplierSupport impleme
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (this.sameList(
-                context.state().special.stewEffects,
-                context.baselineState().special.stewEffects,
-                (left, right) -> Objects.equals(left.effectId, right.effectId)
-                        && Objects.equals(left.duration, right.duration))) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.SUSPICIOUS_STEW_EFFECTS);
+        if (sameList(context.state().special.stewEffects, context.baselineState().special.stewEffects,
+                (left, right) -> Objects.equals(left.effectId, right.effectId) && Objects.equals(left.duration, right.duration))) {
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.SUSPICIOUS_STEW_EFFECTS);
             return;
         }
 
@@ -31,8 +27,7 @@ final class StewSpecialDataApplier extends AbstractPreviewApplierSupport impleme
         for (ItemEditorState.SuspiciousStewEffectDraft draft : context.special().stewEffects) {
             if (draft.effectId.isBlank()) continue;
 
-            Holder<MobEffect> effect =
-                    this.resolvePotionEffectOrReport(effectRegistry, draft.effectId, context.messages());
+            Holder<MobEffect> effect = this.resolvePotionEffectOrReport(effectRegistry, draft.effectId, context.messages());
             if (effect == null) continue;
 
             Integer duration = this.parsePotionDuration(draft.duration, context.messages());

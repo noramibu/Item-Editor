@@ -73,6 +73,7 @@ public final class RawTextSearchDialog {
     private boolean pending;
     private boolean dragging;
     private boolean saved;
+    private boolean saveFailed;
     private boolean navigateAfterSearch;
     private boolean selectionOnly;
     private int selectionStart;
@@ -117,6 +118,7 @@ public final class RawTextSearchDialog {
             this.options.searchX = rangeX == 0 ? 0 : Math.clamp(this.options.searchX + dx / rangeX, 0, 1);
             this.options.searchY = rangeY == 0 ? 0 : Math.clamp(this.options.searchY + dy / rangeY, 0, 1);
             this.saved = false;
+            this.saveFailed = false;
             this.position();
             return true;
         });
@@ -126,8 +128,7 @@ public final class RawTextSearchDialog {
             this.saveOptions();
             return true;
         });
-        ButtonComponent close =
-                UiFactory.negativeButton(Component.literal("X"), UiFactory.ButtonTextPreset.COMPACT, b -> this.close());
+        ButtonComponent close = UiFactory.negativeButton(Component.literal("X"), UiFactory.ButtonTextPreset.COMPACT, b -> this.close());
         close.sizing(Sizing.fixed(UiFactory.scaledPixels(18)));
         close.tooltip(List.of(ItemEditorText.tr("common.close")));
         this.bar.child(UiFactory.row().child(handle).child(close));
@@ -135,16 +136,11 @@ public final class RawTextSearchDialog {
         String[] tabShortcuts = {"Ctrl+F", "Ctrl+H", "Ctrl+G", "", "F1"};
         for (int i = 0; i < tabKeys.length; i++) {
             int tab = i;
-            ButtonComponent button = UiFactory.actionToneButton(
-                    ItemEditorText.tr("raw_editor.find." + tabKeys[i]),
-                    UiFactory.ButtonTextPreset.COMPACT,
-                    UiFactory.ActionTone.PICKER,
-                    ignored -> this.openTab(tab));
+            ButtonComponent button = UiFactory.actionToneButton(ItemEditorText.tr("raw_editor.find." + tabKeys[i]), UiFactory.ButtonTextPreset.COMPACT,
+                    UiFactory.ActionTone.PICKER, ignored -> this.openTab(tab));
             button.horizontalSizing(Sizing.expand(20));
             if (!tabShortcuts[i].isEmpty())
-                button.tooltip(List.of(ItemEditorText.tr("raw_editor.find." + tabKeys[i])
-                        .copy()
-                        .append(" (" + tabShortcuts[i] + ")")));
+                button.tooltip(List.of(ItemEditorText.tr("raw_editor.find." + tabKeys[i]).copy().append(" (" + tabShortcuts[i] + ")")));
             this.tabs.add(button);
         }
         this.bar.child(UiFactory.actionButtonRow(this.tabs.toArray(ButtonComponent[]::new)));
@@ -163,9 +159,7 @@ public final class RawTextSearchDialog {
         this.replacement.setHint(ItemEditorText.tr("raw_editor.find.replacement"));
         this.replacement.tooltip(this.help("replacement.tooltip"));
         this.replacementContent.child(this.replacement);
-        var literalReplacement = UiFactory.checkbox(
-                ItemEditorText.tr("raw_editor.find.literal_replacement"),
-                this.options.searchLiteralReplacement,
+        var literalReplacement = UiFactory.checkbox(ItemEditorText.tr("raw_editor.find.literal_replacement"), this.options.searchLiteralReplacement,
                 checked -> {
                     this.options.searchLiteralReplacement = checked;
                     this.requestSearch(false);
@@ -173,30 +167,24 @@ public final class RawTextSearchDialog {
                 });
         literalReplacement.tooltip(this.help("literal_replacement.tooltip"));
         this.replacementContent.child(literalReplacement);
-        for (boolean all : new boolean[] {false, true}) {
-            ButtonComponent button = UiFactory.positiveButton(
-                    ItemEditorText.tr(all ? "raw_editor.find.replace_all" : "raw_editor.find.replace"),
-                    UiFactory.ButtonTextPreset.COMPACT,
-                    ignored -> this.replace(all));
+        for (boolean all : new boolean[]{false, true}) {
+            ButtonComponent button = UiFactory.positiveButton(ItemEditorText.tr(all ? "raw_editor.find.replace_all" : "raw_editor.find.replace"),
+                    UiFactory.ButtonTextPreset.COMPACT, ignored -> this.replace(all));
             this.replaceButtons.add(button);
         }
-        this.replacementContent.child(
-                UiFactory.actionButtonRow(false, this.replaceButtons.toArray(ButtonComponent[]::new)));
+        this.replacementContent.child(UiFactory.actionButtonRow(false, this.replaceButtons.toArray(ButtonComponent[]::new)));
         this.replacementContent.child(this.replacementStatus);
         this.status.horizontalSizing(Sizing.fill(100));
         this.searchContent.child(this.status);
-        FlowLayout navigation = UiFactory.actionButtonRow(
-                this.navigationButton("|<", "first", () -> this.selectMatch(0)),
-                this.navigationButton("<", "previous", () -> this.move(-1)),
-                this.navigationButton(">", "next", () -> this.move(1)),
+        FlowLayout navigation = UiFactory.actionButtonRow(this.navigationButton("|<", "first", () -> this.selectMatch(0)),
+                this.navigationButton("<", "previous", () -> this.move(-1)), this.navigationButton(">", "next", () -> this.move(1)),
                 this.navigationButton(">|", "last", () -> this.selectMatch(this.matches.length - 1)));
         this.searchContent.child(navigation);
         this.searchContent.child(this.results);
         this.buildGoTo();
         for (String key : List.of("open", "find", "edit", "navigation", "indent", "suggestions", "groups")) {
-            var heading = UiFactory.bodyLabel(ItemEditorText.tr("raw_editor.find.info." + key + ".title")
-                    .copy()
-                    .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
+            var heading = UiFactory
+                    .bodyLabel(ItemEditorText.tr("raw_editor.find.info." + key + ".title").copy().withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
             heading.horizontalSizing(Sizing.fill(100));
             heading.margins(Insets.top(UiFactory.scaledPixels(5)));
             this.infoContent.child(heading);
@@ -204,29 +192,25 @@ public final class RawTextSearchDialog {
             label.horizontalSizing(Sizing.fill(100));
             this.infoContent.child(label);
         }
-        this.settings.child(UiFactory.checkbox(
-                ItemEditorText.tr("raw_editor.find.match_case"), this.options.searchMatchCase, checked -> {
-                    this.options.searchMatchCase = checked;
-                    this.requestSearch();
-                    this.saveOptions();
-                }));
-        this.settings.child(UiFactory.checkbox(
-                ItemEditorText.tr("raw_editor.find.whole_word"), this.options.searchWholeWord, checked -> {
-                    this.options.searchWholeWord = checked;
-                    this.requestSearch();
-                    this.saveOptions();
-                }));
-        this.settings.child(UiFactory.checkbox(
-                ItemEditorText.tr("raw_editor.find.highlight_all"), this.options.searchHighlightAll, checked -> {
-                    this.options.searchHighlightAll = checked;
-                    this.highlight();
-                    this.saveOptions();
-                }));
+        this.settings.child(UiFactory.checkbox(ItemEditorText.tr("raw_editor.find.match_case"), this.options.searchMatchCase, checked -> {
+            this.options.searchMatchCase = checked;
+            this.requestSearch();
+            this.saveOptions();
+        }));
+        this.settings.child(UiFactory.checkbox(ItemEditorText.tr("raw_editor.find.whole_word"), this.options.searchWholeWord, checked -> {
+            this.options.searchWholeWord = checked;
+            this.requestSearch();
+            this.saveOptions();
+        }));
+        this.settings.child(UiFactory.checkbox(ItemEditorText.tr("raw_editor.find.highlight_all"), this.options.searchHighlightAll, checked -> {
+            this.options.searchHighlightAll = checked;
+            this.highlight();
+            this.saveOptions();
+        }));
         this.searchOption("regex", this.options.searchRegex, checked -> this.options.searchRegex = checked);
         this.searchOption("dot_all", this.options.searchDotAll, checked -> this.options.searchDotAll = checked);
         this.searchOption("wrap", this.options.searchWrap, checked -> this.options.searchWrap = checked);
-        LabelComponent opacityLabel =
-                UiFactory.muted(ItemEditorText.tr("raw_editor.find.opacity", this.options.searchOpacity));
+        LabelComponent opacityLabel = UiFactory.muted(ItemEditorText.tr("raw_editor.find.opacity", this.options.searchOpacity));
         this.settings.child(opacityLabel);
         var opacity = new SafeDiscreteSliderComponent(Sizing.fill(100), 25, 100);
         opacity.decimalPlaces(0).snap(true);
@@ -236,17 +220,17 @@ public final class RawTextSearchDialog {
             opacityLabel.text(ItemEditorText.tr("raw_editor.find.opacity", this.options.searchOpacity));
             this.surface();
             this.saved = false;
+            this.saveFailed = false;
         });
         this.settings.child(opacity);
-        this.settings.child(UiFactory.negativeButton(
-                ItemEditorText.tr("raw_editor.find.reset_window"), UiFactory.ButtonTextPreset.COMPACT, button -> {
-                    this.options.searchWidth = 330;
-                    this.options.searchHeight = 230;
-                    this.options.searchX = 1;
-                    this.options.searchY = 0;
-                    this.position();
-                    this.saveOptions();
-                }));
+        this.settings.child(UiFactory.negativeButton(ItemEditorText.tr("raw_editor.find.reset_window"), UiFactory.ButtonTextPreset.COMPACT, button -> {
+            this.options.searchWidth = 330;
+            this.options.searchHeight = 230;
+            this.options.searchX = 1;
+            this.options.searchY = 0;
+            this.position();
+            this.saveOptions();
+        }));
         host.child(this.bar);
         this.showTab(0);
         this.surface();
@@ -258,32 +242,26 @@ public final class RawTextSearchDialog {
     private void showTab(int tab) {
         this.mode = tab;
         if (this.settingsScroll != null) this.bar.removeChild(this.settingsScroll);
-        if (this.searchContent.children().contains(this.replacementContent))
-            this.searchContent.removeChild(this.replacementContent);
+        if (this.searchContent.children().contains(this.replacementContent)) this.searchContent.removeChild(this.replacementContent);
         if (tab == 1) this.searchContent.child(1, this.replacementContent);
-        FlowLayout content = tab == 4
-                ? this.infoContent
-                : tab == 3 ? this.settings : tab == 2 ? this.goToContent : this.searchContent;
-        // The scrollbar overlays its child; reserve its lane inside every tab's content.
+        FlowLayout content = tab == 4 ? this.infoContent : tab == 3 ? this.settings : tab == 2 ? this.goToContent : this.searchContent;
         content.padding(Insets.right(6 + UiFactory.scaledPixels(4)));
         this.settingsScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.expand(100), content);
         this.settingsScroll.consumeScrollWhenHovered(true);
         this.settingsScroll.scrollbarThiccness(6);
-        this.settingsScroll.scrollbar(
-                (context, x, y, width, height, trackX, trackY, trackWidth, trackHeight, time, direction, active) -> {
-                    if (!active) return;
-                    context.fill(trackX, trackY, trackX + trackWidth, trackY + trackHeight, 0xFF293A44);
-                    context.fill(x, y, x + width, y + height, 0xFF79D6E8);
-                });
+        this.settingsScroll.scrollbar((context, x, y, width, height, trackX, trackY, trackWidth, trackHeight, time, direction, active) -> {
+            if (!active) return;
+            context.fill(trackX, trackY, trackX + trackWidth, trackY + trackHeight, 0xFF293A44);
+            context.fill(x, y, x + width, y + height, 0xFF79D6E8);
+        });
         this.bar.child(this.settingsScroll);
-        for (int i = 0; i < this.tabs.size(); i++) this.tabs.get(i).active(i != tab);
+        for (int i = 0; i < this.tabs.size(); i++)
+            this.tabs.get(i).active(i != tab);
         this.surface();
     }
 
     public void openTab(int tab) {
-        if (tab == 0
-                && this.editor.focusHandler() != null
-                && this.editor.focusHandler().focused() == this.editor) {
+        if (tab == 0 && this.editor.focusHandler() != null && this.editor.focusHandler().focused() == this.editor) {
             int start = Math.min(this.editor.caretIndex(), this.editor.selectionIndex());
             int end = Math.max(this.editor.caretIndex(), this.editor.selectionIndex());
             if (start < end) this.input.text(this.editor.getValue().substring(start, end));
@@ -339,8 +317,7 @@ public final class RawTextSearchDialog {
         Runnable go = () -> {
             int offset = -1;
             try {
-                offset = RawSearchEdits.position(
-                        this.editor.getValue(), Integer.parseInt(line.getValue()), Integer.parseInt(column.getValue()));
+                offset = RawSearchEdits.position(this.editor.getValue(), Integer.parseInt(line.getValue()), Integer.parseInt(column.getValue()));
             } catch (NumberFormatException ignored) {
             }
             if (offset < 0) {
@@ -349,11 +326,9 @@ public final class RawTextSearchDialog {
             }
             this.editor.selectSearchMatch(offset, offset);
             message.text(Component.empty());
-            if (this.editor.focusHandler() != null)
-                this.editor.focusHandler().focus(this.editor, FocusSource.KEYBOARD_CYCLE);
+            if (this.editor.focusHandler() != null) this.editor.focusHandler().focus(this.editor, FocusSource.KEYBOARD_CYCLE);
         };
-        this.goToContent.child(UiFactory.positiveButton(
-                ItemEditorText.tr("raw_editor.find.go_to"), UiFactory.ButtonTextPreset.COMPACT, ignored -> go.run()));
+        this.goToContent.child(UiFactory.positiveButton(ItemEditorText.tr("raw_editor.find.go_to"), UiFactory.ButtonTextPreset.COMPACT, ignored -> go.run()));
         for (TextBoxComponent field : List.of(line, column))
             field.keyPress().subscribe(key -> {
                 if (key.key() != InputConstants.KEY_RETURN) return false;
@@ -371,11 +346,9 @@ public final class RawTextSearchDialog {
             return;
         }
         if (!all && !expandGroups) {
-            int nextOffset =
-                    this.matches[this.selected] + this.replacement.getValue().length();
+            int nextOffset = this.matches[this.selected] + this.replacement.getValue().length();
             if (this.matches[this.selected] == this.ends[this.selected]) nextOffset++;
-            this.editor.replaceRange(
-                    this.matches[this.selected], this.ends[this.selected], this.replacement.getValue());
+            this.editor.replaceRange(this.matches[this.selected], this.ends[this.selected], this.replacement.getValue());
             this.updateSelectionAfterReplacement(this.lastText.length());
             this.requestSearch(false);
             this.replacementNextOffset = nextOffset;
@@ -383,8 +356,8 @@ public final class RawTextSearchDialog {
             return;
         }
         String text = this.lastText, replacement = this.replacement.getValue();
-        int[] starts = all ? this.matches : new int[] {this.matches[this.selected]};
-        int[] ends = all ? this.ends : new int[] {this.ends[this.selected]};
+        int[] starts = all ? this.matches : new int[]{this.matches[this.selected]};
+        int[] ends = all ? this.ends : new int[]{this.ends[this.selected]};
         String query = this.input.getValue();
         boolean matchCase = this.options.searchMatchCase, dotAll = this.options.searchDotAll;
         int scopeStart = this.selectionOnly ? this.selectionStart : 0;
@@ -394,29 +367,16 @@ public final class RawTextSearchDialog {
         this.busy = true;
         this.replaceButtons.forEach(button -> button.active(false));
         this.replacementStatus.text(ItemEditorText.tr("raw_editor.find.searching"));
-        CompletableFuture.supplyAsync(() -> expandGroups
-                        ? RawSearchEdits.replaceRegex(
-                                text,
-                                query,
-                                starts,
-                                ends,
-                                replacement,
-                                matchCase,
-                                dotAll,
-                                () -> this.generation.get() != request,
-                                scopeStart,
-                                scopeEnd)
-                        : RawSearchEdits.replaceAll(
-                                text, starts, ends, replacement, () -> this.generation.get() != request))
+        CompletableFuture
+                .supplyAsync(() -> expandGroups
+                        ? RawSearchEdits.replaceRegex(text, query, starts, ends, replacement, matchCase, dotAll, () -> this.generation.get() != request,
+                                scopeStart, scopeEnd)
+                        : RawSearchEdits.replaceAll(text, starts, ends, replacement, () -> this.generation.get() != request))
                 .whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
-                    if (this.generation.get() != request || !this.isOpen() || !text.equals(this.editor.getValue()))
-                        return;
+                    if (this.generation.get() != request || !this.isOpen() || !text.equals(this.editor.getValue())) return;
                     this.busy = false;
                     if (error != null) {
-                        this.replacementStatus.text(ItemEditorText.tr(
-                                expandGroups
-                                        ? "raw_editor.find.invalid_replacement"
-                                        : "raw_editor.find.replace_failed"));
+                        this.replacementStatus.text(ItemEditorText.tr(expandGroups ? "raw_editor.find.invalid_replacement" : "raw_editor.find.replace_failed"));
                         this.replaceButtons.forEach(button -> button.active(true));
                         return;
                     }
@@ -433,11 +393,10 @@ public final class RawTextSearchDialog {
         if (this.matches.length == 0) return;
         int pages = (this.matches.length + 9) / 10;
         this.resultPage = Math.clamp(this.resultPage, 0, pages - 1);
-        ButtonComponent previous =
-                UiFactory.button(Component.literal("<"), UiFactory.ButtonTextPreset.COMPACT, ignored -> {
-                    this.resultPage--;
-                    this.renderResults();
-                });
+        ButtonComponent previous = UiFactory.button(Component.literal("<"), UiFactory.ButtonTextPreset.COMPACT, ignored -> {
+            this.resultPage--;
+            this.renderResults();
+        });
         ButtonComponent next = UiFactory.button(Component.literal(">"), UiFactory.ButtonTextPreset.COMPACT, ignored -> {
             this.resultPage++;
             this.renderResults();
@@ -446,8 +405,7 @@ public final class RawTextSearchDialog {
         next.tooltip(List.of(ItemEditorText.tr("common.next")));
         previous.active(this.resultPage > 0);
         next.active(this.resultPage < pages - 1);
-        this.results.child(
-                UiFactory.bodyLabel(ItemEditorText.tr("raw_editor.find.results_page", this.resultPage + 1, pages)));
+        this.results.child(UiFactory.bodyLabel(ItemEditorText.tr("raw_editor.find.results_page", this.resultPage + 1, pages)));
         this.results.child(UiFactory.actionButtonRow(false, previous, next));
         for (int i = this.resultPage * 10; i < Math.min(this.matches.length, (this.resultPage + 1) * 10); i++) {
             int match = i, start = this.matches[i], end = this.ends[i];
@@ -455,14 +413,12 @@ public final class RawTextSearchDialog {
             int from = Math.max(this.lineStarts[line], start - 24);
             int to = Math.min(this.lastText.length(), start + 72);
             int hitEnd = Math.min(end, to);
-            Component label = Component.literal((line + 1) + ":" + (start - this.lineStarts[line] + 1) + "  ")
-                    .withStyle(ChatFormatting.GRAY)
+            Component label = Component.literal((line + 1) + ":" + (start - this.lineStarts[line] + 1) + "  ").withStyle(ChatFormatting.GRAY)
                     .append(Component.literal(this.snippet(from, start)).withStyle(ChatFormatting.GRAY))
                     .append(Component.literal(start == end ? "|" : this.snippet(start, hitEnd))
                             .withStyle(i == this.selected ? ChatFormatting.GOLD : ChatFormatting.AQUA))
                     .append(Component.literal(this.snippet(hitEnd, to)).withStyle(ChatFormatting.GRAY));
-            ButtonComponent button =
-                    UiFactory.button(label, UiFactory.ButtonTextPreset.COMPACT, ignored -> this.selectMatch(match));
+            ButtonComponent button = UiFactory.button(label, UiFactory.ButtonTextPreset.COMPACT, ignored -> this.selectMatch(match));
             button.horizontalSizing(Sizing.fill(100));
             this.results.child(button);
         }
@@ -470,18 +426,11 @@ public final class RawTextSearchDialog {
     }
 
     private String snippet(int from, int to) {
-        return this.lastText
-                .substring(from, to)
-                .replace('\n', ' ')
-                .replace('\r', ' ')
-                .replace('\t', ' ');
+        return this.lastText.substring(from, to).replace('\n', ' ').replace('\r', ' ').replace('\t', ' ');
     }
 
     private ButtonComponent navigationButton(String symbol, String key, Runnable action) {
-        ButtonComponent button = UiFactory.actionToneButton(
-                Component.literal(symbol),
-                UiFactory.ButtonTextPreset.COMPACT,
-                UiFactory.ActionTone.PICKER,
+        ButtonComponent button = UiFactory.actionToneButton(Component.literal(symbol), UiFactory.ButtonTextPreset.COMPACT, UiFactory.ActionTone.PICKER,
                 ignored -> action.run());
         button.horizontalSizing(Sizing.fixed(UiFactory.scaledPixels(26)));
         button.tooltip(List.of(ItemEditorText.tr("raw_editor.find." + key)));
@@ -497,17 +446,14 @@ public final class RawTextSearchDialog {
     }
 
     private void opacity(UIComponent component, int alpha) {
-        if (component instanceof LabelComponent label)
-            label.color(Color.ofArgb((alpha << 24) | (label.color().get().argb() & 0xFFFFFF)));
+        if (component instanceof LabelComponent label) label.color(Color.ofArgb((alpha << 24) | (label.color().get().argb() & 0xFFFFFF)));
         if (component instanceof AbstractWidget widget) widget.setAlpha(alpha / 255f);
-        if (component instanceof CheckboxAccessor checkbox)
-            checkbox.owo$getTextWidget().setAlpha(alpha / 255f);
+        if (component instanceof CheckboxAccessor checkbox) checkbox.owo$getTextWidget().setAlpha(alpha / 255f);
         if (component instanceof TextBoxComponent textBox) textBox.setTextColor((alpha << 24) | 0xFFFFFF);
         if (component instanceof ButtonComponent button)
-            button.renderer(ButtonComponent.Renderer.flat(
-                    (alpha << 24) | 0x35434F, (alpha << 24) | 0x516777, (alpha << 24) | 0x262C32));
-        if (component instanceof ParentUIComponent parent)
-            for (UIComponent child : parent.children()) this.opacity(child, alpha);
+            button.renderer(ButtonComponent.Renderer.flat((alpha << 24) | 0x35434F, (alpha << 24) | 0x516777, (alpha << 24) | 0x262C32));
+        if (component instanceof ParentUIComponent parent) for (UIComponent child : parent.children())
+            this.opacity(child, alpha);
     }
 
     private void searchOption(String key, boolean checked, Consumer<Boolean> update) {
@@ -525,19 +471,14 @@ public final class RawTextSearchDialog {
         double x = this.options.searchX * Math.max(0, this.editor.width() - oldWidth - 8);
         double y = this.options.searchY * Math.max(0, this.editor.height() - oldHeight - 8);
         int maxWidth = Math.max(1, this.editor.width() - 8), maxHeight = Math.max(1, this.editor.height() - 8);
-        int width = Math.clamp(
-                oldWidth + (int) ((edges & 1) != 0 ? -dx : (edges & 2) != 0 ? dx : 0),
-                Math.min(240, maxWidth),
-                maxWidth);
-        int height = Math.clamp(
-                oldHeight + (int) ((edges & 4) != 0 ? -dy : (edges & 8) != 0 ? dy : 0),
-                Math.min(150, maxHeight),
-                maxHeight);
+        int width = Math.clamp(oldWidth + (int) ((edges & 1) != 0 ? -dx : (edges & 2) != 0 ? dx : 0), Math.min(240, maxWidth), maxWidth);
+        int height = Math.clamp(oldHeight + (int) ((edges & 4) != 0 ? -dy : (edges & 8) != 0 ? dy : 0), Math.min(150, maxHeight), maxHeight);
         if ((edges & 1) != 0) x += oldWidth - width;
         if ((edges & 4) != 0) y += oldHeight - height;
         this.options.searchWidth = width;
         this.options.searchHeight = height;
         this.saved = false;
+        this.saveFailed = false;
         this.options.searchX = Math.clamp(x / Math.max(1, maxWidth - width), 0, 1);
         this.options.searchY = Math.clamp(y / Math.max(1, maxHeight - height), 0, 1);
         this.position();
@@ -546,28 +487,20 @@ public final class RawTextSearchDialog {
     private void position() {
         int width = Math.clamp(this.options.searchWidth, 1, Math.max(1, this.editor.width() - 8));
         this.bar.horizontalSizing(Sizing.fixed(width));
-        this.bar.verticalSizing(
-                Sizing.fixed(Math.clamp(this.options.searchHeight, 1, Math.max(1, this.editor.height() - 8))));
+        this.bar.verticalSizing(Sizing.fixed(Math.clamp(this.options.searchHeight, 1, Math.max(1, this.editor.height() - 8))));
         int rangeX = Math.max(0, this.editor.width() - width - 8);
         int rangeY = Math.max(0, this.editor.height() - this.bar.height() - 8);
-        this.bar.positioning(Positioning.absolute(
-                this.editor.x()
-                        - this.host.x()
-                        - this.host.padding().get().left()
-                        + 4
-                        + (int) (rangeX * this.options.searchX),
-                this.editor.y()
-                        - this.host.y()
-                        - this.host.padding().get().top()
-                        + 4
-                        + (int) (rangeY * this.options.searchY)));
+        this.bar.positioning(
+                Positioning.absolute(this.editor.x() - this.host.x() - this.host.padding().get().left() + 4 + (int) (rangeX * this.options.searchX),
+                        this.editor.y() - this.host.y() - this.host.padding().get().top() + 4 + (int) (rangeY * this.options.searchY)));
     }
 
     public boolean handle(KeyEvent key) {
         if (this.bar.focusHandler() == null) return false;
         UIComponent focused = this.bar.focusHandler().focused();
         boolean inside = this.finderFocused || focused == this.editor;
-        for (UIComponent node = focused; node != null; node = node.parent()) inside |= node == this.bar;
+        for (UIComponent node = focused; node != null; node = node.parent())
+            inside |= node == this.bar;
         if (!inside) return false;
         int tab = shortcutTab(key);
         if (tab >= 0) {
@@ -596,8 +529,7 @@ public final class RawTextSearchDialog {
         this.editor.clearSearchHighlights();
         this.saveOptions();
         this.host.removeChild(this.bar);
-        if (this.editor.focusHandler() != null)
-            this.editor.focusHandler().focus(this.editor, FocusSource.KEYBOARD_CYCLE);
+        if (this.editor.focusHandler() != null) this.editor.focusHandler().focus(this.editor, FocusSource.KEYBOARD_CYCLE);
     }
 
     public boolean isOpen() {
@@ -661,8 +593,7 @@ public final class RawTextSearchDialog {
         this.selected = -1;
         this.editor.clearSearchHighlights();
         this.status.text(ItemEditorText.tr("raw_editor.find.searching"));
-        if (this.selectionOnly
-                && (this.selectionStart == this.selectionEnd || !this.lastText.equals(this.selectionDocument))) {
+        if (this.selectionOnly && (this.selectionStart == this.selectionEnd || !this.lastText.equals(this.selectionDocument))) {
             this.pending = false;
             this.status.text(ItemEditorText.tr("raw_editor.find.select_again"));
         }
@@ -671,7 +602,7 @@ public final class RawTextSearchDialog {
     public void tick() {
         if (!this.isOpen()) {
             this.generation.incrementAndGet();
-            if (!this.saved) this.saveOptions();
+            if (!this.saved && !this.saveFailed) this.saveOptions();
             return;
         }
         this.position();
@@ -689,63 +620,42 @@ public final class RawTextSearchDialog {
         int scopeStart = this.selectionOnly ? this.selectionStart : 0;
         int scopeEnd = this.selectionOnly ? this.selectionEnd : text.length();
         CompletableFuture.supplyAsync(() -> {
-                    var result = RawTextSearchMatcher.searchRange(
-                            text,
-                            query,
-                            matchCase,
-                            wholeWord,
-                            regex,
-                            dotAll,
-                            () -> this.generation.get() != request,
-                            scopeStart,
-                            scopeEnd);
-                    return new SearchResults(
-                            result.starts(),
-                            result.ends(),
-                            RawTextSearchMatcher.highlightRanges(result.starts(), result.ends()),
-                            RawSearchEdits.lineStarts(text),
-                            RawSearchEdits.replacementCount(result.starts(), result.ends()));
-                })
-                .whenComplete((found, error) -> Minecraft.getInstance().execute(() -> {
-                    if (this.generation.get() != request || !this.isOpen() || !text.equals(this.editor.getValue()))
-                        return;
-                    if (error != null) {
-                        Throwable cause = error.getCause() == null ? error : error.getCause();
-                        this.status.text(ItemEditorText.tr(
-                                        cause instanceof PatternSyntaxException
-                                                ? "raw_editor.find.invalid_regex"
-                                                : "raw_editor.find.limited")
-                                .copy()
-                                .withStyle(ChatFormatting.RED));
-                        return;
-                    }
-                    this.matches = found.offsets();
-                    this.navigationButtons.forEach(button -> button.active(this.matches.length > 0));
-                    this.ranges = found.ranges();
-                    this.ends = found.ends();
-                    this.lineStarts = found.lines();
-                    this.resultPage = 0;
-                    this.replaceButtons.forEach(button -> button.active(this.matches.length > 0));
-                    this.replaceButtons
-                            .get(1)
-                            .setMessage(ItemEditorText.tr("raw_editor.find.replace_all_count", found.replacements())
-                                    .copy()
-                                    .withStyle(ChatFormatting.GREEN));
-                    this.renderResults();
-                    this.selected = -1;
-                    this.status.text(ItemEditorText.tr("raw_editor.find.count", 0, this.matches.length));
-                    if (navigate) {
-                        this.move(1);
-                    } else {
-                        this.highlight();
-                    }
-                    if (this.replacementNextOffset >= 0 && this.matches.length > 0) {
-                        int next = RawTextSearchMatcher.lowerBound(this.matches, this.replacementNextOffset);
-                        if (next < this.matches.length) this.selectMatch(next);
-                        else if (this.options.searchWrap) this.selectMatch(0);
-                        this.replacementNextOffset = -1;
-                    }
-                }));
+            var result = RawTextSearchMatcher.searchRange(text, query, matchCase, wholeWord, regex, dotAll, () -> this.generation.get() != request, scopeStart,
+                    scopeEnd);
+            return new SearchResults(result.starts(), result.ends(), RawTextSearchMatcher.highlightRanges(result.starts(), result.ends()),
+                    RawSearchEdits.lineStarts(text), RawSearchEdits.replacementCount(result.starts(), result.ends()));
+        }).whenComplete((found, error) -> Minecraft.getInstance().execute(() -> {
+            if (this.generation.get() != request || !this.isOpen() || !text.equals(this.editor.getValue())) return;
+            if (error != null) {
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                this.status.text(ItemEditorText.tr(cause instanceof PatternSyntaxException ? "raw_editor.find.invalid_regex" : "raw_editor.find.limited").copy()
+                        .withStyle(ChatFormatting.RED));
+                return;
+            }
+            this.matches = found.offsets();
+            this.navigationButtons.forEach(button -> button.active(this.matches.length > 0));
+            this.ranges = found.ranges();
+            this.ends = found.ends();
+            this.lineStarts = found.lines();
+            this.resultPage = 0;
+            this.replaceButtons.forEach(button -> button.active(this.matches.length > 0));
+            this.replaceButtons.get(1)
+                    .setMessage(ItemEditorText.tr("raw_editor.find.replace_all_count", found.replacements()).copy().withStyle(ChatFormatting.GREEN));
+            this.renderResults();
+            this.selected = -1;
+            this.status.text(ItemEditorText.tr("raw_editor.find.count", 0, this.matches.length));
+            if (navigate) {
+                this.move(1);
+            } else {
+                this.highlight();
+            }
+            if (this.replacementNextOffset >= 0 && this.matches.length > 0) {
+                int next = RawTextSearchMatcher.lowerBound(this.matches, this.replacementNextOffset);
+                if (next < this.matches.length) this.selectMatch(next);
+                else if (this.options.searchWrap) this.selectMatch(0);
+                this.replacementNextOffset = -1;
+            }
+        }));
     }
 
     private void move(int direction) {
@@ -754,12 +664,11 @@ public final class RawTextSearchDialog {
             return;
         }
         if (this.matches.length == 0) return;
-        this.selectMatch(
-                this.selected < 0
-                        ? (direction < 0 ? this.matches.length - 1 : 0)
-                        : this.options.searchWrap
-                                ? Math.floorMod(this.selected + direction, this.matches.length)
-                                : Math.clamp(this.selected + direction, 0, this.matches.length - 1));
+        this.selectMatch(this.selected < 0
+                ? (direction < 0 ? this.matches.length - 1 : 0)
+                : this.options.searchWrap
+                        ? Math.floorMod(this.selected + direction, this.matches.length)
+                        : Math.clamp(this.selected + direction, 0, this.matches.length - 1));
     }
 
     private void selectMatch(int index) {
@@ -778,8 +687,7 @@ public final class RawTextSearchDialog {
     }
 
     private void highlight() {
-        this.editor.searchHighlights(
-                this.lastText, this.matches, this.ranges, this.ends, this.selected, this.options.searchHighlightAll);
+        this.editor.searchHighlights(this.lastText, this.matches, this.ranges, this.ends, this.selected, this.options.searchHighlightAll);
     }
 
     private void saveOptions() {
@@ -796,8 +704,8 @@ public final class RawTextSearchDialog {
         stored.searchOpacity = this.options.searchOpacity;
         stored.searchX = this.options.searchX;
         stored.searchY = this.options.searchY;
-        RawEditorOptionsService.instance().save(stored);
-        this.saved = true;
+        this.saved = RawEditorOptionsService.instance().save(stored);
+        this.saveFailed = !this.saved;
     }
 
     private record SearchResults(int[] offsets, int[] ends, int[] ranges, int[] lines, int replacements) {}

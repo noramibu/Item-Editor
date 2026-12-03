@@ -11,7 +11,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 
-/** Debounced command validation with a direct link to the current error. */
 public final class CommandValidationLabel extends LabelComponent {
     private final RawTextAreaComponent editor;
     private final BooleanSupplier active;
@@ -99,10 +98,7 @@ public final class CommandValidationLabel extends LabelComponent {
                 } else column++;
             }
             editor.setErrorLocation(line, column, 1);
-            status.text((error == null
-                            ? ItemEditorText.tr("command_editor.incomplete")
-                            : Component.literal(error.getRawMessage().getString()))
-                    .copy()
+            status.text((error == null ? ItemEditorText.tr("command_editor.incomplete") : Component.literal(error.getRawMessage().getString())).copy()
                     .append(" (" + line + ":" + column + ")"));
             status.color(Color.ofRgb(0xFF8A8A));
         } catch (RuntimeException | StackOverflowError error) {

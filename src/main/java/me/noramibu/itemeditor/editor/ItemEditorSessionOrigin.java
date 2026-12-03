@@ -10,10 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 public sealed interface ItemEditorSessionOrigin
-        permits ItemEditorSessionOrigin.Transient,
-                ItemEditorSessionOrigin.Imported,
-                ItemEditorSessionOrigin.Storage,
-                ItemEditorSessionOrigin.External {
+        permits ItemEditorSessionOrigin.Transient, ItemEditorSessionOrigin.Imported, ItemEditorSessionOrigin.Storage, ItemEditorSessionOrigin.External {
 
     ItemEditorSessionOrigin.Transient TRANSIENT = new ItemEditorSessionOrigin.Transient();
     ItemEditorSessionOrigin.Imported IMPORTED = new ItemEditorSessionOrigin.Imported();
@@ -29,11 +26,8 @@ public sealed interface ItemEditorSessionOrigin
         }
     }
 
-    record External(
-            @Nullable Screen returnScreen,
-            Function<ItemStack, ItemApplyService.ApplyResult> saveHandler,
-            int verificationSlot)
-            implements ItemEditorSessionOrigin {
+    record External(@Nullable Screen returnScreen, Function<ItemStack, ItemApplyService.ApplyResult> saveHandler,
+            int verificationSlot) implements ItemEditorSessionOrigin {
         public External {
             Objects.requireNonNull(saveHandler, "saveHandler");
         }

@@ -50,10 +50,9 @@ final class RawSearchWindow extends FlowLayout {
     protected void parentUpdate(float delta, int mouseX, int mouseY) {
         super.parentUpdate(delta, mouseX, mouseY);
         int edges = this.edges == 0 ? this.edgesAt(mouseX - this.x(), mouseY - this.y()) : this.edges;
-        this.cursorStyle(
-                (edges & 3) != 0
-                        ? ((edges & 12) != 0 ? CursorStyle.MOVE : CursorStyle.HORIZONTAL_RESIZE)
-                        : (edges & 12) != 0 ? CursorStyle.VERTICAL_RESIZE : CursorStyle.POINTER);
+        this.cursorStyle((edges & 3) != 0
+                ? ((edges & 12) != 0 ? CursorStyle.MOVE : CursorStyle.HORIZONTAL_RESIZE)
+                : (edges & 12) != 0 ? CursorStyle.VERTICAL_RESIZE : CursorStyle.POINTER);
     }
 
     @Override

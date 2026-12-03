@@ -136,11 +136,11 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     private boolean draggingHorizontalScrollbar;
     private int scrollbarDragOffset;
     private int horizontalScrollbarDragOffset;
-    private int[] lineStarts = new int[] {0};
+    private int[] lineStarts = new int[]{0};
     private List<FoldRegion> foldRegions = List.of();
     private FoldRegion[] foldByStartLine = new FoldRegion[0];
     private RawEditorLayout layout = RawEditorLayout.empty();
-    private int[] lineDepthStarts = new int[] {0};
+    private int[] lineDepthStarts = new int[]{0};
     private boolean lineDepthStartsDirty = true;
     private int contentHeight = 1;
     private int maxVisibleLineWidth;
@@ -260,17 +260,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             String compact = CommandTextTools.singleLine(source);
             if (compact.equals(source)) return this;
             int caret = this.cursor, anchor = this.selectionCursor;
-            this.commandView = new CommandView(
-                    source,
-                    compact,
-                    caret,
-                    anchor,
-                    this.scrollAmount,
-                    this.undoHistorySnapshot(),
-                    this.redoHistorySnapshot());
+            this.commandView = new CommandView(source, compact, caret, anchor, this.scrollAmount, this.undoHistorySnapshot(), this.redoHistorySnapshot());
             this.resetText(compact);
-            this.document.setSelection(
-                    CommandTextTools.singleLine(source.substring(0, anchor)).length(),
+            this.document.setSelection(CommandTextTools.singleLine(source.substring(0, anchor)).length(),
                     CommandTextTools.singleLine(source.substring(0, caret)).length());
             this.syncFromDocument();
             this.ensureCursorVisible();
@@ -288,12 +280,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             this.commandView = null;
             this.resetText(view.source());
             this.restoreEditorState(view.caret(), view.anchor(), view.scroll(), view.undo(), view.redo());
-            if (!restored.equals(view.source()))
-                this.replaceRange(0, view.source().length(), restored);
-            else if (!edited.equals(view.compact()))
-                this.changedEvents
-                        .sink()
-                        .onChanged(view.source(), ChangeDelta.fullReplace(edited.length(), view.source()));
+            if (!restored.equals(view.source())) this.replaceRange(0, view.source().length(), restored);
+            else
+                if (!edited.equals(view.compact())) this.changedEvents.sink().onChanged(view.source(), ChangeDelta.fullReplace(edited.length(), view.source()));
         }
         return this;
     }
@@ -303,9 +292,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     public String commandValue() {
-        return this.commandView != null && this.document.text().equals(this.commandView.compact())
-                ? this.commandView.source()
-                : this.getValue();
+        return this.commandView != null && this.document.text().equals(this.commandView.compact()) ? this.commandView.source() : this.getValue();
     }
 
     public boolean selectError() {
@@ -360,8 +347,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         return this;
     }
 
-    public void searchHighlights(
-            String document, int[] offsets, int[] ranges, int[] ends, int active, boolean highlightAll) {
+    public void searchHighlights(String document, int[] offsets, int[] ranges, int[] ends, int active, boolean highlightAll) {
         this.searchDocument = document;
         this.searchOffsets = offsets;
         this.searchRanges = ranges;
@@ -437,28 +423,16 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     public List<HistorySnapshot> undoHistorySnapshot() {
-        return this.document.undoHistorySnapshot().stream()
-                .map(this::fromDocumentHistorySnapshot)
-                .toList();
+        return this.document.undoHistorySnapshot().stream().map(this::fromDocumentHistorySnapshot).toList();
     }
 
     public List<HistorySnapshot> redoHistorySnapshot() {
-        return this.document.redoHistorySnapshot().stream()
-                .map(this::fromDocumentHistorySnapshot)
-                .toList();
+        return this.document.redoHistorySnapshot().stream().map(this::fromDocumentHistorySnapshot).toList();
     }
 
-    public RawTextAreaComponent restoreEditorState(
-            int cursor,
-            int selection,
-            double scrollAmount,
-            List<HistorySnapshot> undoHistory,
+    public RawTextAreaComponent restoreEditorState(int cursor, int selection, double scrollAmount, List<HistorySnapshot> undoHistory,
             List<HistorySnapshot> redoHistory) {
-        this.document.restoreEditorState(
-                cursor,
-                selection,
-                this.toDocumentHistorySnapshots(undoHistory),
-                this.toDocumentHistorySnapshots(redoHistory));
+        this.document.restoreEditorState(cursor, selection, this.toDocumentHistorySnapshots(undoHistory), this.toDocumentHistorySnapshots(redoHistory));
         this.syncFromDocument();
         this.scrollAmount = scrollAmount;
         if (!this.layoutPending) {
@@ -474,9 +448,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         this.document.undo(this.scrollAmount).ifPresent(restored -> {
             this.restoreDocumentState(restored);
             this.historyChanged.run();
-            this.changedEvents
-                    .sink()
-                    .onChanged(this.text, ChangeDelta.fullReplace(restored.previousLength(), this.text));
+            this.changedEvents.sink().onChanged(this.text, ChangeDelta.fullReplace(restored.previousLength(), this.text));
         });
     }
 
@@ -484,9 +456,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         this.document.redo(this.scrollAmount).ifPresent(restored -> {
             this.restoreDocumentState(restored);
             this.historyChanged.run();
-            this.changedEvents
-                    .sink()
-                    .onChanged(this.text, ChangeDelta.fullReplace(restored.previousLength(), this.text));
+            this.changedEvents.sink().onChanged(this.text, ChangeDelta.fullReplace(restored.previousLength(), this.text));
         });
     }
 
@@ -536,10 +506,8 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         context.fill(gutterRight - 1, innerTop, gutterRight, scrollbarBottom, COLOR_GUTTER_BORDER);
         context.fill(scrollbarLeft, innerTop, this.scrollbarRight(), scrollbarBottom, 0x55202A38);
         this.renderScrollbarThumb(context, scrollbarLeft, innerTop, scrollbarBottom);
-        this.renderHorizontalScrollbar(
-                context, contentLeft, scrollbarLeft, this.horizontalScrollbarTop(), this.innerBottom());
+        this.renderHorizontalScrollbar(context, contentLeft, scrollbarLeft, this.horizontalScrollbarTop(), this.innerBottom());
 
-        // Leave room above the first baseline for glyph overhang and selection/caret outlines.
         context.enableScissor(innerLeft, top + 1, innerRight, innerBottom);
         try {
             this.renderSelection(context, contentLeft, innerTop, contentWidth, visibleHeight, lineHeight);
@@ -762,19 +730,12 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         boolean ctrl = input.hasControlDownWithQuirk() || (input.modifiers() & InputConstants.MOD_CONTROL) != 0;
         boolean shift = input.hasShiftDown();
         int keyCode = input.key();
-        if (this.readOnly
-                && ((ctrl
-                                && (keyCode == InputConstants.KEY_Z
-                                        || keyCode == InputConstants.KEY_Y
-                                        || keyCode == InputConstants.KEY_X
-                                        || keyCode == InputConstants.KEY_V))
-                        || keyCode == InputConstants.KEY_BACKSPACE
-                        || keyCode == InputConstants.KEY_DELETE
-                        || keyCode == InputConstants.KEY_RETURN
-                        || keyCode == InputConstants.KEY_NUMPADENTER
-                        || keyCode == InputConstants.KEY_TAB)) return true;
-        boolean hasAutocompletePopup = !this.autocompleteEntries.isEmpty()
-                && this.autocompleteSelected >= 0
+        if (this.readOnly && ((ctrl
+                && (keyCode == InputConstants.KEY_Z || keyCode == InputConstants.KEY_Y || keyCode == InputConstants.KEY_X || keyCode == InputConstants.KEY_V))
+                || keyCode == InputConstants.KEY_BACKSPACE || keyCode == InputConstants.KEY_DELETE || keyCode == InputConstants.KEY_RETURN
+                || keyCode == InputConstants.KEY_NUMPADENTER || keyCode == InputConstants.KEY_TAB))
+            return true;
+        boolean hasAutocompletePopup = !this.autocompleteEntries.isEmpty() && this.autocompleteSelected >= 0
                 && this.autocompleteSelected < this.autocompleteEntries.size();
 
         int searchTab = RawTextSearchDialog.shortcutTab(input);
@@ -823,7 +784,8 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                         return true;
                     }
                 }
-                default -> {}
+                default -> {
+                }
             }
         }
 
@@ -879,14 +841,11 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                 return true;
             }
             case InputConstants.KEY_LEFT -> {
-                this.moveHorizontal(
-                        ctrl ? this.document.previousWordBoundary(this.cursor) : this.previousCodePoint(this.cursor),
-                        shift);
+                this.moveHorizontal(ctrl ? this.document.previousWordBoundary(this.cursor) : this.previousCodePoint(this.cursor), shift);
                 return true;
             }
             case InputConstants.KEY_RIGHT -> {
-                this.moveHorizontal(
-                        ctrl ? this.document.nextWordBoundary(this.cursor) : this.nextCodePoint(this.cursor), shift);
+                this.moveHorizontal(ctrl ? this.document.nextWordBoundary(this.cursor) : this.nextCodePoint(this.cursor), shift);
                 return true;
             }
             case InputConstants.KEY_HOME -> {
@@ -927,7 +886,6 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         if (!this.focused || !input.isAllowedChatCharacter()) {
             return super.onCharTyped(input);
         }
-        // SDL can send text after a handled Ctrl shortcut. Keep AltGr text input working.
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.hasControlDown() && !minecraft.hasAltDown()) return true;
         this.replaceSelectionOrInsert(input.codepointAsString());
@@ -1236,12 +1194,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private boolean isWordCharacter(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '_'
-                || value == ':'
-                || value == '-'
-                || value == '.'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '-' || value == '.' || value == '/';
     }
 
     private boolean isSymbolCharacter(char value) {
@@ -1249,8 +1202,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private void commitTextChange(String nextText, int newCursor, int newSelection) {
-        this.applyDocumentEdit(
-                this.document.replaceContent(nextText, newCursor, newSelection, this.scrollAmount, -1, -1, ""));
+        this.applyDocumentEdit(this.document.replaceContent(nextText, newCursor, newSelection, this.scrollAmount, -1, -1, ""));
     }
 
     private void applyDocumentEdit(RawTextDocument.EditResult edit) {
@@ -1259,23 +1211,14 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         this.syntaxHighlighter.clear();
         this.clearVirtualCaret();
 
-        boolean foldStructuralEdit = edit.changed()
-                && edit.start() >= 0
-                && (this.containsFoldStructuralChar(edit.removedText())
-                        || this.containsFoldStructuralChar(edit.replacement()));
-        boolean autocompleteStructuralEdit = edit.changed()
-                && edit.start() >= 0
-                && (foldStructuralEdit
-                        || edit.lineCountChanged()
-                        || this.containsAutocompleteStructuralChar(edit.removedText())
-                        || this.containsAutocompleteStructuralChar(edit.replacement()));
+        boolean foldStructuralEdit = edit.changed() && edit.start() >= 0
+                && (this.containsFoldStructuralChar(edit.removedText()) || this.containsFoldStructuralChar(edit.replacement()));
+        boolean autocompleteStructuralEdit = edit.changed() && edit.start() >= 0 && (foldStructuralEdit || edit.lineCountChanged()
+                || this.containsAutocompleteStructuralChar(edit.removedText()) || this.containsAutocompleteStructuralChar(edit.replacement()));
 
         if (edit.changed()) {
             this.historyChanged.run();
-            boolean lineLayoutUpdated = edit.incrementalLineStarts()
-                    && !foldStructuralEdit
-                    && edit.lineDelta() == 0
-                    && edit.startLineBefore() >= 0
+            boolean lineLayoutUpdated = edit.incrementalLineStarts() && !foldStructuralEdit && edit.lineDelta() == 0 && edit.startLineBefore() >= 0
                     && this.updateEditedLineLayout(edit.startLineBefore());
             if (!lineLayoutUpdated) {
                 if (edit.incrementalLineStarts()) {
@@ -1311,8 +1254,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
     private boolean updateEditedLineLayout(int lineIndex) {
         int wrapWidth = Math.max(1, this.contentWidth());
-        RawEditorLayout updated = this.layout.updateLine(
-                this.text, this.lineStarts, lineIndex, this.fontMetrics, wrapWidth, this.lineHeightWithSpacing());
+        RawEditorLayout updated = this.layout.updateLine(this.text, this.lineStarts, lineIndex, this.fontMetrics, wrapWidth, this.lineHeightWithSpacing());
         if (updated == null) {
             return false;
         }
@@ -1361,8 +1303,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             if (snapshot == null) {
                 continue;
             }
-            converted.add(new RawTextDocument.HistorySnapshot(
-                    snapshot.text(), snapshot.cursor(), snapshot.selection(), snapshot.scroll()));
+            converted.add(new RawTextDocument.HistorySnapshot(snapshot.text(), snapshot.cursor(), snapshot.selection(), snapshot.scroll()));
         }
         return converted;
     }
@@ -1383,9 +1324,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         RawEditorPreparedText prepared = preparedText == null ? RawEditorPreparedText.prepare("") : preparedText;
         this.document.reset(prepared.text(), prepared.lineStarts());
         this.syncFromDocument();
-        this.foldRegions = prepared.folds().stream()
-                .map(fold -> new FoldRegion(fold.startLine(), fold.endLine(), fold.type()))
-                .toList();
+        this.foldRegions = prepared.folds().stream().map(fold -> new FoldRegion(fold.startLine(), fold.endLine(), fold.type())).toList();
         this.foldByStartLine = new FoldRegion[0];
         this.layout = RawEditorLayout.empty();
         this.lineDepthStartsDirty = true;
@@ -1411,8 +1350,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         context.fill(scrollbarLeft, thumbTop, this.scrollbarRight(), thumbBottom, 0xAA9AA6B5);
     }
 
-    private void renderHorizontalScrollbar(
-            OwoUIGraphics context, int trackLeft, int trackRight, int trackTop, int trackBottom) {
+    private void renderHorizontalScrollbar(OwoUIGraphics context, int trackLeft, int trackRight, int trackTop, int trackBottom) {
         if (!this.canHorizontalScroll() || trackRight <= trackLeft) {
             return;
         }
@@ -1422,8 +1360,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         context.fill(thumbLeft, trackTop, thumbRight, trackBottom, 0xAA9AA6B5);
     }
 
-    private void renderGhostSuggestion(
-            OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
+    private void renderGhostSuggestion(OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
         if (!this.focused || this.hasSelection() || this.ghostSuggestion.isBlank()) return;
         if (this.wordWrap || this.horizontalRenderOffset() > 0) return;
         int renderedScroll = this.renderedScroll();
@@ -1474,11 +1411,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
         context.fill(popupX, popupY, popupX + popupWidth, popupY + popupHeight, COLOR_AUTOCOMPLETE_BG);
         context.fill(popupX, popupY, popupX + popupWidth, popupY + 1, COLOR_AUTOCOMPLETE_BORDER);
-        context.fill(
-                popupX, popupY + popupHeight - 1, popupX + popupWidth, popupY + popupHeight, COLOR_AUTOCOMPLETE_BORDER);
+        context.fill(popupX, popupY + popupHeight - 1, popupX + popupWidth, popupY + popupHeight, COLOR_AUTOCOMPLETE_BORDER);
         context.fill(popupX, popupY, popupX + 1, popupY + popupHeight, COLOR_AUTOCOMPLETE_BORDER);
-        context.fill(
-                popupX + popupWidth - 1, popupY, popupX + popupWidth, popupY + popupHeight, COLOR_AUTOCOMPLETE_BORDER);
+        context.fill(popupX + popupWidth - 1, popupY, popupX + popupWidth, popupY + popupHeight, COLOR_AUTOCOMPLETE_BORDER);
 
         int start = layout.start();
         int end = layout.end();
@@ -1488,12 +1423,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             int rowTop = popupY + AUTOCOMPLETE_PADDING + (row * rowHeight);
             int rowBottom = rowTop + rowHeight;
             boolean isSelected = index == selected;
-            context.fill(
-                    popupX + 1,
-                    rowTop - 1,
-                    popupX + popupWidth - 1,
-                    rowBottom,
-                    isSelected ? COLOR_AUTOCOMPLETE_SELECTED_BG : COLOR_AUTOCOMPLETE_ROW_BG);
+            context.fill(popupX + 1, rowTop - 1, popupX + popupWidth - 1, rowBottom, isSelected ? COLOR_AUTOCOMPLETE_SELECTED_BG : COLOR_AUTOCOMPLETE_ROW_BG);
 
             AutocompletePopupEntry entry = this.autocompleteEntries.get(index);
             String label = entry.label();
@@ -1522,11 +1452,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             if (detailVisible.isEmpty()) {
                 continue;
             }
-            this.drawRawText(
-                    context,
-                    detailVisible,
-                    textX + usedWidth + this.rawTextWidth("  "),
-                    textY,
+            this.drawRawText(context, detailVisible, textX + usedWidth + this.rawTextWidth("  "), textY,
                     isSelected ? COLOR_AUTOCOMPLETE_SELECTED_TEXT : COLOR_AUTOCOMPLETE_DETAIL);
         }
     }
@@ -1566,8 +1492,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
         int start = this.autocompleteWindowStart(selected, this.autocompleteEntries.size(), visibleRows);
         int end = Math.min(this.autocompleteEntries.size(), start + visibleRows);
-        return new AutocompletePopupLayout(
-                popupX, popupY, popupWidth, popupHeight, rowHeight, visibleRows, selected, start, end);
+        return new AutocompletePopupLayout(popupX, popupY, popupWidth, popupHeight, rowHeight, visibleRows, selected, start, end);
     }
 
     private int autocompletePopupWidth(int maxWidth) {
@@ -1626,9 +1551,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                 continue;
             }
             int lineNo = lineIndex + 1;
-            int color = lineNo == this.errorLine
-                    ? COLOR_GUTTER_ERROR
-                    : (visibleLine == activeVisibleLine ? COLOR_GUTTER_ACTIVE : COLOR_GUTTER_LINE);
+            int color = lineNo == this.errorLine ? COLOR_GUTTER_ERROR : (visibleLine == activeVisibleLine ? COLOR_GUTTER_ACTIVE : COLOR_GUTTER_LINE);
             String lineNoText = Integer.toString(lineNo);
             int textWidth = this.rawTextWidth(lineNoText);
             int x = minNumberX;
@@ -1642,15 +1565,13 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                 int markerColor = visibleLine == activeVisibleLine ? COLOR_FOLD_ACTIVE : COLOR_FOLD_MARKER;
                 String marker = foldRegion.collapsed ? "+" : "-";
                 context.fill(foldMarkerLeft, lineY - 1, foldMarkerRight, lineY + lineHeight - 1, 0x332A3444);
-                int markerX = foldMarkerLeft
-                        + RawGutterMetrics.centeredMarkerTextOffset(this.fontMetrics, marker, this.foldMarkerWidth());
+                int markerX = foldMarkerLeft + RawGutterMetrics.centeredMarkerTextOffset(this.fontMetrics, marker, this.foldMarkerWidth());
                 this.drawRawText(context, marker, markerX, lineY, markerColor);
             }
         }
     }
 
-    private void renderText(
-            OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
+    private void renderText(OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
         int renderedScroll = this.renderedScroll();
         int horizontalOffset = this.horizontalRenderOffset();
         int[] depthStarts = this.lineDepthStartsForRender();
@@ -1671,12 +1592,10 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             int boundedSegmentStart = Math.clamp(segmentStart, 0, line.length());
             int boundedSegmentEnd = Math.clamp(segmentEnd, boundedSegmentStart, line.length());
             String segment = line.substring(boundedSegmentStart, boundedSegmentEnd);
-            this.renderIndentGuides(
-                    context, contentLeft - horizontalOffset, lineY, lineHeight, this.wordWrap ? segment : line);
+            this.renderIndentGuides(context, contentLeft - horizontalOffset, lineY, lineHeight, this.wordWrap ? segment : line);
             FoldRegion collapsedRegion = this.foldRegionStartingAt(lineIndex);
             if (collapsedRegion != null && collapsedRegion.collapsed && boundedSegmentStart == 0) {
-                this.renderCollapsedLine(
-                        context, contentLeft - horizontalOffset, lineY, contentWidth, line, collapsedRegion);
+                this.renderCollapsedLine(context, contentLeft - horizontalOffset, lineY, contentWidth, line, collapsedRegion);
                 continue;
             }
             if (line.isEmpty()) {
@@ -1684,9 +1603,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             }
             boolean syntaxEnabledForLine = syntaxBudget > 0 || lineIndex == lastBudgetedLine;
             if (syntaxEnabledForLine) {
-                int baseDepth = depthStarts == null || depthStarts.length == 0
-                        ? 0
-                        : depthStarts[Math.clamp(lineIndex, 0, depthStarts.length - 1)];
+                int baseDepth = depthStarts == null || depthStarts.length == 0 ? 0 : depthStarts[Math.clamp(lineIndex, 0, depthStarts.length - 1)];
                 this.renderLineSyntaxRow(context, contentLeft, lineY, contentWidth, lineIndex, line, baseDepth, row);
                 if (lineIndex != lastBudgetedLine) {
                     syntaxBudget -= Math.min(syntaxBudget, line.length());
@@ -1698,15 +1615,13 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                         this.drawRawText(context, segment, contentLeft, lineY, COLOR_TEXT);
                     }
                 } else if (this.canHorizontalScroll()) {
-                    String source =
-                            line.substring(Math.clamp(this.rawIndexAtWidth(line, horizontalOffset), 0, line.length()));
+                    String source = line.substring(Math.clamp(this.rawIndexAtWidth(line, horizontalOffset), 0, line.length()));
                     String visible = this.trimToWidthRaw(source, contentWidth);
                     if (!visible.isEmpty()) {
                         this.drawRawText(context, visible, contentLeft, lineY, COLOR_TEXT);
                     }
                 } else {
-                    String renderSource =
-                            line.length() > MAX_RENDER_LINE_CHARS ? line.substring(0, MAX_RENDER_LINE_CHARS) : line;
+                    String renderSource = line.length() > MAX_RENDER_LINE_CHARS ? line.substring(0, MAX_RENDER_LINE_CHARS) : line;
                     String visible = this.trimToWidthRaw(renderSource, contentWidth);
                     if (!visible.isEmpty()) this.drawRawText(context, visible, contentLeft, lineY, COLOR_TEXT);
                 }
@@ -1759,14 +1674,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         return offsets;
     }
 
-    private void renderLineSyntaxRow(
-            OwoUIGraphics context,
-            int x,
-            int y,
-            int availableWidth,
-            int lineIndex,
-            String line,
-            int baseDepth,
+    private void renderLineSyntaxRow(OwoUIGraphics context, int x, int y, int availableWidth, int lineIndex, String line, int baseDepth,
             RawEditorLayout.VisualRow row) {
         int lineStart = this.lineStarts[lineIndex];
         int rowStart = this.layout.documentStart(row);
@@ -1778,8 +1686,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         int contentRight = x + availableWidth;
         int measuredLocal = Math.max(0, row.localStart());
         double advanceFromRowStart = 0d;
-        for (RawSyntaxHighlighter.SyntaxSpan span :
-                this.syntaxHighlighter.spansForLine(lineIndex, lineStart, line, baseDepth)) {
+        for (RawSyntaxHighlighter.SyntaxSpan span : this.syntaxHighlighter.spansForLine(lineIndex, lineStart, line, baseDepth)) {
             if (span.endOffset() <= rowStart) {
                 continue;
             }
@@ -1804,20 +1711,12 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                     measuredLocal = localEnd;
                     continue;
                 }
-                tokenX = this.syntaxTokenX(
-                        x,
-                        horizontalOffset,
-                        advanceFromRowStart + this.rawTextAdvance(line, localStart, localStart + clipStart));
+                tokenX = this.syntaxTokenX(x, horizontalOffset, advanceFromRowStart + this.rawTextAdvance(line, localStart, localStart + clipStart));
             }
             if (tokenX >= contentRight) {
                 break;
             }
-            this.renderSyntaxRun(
-                    context,
-                    tokenX,
-                    y,
-                    contentRight - tokenX,
-                    new SyntaxRun(this.syntaxKind(span.kind()), token, span.color()));
+            this.renderSyntaxRun(context, tokenX, y, contentRight - tokenX, new SyntaxRun(this.syntaxKind(span.kind()), token, span.color()));
             advanceFromRowStart += this.rawTextAdvance(line, localStart, localEnd);
             measuredLocal = localEnd;
         }
@@ -1851,11 +1750,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             this.bracketDocument = text;
             this.bracketPairs = new int[0];
             int request = this.bracketGeneration.incrementAndGet();
-            CompletableFuture.supplyAsync(
-                            () -> RawBracketMatcher.pairs(text, () -> this.bracketGeneration.get() != request))
+            CompletableFuture.supplyAsync(() -> RawBracketMatcher.pairs(text, () -> this.bracketGeneration.get() != request))
                     .thenAccept(pairs -> Minecraft.getInstance().execute(() -> {
-                        if (this.bracketGeneration.get() == request && this.text.equals(text))
-                            this.bracketPairs = pairs;
+                        if (this.bracketGeneration.get() == request && this.text.equals(text)) this.bracketPairs = pairs;
                     }));
         }
         int current = RawBracketMatcher.adjacent(this.bracketPairs, this.cursor);
@@ -1869,23 +1766,12 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             int start = this.layout.documentStart(row), end = this.layout.documentEnd(row);
             int y = top + rowIndex * lineHeight - scroll;
             if (current >= start && current < end)
-                this.renderSearchSpan(
-                        context,
-                        rowIndex,
-                        left,
-                        width,
-                        horizontal,
-                        y,
-                        current,
-                        current + 1,
-                        partner < 0 ? 0xAACC4444 : 0xAA287F91);
-            if (partner >= start && partner < end)
-                this.renderSearchSpan(context, rowIndex, left, width, horizontal, y, partner, partner + 1, 0xAA287F91);
+                this.renderSearchSpan(context, rowIndex, left, width, horizontal, y, current, current + 1, partner < 0 ? 0xAACC4444 : 0xAA287F91);
+            if (partner >= start && partner < end) this.renderSearchSpan(context, rowIndex, left, width, horizontal, y, partner, partner + 1, 0xAA287F91);
         }
     }
 
-    private void renderSearchHighlights(
-            OwoUIGraphics context, int left, int top, int width, int height, int lineHeight) {
+    private void renderSearchHighlights(OwoUIGraphics context, int left, int top, int width, int height, int lineHeight) {
         if (this.searchOffsets.length == 0 || !this.text.equals(this.searchDocument)) return;
         int scroll = this.renderedScroll();
         int horizontal = this.horizontalRenderOffset();
@@ -1898,51 +1784,27 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             int index = RawTextSearchMatcher.lowerBound(this.searchRanges, start) & ~1;
             if (index >= this.searchRanges.length || this.searchRanges[index] > end) continue;
             int y = top + rowIndex * lineHeight - scroll;
-            boolean activeLine = this.searchActive >= 0
-                    && this.searchActive < this.searchOffsets.length
-                    && this.searchOffsets[this.searchActive] <= end
+            boolean activeLine = this.searchActive >= 0 && this.searchActive < this.searchOffsets.length && this.searchOffsets[this.searchActive] <= end
                     && this.searchEnds[this.searchActive] >= start;
             if (this.searchHighlightAll || activeLine) {
-                context.fill(
-                        this.innerLeft(),
-                        y,
-                        this.innerLeft() + 2,
-                        y + lineHeight,
-                        activeLine ? 0xFFFFAA00 : 0xFF55FFFF);
+                context.fill(this.innerLeft(), y, this.innerLeft() + 2, y + lineHeight, activeLine ? 0xFFFFAA00 : 0xFF55FFFF);
             }
             int visibleStart = this.layout.cursorForRowAndX(rowIndex, horizontal, this.fontMetrics);
             int visibleEnd = this.layout.cursorForRowAndX(rowIndex, horizontal + width, this.fontMetrics);
             if (this.searchHighlightAll) {
                 int range = RawTextSearchMatcher.lowerBound(this.searchRanges, visibleStart) & ~1;
                 for (; range < this.searchRanges.length && this.searchRanges[range] <= visibleEnd; range += 2) {
-                    this.renderSearchSpan(
-                            context,
-                            rowIndex,
-                            left,
-                            width,
-                            horizontal,
-                            y,
-                            Math.max(start, this.searchRanges[range]),
-                            Math.min(end, this.searchRanges[range + 1]),
-                            0x665099AA);
+                    this.renderSearchSpan(context, rowIndex, left, width, horizontal, y, Math.max(start, this.searchRanges[range]),
+                            Math.min(end, this.searchRanges[range + 1]), 0x665099AA);
                 }
             }
             if (activeLine)
-                this.renderSearchSpan(
-                        context,
-                        rowIndex,
-                        left,
-                        width,
-                        horizontal,
-                        y,
-                        Math.max(start, this.searchOffsets[this.searchActive]),
-                        Math.min(end, this.searchEnds[this.searchActive]),
-                        0xAAAD7000);
+                this.renderSearchSpan(context, rowIndex, left, width, horizontal, y, Math.max(start, this.searchOffsets[this.searchActive]),
+                        Math.min(end, this.searchEnds[this.searchActive]), 0xAAAD7000);
         }
     }
 
-    private void renderSearchSpan(
-            OwoUIGraphics context, int row, int left, int width, int horizontal, int y, int from, int to, int color) {
+    private void renderSearchSpan(OwoUIGraphics context, int row, int left, int width, int horizontal, int y, int from, int to, int color) {
         if (from > to) return;
         int x1 = Math.max(left, left - horizontal + this.layout.localVisualX(row, from, this.fontMetrics));
         int x2 = Math.min(left + width, left - horizontal + this.layout.localVisualX(row, to, this.fontMetrics));
@@ -1950,21 +1812,10 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         if (x2 > x1) context.fill(x1, y - 1, x2, y + this.scaledFontLineHeight() + 1, color);
     }
 
-    private void renderSelection(
-            OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
+    private void renderSelection(OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
         if (!this.hasSelection()) return;
-        for (RawEditorRenderer.RenderRect rect : this.renderer.selectionRectangles(
-                this.layout,
-                this.document.selection(),
-                this.fontMetrics,
-                contentLeft,
-                contentWidth,
-                top,
-                visibleHeight,
-                this.renderedScroll(),
-                this.horizontalRenderOffset(),
-                lineHeight,
-                this.scaledFontLineHeight())) {
+        for (RawEditorRenderer.RenderRect rect : this.renderer.selectionRectangles(this.layout, this.document.selection(), this.fontMetrics, contentLeft,
+                contentWidth, top, visibleHeight, this.renderedScroll(), this.horizontalRenderOffset(), lineHeight, this.scaledFontLineHeight())) {
             context.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), COLOR_SELECTION);
         }
     }
@@ -1980,8 +1831,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         context.fill(cursorX, lineY - 1, cursorX + CURSOR_WIDTH, lineY + this.scaledFontLineHeight() + 1, COLOR_CURSOR);
     }
 
-    private void renderErrorUnderline(
-            OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
+    private void renderErrorUnderline(OwoUIGraphics context, int contentLeft, int top, int contentWidth, int visibleHeight, int lineHeight) {
         if (this.errorLine <= 0) {
             return;
         }
@@ -1994,22 +1844,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         }
 
         int underlineHeight = Math.max(1, UiFactory.scaledPixels(1));
-        for (RawEditorRenderer.RenderRect rect : this.renderer.errorUnderlineRectangles(
-                this.layout,
-                this.document,
-                this.fontMetrics,
-                lineIndex,
-                this.errorColumn,
-                this.errorLength,
-                contentLeft,
-                contentWidth,
-                top,
-                visibleHeight,
-                this.renderedScroll(),
-                this.horizontalRenderOffset(),
-                lineHeight,
-                this.scaledFontLineHeight(),
-                underlineHeight)) {
+        for (RawEditorRenderer.RenderRect rect : this.renderer.errorUnderlineRectangles(this.layout, this.document, this.fontMetrics, lineIndex,
+                this.errorColumn, this.errorLength, contentLeft, contentWidth, top, visibleHeight, this.renderedScroll(), this.horizontalRenderOffset(),
+                lineHeight, this.scaledFontLineHeight(), underlineHeight)) {
             context.fill(rect.left(), rect.top(), rect.right(), rect.bottom(), COLOR_ERROR_UNDERLINE);
         }
     }
@@ -2024,26 +1861,13 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private boolean shouldUseVirtualCaretX(int lineIndex, int lineEnd) {
-        return this.virtualCaretLine == lineIndex
-                && this.virtualCaretLocalX >= 0
-                && !this.hasSelection()
-                && this.cursor == lineEnd;
+        return this.virtualCaretLine == lineIndex && this.virtualCaretLocalX >= 0 && !this.hasSelection() && this.cursor == lineEnd;
     }
 
     private int cursorForPoint(double mouseX, double mouseY, boolean expandWrappedLineEnd) {
         this.clearVirtualCaret();
-        return this.layout.offsetAt(
-                mouseX,
-                mouseY,
-                this.fontMetrics,
-                this.innerTop(),
-                this.scrollbarBottom(),
-                this.contentLeft(),
-                this.renderedScroll(),
-                this.horizontalRenderOffset(),
-                this.lineHeightWithSpacing(),
-                this.endOfLineClickTolerance(),
-                expandWrappedLineEnd);
+        return this.layout.offsetAt(mouseX, mouseY, this.fontMetrics, this.innerTop(), this.scrollbarBottom(), this.contentLeft(), this.renderedScroll(),
+                this.horizontalRenderOffset(), this.lineHeightWithSpacing(), this.endOfLineClickTolerance(), expandWrappedLineEnd);
     }
 
     private void startScrollbarDrag(double mouseY) {
@@ -2105,8 +1929,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         int trackRight = this.scrollbarLeft();
         int thumbWidth = this.currentHorizontalThumbWidth(trackLeft, trackRight);
         int travel = Math.max(1, (trackRight - trackLeft) - thumbWidth);
-        int left = Math.clamp(
-                (int) Math.floor(mouseX) - this.horizontalScrollbarDragOffset, trackLeft, trackLeft + travel);
+        int left = Math.clamp((int) Math.floor(mouseX) - this.horizontalScrollbarDragOffset, trackLeft, trackLeft + travel);
         double ratio = (double) (left - trackLeft) / (double) travel;
         this.horizontalScrollAmount = ratio * maxHorizontal;
         this.clampHorizontalScrollAmount();
@@ -2150,8 +1973,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         return this.drawSyntaxToken(context, x, y, availableWidth, token, color, false);
     }
 
-    private int drawSyntaxToken(
-            OwoUIGraphics context, int x, int y, int availableWidth, String token, int color, boolean hexColorChip) {
+    private int drawSyntaxToken(OwoUIGraphics context, int x, int y, int availableWidth, String token, int color, boolean hexColorChip) {
         String visible = this.visibleToken(token, availableWidth);
         if (visible.isEmpty()) {
             return 0;
@@ -2225,8 +2047,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
             return;
         }
 
-        int prefixWidth =
-                this.drawSyntaxToken(context, x, y, availableWidth, token.substring(0, suffixStart), COLOR_NUMBER);
+        int prefixWidth = this.drawSyntaxToken(context, x, y, availableWidth, token.substring(0, suffixStart), COLOR_NUMBER);
         if (prefixWidth >= availableWidth) {
             return;
         }
@@ -2343,13 +2164,10 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private int[] lineDepthStartsForRender() {
-        if (!this.lineDepthStartsDirty
-                && this.lineDepthStarts != null
-                && this.lineDepthStarts.length == this.lineStarts.length) {
+        if (!this.lineDepthStartsDirty && this.lineDepthStarts != null && this.lineDepthStarts.length == this.lineStarts.length) {
             return this.lineDepthStarts;
         }
-        this.lineDepthStarts =
-                this.syntaxHighlighter.lineDepthStarts(this.text, this.lineStarts, MAX_SYNTAX_DEPTH_SCAN_TOTAL_CHARS);
+        this.lineDepthStarts = this.syntaxHighlighter.lineDepthStarts(this.text, this.lineStarts, MAX_SYNTAX_DEPTH_SCAN_TOTAL_CHARS);
         this.lineDepthStartsDirty = false;
         return this.lineDepthStarts;
     }
@@ -2532,16 +2350,15 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
                 case '{', '}', '[', ']', ':', ',', '"', '\'' -> {
                     return true;
                 }
-                default -> {}
+                default -> {
+                }
             }
         }
         return false;
     }
 
     private List<FoldRegion> scanFoldRegions() {
-        return RawEditorPreparedText.prepare(this.text).folds().stream()
-                .map(fold -> new FoldRegion(fold.startLine(), fold.endLine(), fold.type()))
-                .toList();
+        return RawEditorPreparedText.prepare(this.text).folds().stream().map(fold -> new FoldRegion(fold.startLine(), fold.endLine(), fold.type())).toList();
     }
 
     private void applyFoldVisibility() {
@@ -2559,13 +2376,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         }
 
         int wrapWidth = Math.max(1, this.contentWidth());
-        this.layout = RawEditorLayout.build(
-                this.text,
-                this.lineStarts,
-                this.fontMetrics,
-                wrapWidth,
-                this.lineHeightWithSpacing(),
-                this.wordWrap,
+        this.layout = RawEditorLayout.build(this.text, this.lineStarts, this.fontMetrics, wrapWidth, this.lineHeightWithSpacing(), this.wordWrap,
                 this.layoutFoldSpans());
         this.layoutPending = false;
         this.wrapLayoutWidth = wrapWidth;
@@ -2662,28 +2473,16 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         this.virtualCaretLocalX = -1;
     }
 
-    private void renderCollapsedLine(
-            OwoUIGraphics context,
-            int contentLeft,
-            int lineY,
-            int contentWidth,
-            String line,
-            FoldRegion collapsedRegion) {
+    private void renderCollapsedLine(OwoUIGraphics context, int contentLeft, int lineY, int contentWidth, String line, FoldRegion collapsedRegion) {
         String suffix = " ...";
         String summary = line + suffix;
-        String renderSource =
-                summary.length() > MAX_RENDER_LINE_CHARS ? summary.substring(0, MAX_RENDER_LINE_CHARS) : summary;
+        String renderSource = summary.length() > MAX_RENDER_LINE_CHARS ? summary.substring(0, MAX_RENDER_LINE_CHARS) : summary;
         String visible = this.trimToWidthRaw(renderSource, contentWidth);
         if (!visible.isEmpty()) {
             this.drawRawText(context, visible, contentLeft, lineY, COLOR_TEXT);
         }
         int markerX = Math.max(this.foldMarkerRight() + 1, this.gutterRight() - this.rawTextWidth("000"));
-        this.drawRawText(
-                context,
-                Integer.toString(Math.max(1, collapsedRegion.endLine - collapsedRegion.startLine)),
-                markerX,
-                lineY,
-                COLOR_GHOST);
+        this.drawRawText(context, Integer.toString(Math.max(1, collapsedRegion.endLine - collapsedRegion.startLine)), markerX, lineY, COLOR_GHOST);
     }
 
     private int innerLeft() {
@@ -2715,15 +2514,8 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private RawGutterMetrics.Metrics gutterMetrics() {
-        return RawGutterMetrics.calculate(
-                this.fontMetrics,
-                this.lineStarts.length,
-                GUTTER_MIN_WIDTH,
-                GUTTER_PADDING,
-                FOLD_MARKER_WIDTH,
-                FOLD_MARKER_TEXT_PADDING,
-                GUTTER_FOLD_GAP,
-                GUTTER_LINE_RIGHT_INSET);
+        return RawGutterMetrics.calculate(this.fontMetrics, this.lineStarts.length, GUTTER_MIN_WIDTH, GUTTER_PADDING, FOLD_MARKER_WIDTH,
+                FOLD_MARKER_TEXT_PADDING, GUTTER_FOLD_GAP, GUTTER_LINE_RIGHT_INSET);
     }
 
     private int contentLeft() {
@@ -2829,15 +2621,13 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
     private double currentGuiMouseX() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth()
-                / (double) minecraft.getWindow().getScreenWidth();
+        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
         return minecraft.mouseHandler.xpos() * scaleX;
     }
 
     private double currentGuiMouseY() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleY = (double) minecraft.getWindow().getGuiScaledHeight()
-                / (double) minecraft.getWindow().getScreenHeight();
+        double scaleY = (double) minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight();
         return minecraft.mouseHandler.ypos() * scaleY;
     }
 
@@ -2857,13 +2647,9 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
     private record ResolvedMouse(double screenX, double screenY) {}
 
-    private record AutocompletePopupLayout(
-            int x, int y, int width, int height, int rowHeight, int visibleRows, int selected, int start, int end) {
+    private record AutocompletePopupLayout(int x, int y, int width, int height, int rowHeight, int visibleRows, int selected, int start, int end) {
         private boolean contains(double mouseX, double mouseY) {
-            return mouseX >= this.x
-                    && mouseX < this.x + this.width
-                    && mouseY >= this.y
-                    && mouseY < this.y + this.height;
+            return mouseX >= this.x && mouseX < this.x + this.width && mouseY >= this.y && mouseY < this.y + this.height;
         }
     }
 
@@ -2877,8 +2663,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
         }
         this.ensureTextScaleCache();
         if (Math.abs(this.cachedTextScale - 1.0F) < 0.001F) {
-            context.drawString(
-                    Minecraft.getInstance().font, this.fontMetrics.formattedSequence(value), x, y, color, false);
+            context.drawString(Minecraft.getInstance().font, this.fontMetrics.formattedSequence(value), x, y, color, false);
             return;
         }
 
@@ -2933,10 +2718,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     }
 
     private enum SyntaxRunKind {
-        PLAIN,
-        STRING,
-        NUMERIC,
-        HEX
+        PLAIN, STRING, NUMERIC, HEX
     }
 
     private record SyntaxRun(SyntaxRunKind kind, String text, int color) {}
@@ -2962,14 +2744,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
     private record LineRange(int startLine, int endLine) {}
 
-    private record CommandView(
-            String source,
-            String compact,
-            int caret,
-            int anchor,
-            double scroll,
-            List<HistorySnapshot> undo,
-            List<HistorySnapshot> redo) {}
+    private record CommandView(String source, String compact, int caret, int anchor, double scroll, List<HistorySnapshot> undo, List<HistorySnapshot> redo) {}
 
     public record HistorySnapshot(String text, int cursor, int selection, double scroll) {
         public HistorySnapshot {
@@ -2989,7 +2764,8 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
 
         static EventStream<OnChanged> newStream() {
             return new EventStream<>(subscribers -> (value, delta) -> {
-                for (OnChanged subscriber : subscribers) subscriber.onChanged(value, delta);
+                for (OnChanged subscriber : subscribers)
+                    subscriber.onChanged(value, delta);
             });
         }
     }

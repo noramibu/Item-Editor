@@ -9,7 +9,6 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.TagParser;
 
-/** Locates SNBT strings without interpreting or executing embedded commands. */
 public final class RawEmbeddedString {
     public static final int MAX_LENGTH = 2_000_000;
 
@@ -17,7 +16,6 @@ public final class RawEmbeddedString {
 
     public record Slice(int start, int end, String value) {
         public String encoded(String edited) {
-            // JSON quoting also works in SNBT; SNBT's optional single quotes would break nested JSON.
             return new JsonPrimitive(edited).toString();
         }
     }
@@ -31,12 +29,12 @@ public final class RawEmbeddedString {
             int end = quotedEnd(text, i);
             if (end < 0) return null;
             int next = end;
-            while (next < text.length() && Character.isWhitespace(text.charAt(next))) next++;
+            while (next < text.length() && Character.isWhitespace(text.charAt(next)))
+                next++;
             boolean key = next < text.length() && text.charAt(next) == ':';
             if (!key && left >= i && right <= end && (left < end || left != right)) {
                 try {
-                    if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(i, end))
-                            instanceof StringTag(String value)) {
+                    if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(i, end)) instanceof StringTag(String value)) {
                         return new Slice(i, end, value);
                     }
                 } catch (Exception ignored) {
@@ -77,39 +75,30 @@ public final class RawEmbeddedString {
         return null;
     }
 
-    /** Maps edited tokens back while retaining original whitespace around unchanged tokens. */
     public static String applyFormatted(String source, String baseline, String edited) {
         if (baseline.equals(edited)) return source;
         if (edited.length() > MAX_LENGTH * 4) throw new IllegalArgumentException("too_large");
         List<Token> original = tokens(source), updated = tokens(edited);
         int prefix = 0, suffix = 0;
-        while (prefix < Math.min(original.size(), updated.size())
-                && original.get(prefix).text().equals(updated.get(prefix).text())) prefix++;
+        while (prefix < Math.min(original.size(), updated.size()) && original.get(prefix).text().equals(updated.get(prefix).text()))
+            prefix++;
         if (prefix == original.size() && prefix == updated.size()) return source;
         while (suffix < Math.min(original.size(), updated.size()) - prefix
-                && original.get(original.size() - suffix - 1)
-                        .text()
-                        .equals(updated.get(updated.size() - suffix - 1).text())) suffix++;
+                && original.get(original.size() - suffix - 1).text().equals(updated.get(updated.size() - suffix - 1).text()))
+            suffix++;
         StringBuilder output = new StringBuilder();
         for (int i = 0; i < updated.size(); i++) {
             Token token = updated.get(i);
-            int originalIndex =
-                    i < prefix ? i : i >= updated.size() - suffix ? original.size() - (updated.size() - i) : -1;
-            boolean originalGap =
-                    originalIndex >= 0 && (i == 0 ? originalIndex == 0 : i < prefix || i > updated.size() - suffix);
+            int originalIndex = i < prefix ? i : i >= updated.size() - suffix ? original.size() - (updated.size() - i) : -1;
+            boolean originalGap = originalIndex >= 0 && (i == 0 ? originalIndex == 0 : i < prefix || i > updated.size() - suffix);
             if (originalGap) {
-                output.append(
-                        source,
-                        originalIndex == 0 ? 0 : original.get(originalIndex - 1).end(),
-                        original.get(originalIndex).start());
+                output.append(source, originalIndex == 0 ? 0 : original.get(originalIndex - 1).end(), original.get(originalIndex).start());
             } else {
                 int gapStart = i == 0 ? 0 : updated.get(i - 1).end();
                 String gap = edited.substring(gapStart, token.start());
-                // Structural line breaks are layout, but quoted token contents are copied verbatim.
                 boolean layoutGap = gap.indexOf('\n') >= 0 || gap.indexOf('\r') >= 0;
                 if (!layoutGap) output.append(gap);
-                else if (i > 0 && !endsStructure(updated.get(i - 1).text()) && !startsStructure(token.text()))
-                    output.append(' ');
+                else if (i > 0 && !endsStructure(updated.get(i - 1).text()) && !startsStructure(token.text())) output.append(' ');
             }
             output.append(token.text());
         }
@@ -136,7 +125,7 @@ public final class RawEmbeddedString {
     private static List<Token> tokens(String text) {
         List<Token> tokens = new ArrayList<>();
         Deque<Character> brackets = new ArrayDeque<>();
-        for (int i = 0; i < text.length(); ) {
+        for (int i = 0; i < text.length();) {
             char c = text.charAt(i);
             if (Character.isWhitespace(c)) {
                 i++;
@@ -154,14 +143,12 @@ public final class RawEmbeddedString {
             } else if ("{}[],:".indexOf(c) >= 0) {
                 if (c == '{' || c == '[') brackets.push(c);
                 else if (c == '}' || c == ']') {
-                    if (brackets.isEmpty() || brackets.pop() != (c == '}' ? '{' : '['))
-                        throw new IllegalArgumentException("invalid");
+                    if (brackets.isEmpty() || brackets.pop() != (c == '}' ? '{' : '[')) throw new IllegalArgumentException("invalid");
                 }
                 i++;
             } else {
-                while (i < text.length()
-                        && !Character.isWhitespace(text.charAt(i))
-                        && "{}[],:\"'".indexOf(text.charAt(i)) < 0) i++;
+                while (i < text.length() && !Character.isWhitespace(text.charAt(i)) && "{}[],:\"'".indexOf(text.charAt(i)) < 0)
+                    i++;
             }
             tokens.add(new Token(text.substring(start, i), start, i));
         }
@@ -169,7 +156,6 @@ public final class RawEmbeddedString {
         return tokens;
     }
 
-    /** Readable projection; use applyFormatted to exclude layout whitespace when saving edits. */
     public static String format(String text) {
         if (text.length() > MAX_LENGTH) throw new IllegalArgumentException("too_large");
         StringBuilder output = new StringBuilder();
@@ -182,12 +168,8 @@ public final class RawEmbeddedString {
                 output.append(text, i, end);
                 i = end - 1;
             } else if (c == '{' || c == '[') {
-                // Selectors and block-state suffixes stay inline, unlike lists and compounds.
                 boolean inline = (!frames.isEmpty() && frames.peek() == '=')
-                        || (c == '['
-                                && i > 0
-                                && !Character.isWhitespace(text.charAt(i - 1))
-                                && ":,[{".indexOf(text.charAt(i - 1)) < 0);
+                        || (c == '[' && i > 0 && !Character.isWhitespace(text.charAt(i - 1)) && ":,[{".indexOf(text.charAt(i - 1)) < 0);
                 output.append(c);
                 frames.push(inline ? '=' : c);
                 if (!inline) newline(output, frames.size());
@@ -198,14 +180,12 @@ public final class RawEmbeddedString {
             } else if (c == ',' && !frames.isEmpty() && frames.peek() != '=') {
                 output.append(c);
                 newline(output, frames.size());
-            } else if (Character.isWhitespace(c)
-                    && !frames.isEmpty()
-                    && frames.peek() != '='
-                    && (output.isEmpty() || Character.isWhitespace(output.charAt(output.length() - 1)))) {
-                // Ignore source indentation immediately after an inserted line break.
-            } else {
-                output.append(c);
-            }
+            } else
+                if (Character.isWhitespace(c) && !frames.isEmpty() && frames.peek() != '='
+                        && (output.isEmpty() || Character.isWhitespace(output.charAt(output.length() - 1)))) {
+                        } else {
+                            output.append(c);
+                        }
             if (output.length() > MAX_LENGTH * 4) throw new IllegalArgumentException("too_large");
         }
         return output.toString();

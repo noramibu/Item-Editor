@@ -15,14 +15,10 @@ final class RawSuggestionBuilder {
 
     private static final int MAX_NEAREST_CANDIDATES = 4;
     private static final int MAX_FUZZY_DISTANCE = 3;
-    static final Comparator<RawAutocompleteUtil.Suggestion> QUALITY_COMPARATOR = Comparator.comparing(
-                    (RawAutocompleteUtil.Suggestion suggestion) ->
-                            suggestion.kind().priority())
-            .thenComparingInt(suggestion -> suggestion.source().rank())
-            .thenComparingInt(suggestion -> -suggestion.confidence())
-            .thenComparingInt(RawAutocompleteUtil.Suggestion::contextRank)
-            .thenComparingInt(RawAutocompleteUtil.Suggestion::matchRank)
-            .thenComparingInt(suggestion -> suggestion.insertText().length())
+    static final Comparator<RawAutocompleteUtil.Suggestion> QUALITY_COMPARATOR = Comparator
+            .comparing((RawAutocompleteUtil.Suggestion suggestion) -> suggestion.kind().priority()).thenComparingInt(suggestion -> suggestion.source().rank())
+            .thenComparingInt(suggestion -> -suggestion.confidence()).thenComparingInt(RawAutocompleteUtil.Suggestion::contextRank)
+            .thenComparingInt(RawAutocompleteUtil.Suggestion::matchRank).thenComparingInt(suggestion -> suggestion.insertText().length())
             .thenComparing(RawAutocompleteUtil.Suggestion::insertText);
 
     private final Map<String, RawAutocompleteUtil.Suggestion> suggestions = new HashMap<>();
@@ -39,14 +35,8 @@ final class RawSuggestionBuilder {
         }
     }
 
-    void addSuggestions(
-            List<String> values,
-            String prefix,
-            RawAutocompleteUtil.SuggestionKind kind,
-            UnaryOperator<String> insertMapper,
-            int contextRank,
-            RawAutocompleteUtil.SuggestionSource source,
-            String reason) {
+    void addSuggestions(List<String> values, String prefix, RawAutocompleteUtil.SuggestionKind kind, UnaryOperator<String> insertMapper, int contextRank,
+            RawAutocompleteUtil.SuggestionSource source, String reason) {
         if (values == null || values.isEmpty()) {
             return;
         }
@@ -89,14 +79,8 @@ final class RawSuggestionBuilder {
         }
     }
 
-    void addNearestSuggestions(
-            List<String> values,
-            String prefix,
-            RawAutocompleteUtil.SuggestionKind kind,
-            UnaryOperator<String> insertMapper,
-            int contextRank,
-            RawAutocompleteUtil.SuggestionSource source,
-            String reason) {
+    void addNearestSuggestions(List<String> values, String prefix, RawAutocompleteUtil.SuggestionKind kind, UnaryOperator<String> insertMapper, int contextRank,
+            RawAutocompleteUtil.SuggestionSource source, String reason) {
         if (values == null || values.isEmpty() || prefix.isBlank()) {
             return;
         }
@@ -133,24 +117,12 @@ final class RawSuggestionBuilder {
         if (rank < 0) {
             return;
         }
-        add(new RawAutocompleteUtil.Suggestion(
-                label,
-                insertText,
-                RawAutocompleteUtil.SuggestionKind.LITERAL,
-                rank,
-                0,
-                RawAutocompleteUtil.SuggestionSource.LITERAL,
-                "literal alias"));
+        add(new RawAutocompleteUtil.Suggestion(label, insertText, RawAutocompleteUtil.SuggestionKind.LITERAL, rank, 0,
+                RawAutocompleteUtil.SuggestionSource.LITERAL, "literal alias"));
     }
 
-    private void addSuggestion(
-            String label,
-            String insertText,
-            RawAutocompleteUtil.SuggestionKind kind,
-            int matchRank,
-            int contextRank,
-            RawAutocompleteUtil.SuggestionSource source,
-            String reason) {
+    private void addSuggestion(String label, String insertText, RawAutocompleteUtil.SuggestionKind kind, int matchRank, int contextRank,
+            RawAutocompleteUtil.SuggestionSource source, String reason) {
         add(new RawAutocompleteUtil.Suggestion(label, insertText, kind, matchRank, contextRank, source, reason));
     }
 
@@ -171,8 +143,7 @@ final class RawSuggestionBuilder {
 
         this.suggestions.entrySet().removeIf(entry -> {
             RawAutocompleteUtil.Suggestion suggestion = entry.getValue();
-            if (suggestion.kind() != RawAutocompleteUtil.SuggestionKind.KEY
-                    && suggestion.kind() != RawAutocompleteUtil.SuggestionKind.SNIPPET) {
+            if (suggestion.kind() != RawAutocompleteUtil.SuggestionKind.KEY && suggestion.kind() != RawAutocompleteUtil.SuggestionKind.SNIPPET) {
                 return false;
             }
             String normalized = normalizeSuggestedKey(suggestion.insertText());
@@ -190,12 +161,9 @@ final class RawSuggestionBuilder {
             return;
         }
 
-        boolean hasLongerPrefixCandidate = this.suggestions.values().stream()
-                .filter(suggestion -> suggestion.kind() == RawAutocompleteUtil.SuggestionKind.KEY)
-                .map(RawAutocompleteUtil.Suggestion::insertText)
-                .map(RawSuggestionBuilder::normalizeSuggestedKey)
-                .anyMatch(normalized ->
-                        normalized.startsWith(normalizedTyped) && normalized.length() > normalizedTyped.length());
+        boolean hasLongerPrefixCandidate = this.suggestions.values().stream().filter(suggestion -> suggestion.kind() == RawAutocompleteUtil.SuggestionKind.KEY)
+                .map(RawAutocompleteUtil.Suggestion::insertText).map(RawSuggestionBuilder::normalizeSuggestedKey)
+                .anyMatch(normalized -> normalized.startsWith(normalizedTyped) && normalized.length() > normalizedTyped.length());
         if (!hasLongerPrefixCandidate) {
             return;
         }
@@ -269,12 +237,7 @@ final class RawSuggestionBuilder {
         StringBuilder normalized = new StringBuilder(value.length());
         for (int index = 0; index < value.length(); index++) {
             char current = Character.toLowerCase(value.charAt(index));
-            if (Character.isLetterOrDigit(current)
-                    || current == '_'
-                    || current == '-'
-                    || current == ':'
-                    || current == '.'
-                    || current == '/') {
+            if (Character.isLetterOrDigit(current) || current == '_' || current == '-' || current == ':' || current == '.' || current == '/') {
                 normalized.append(current);
             }
         }
@@ -363,9 +326,8 @@ final class RawSuggestionBuilder {
         }
 
         nearest.add(candidate);
-        nearest.sort(Comparator.comparingInt(FuzzyCandidate::distance)
-                .thenComparingInt(existing -> existing.value().length())
-                .thenComparing(FuzzyCandidate::value));
+        nearest.sort(
+                Comparator.comparingInt(FuzzyCandidate::distance).thenComparingInt(existing -> existing.value().length()).thenComparing(FuzzyCandidate::value));
         if (nearest.size() > MAX_NEAREST_CANDIDATES) {
             nearest.removeLast();
         }
@@ -417,13 +379,7 @@ final class RawSuggestionBuilder {
                 return index;
             }
             char after = value.charAt(next);
-            if (Character.isWhitespace(after)
-                    || after == '"'
-                    || after == '\''
-                    || after == '{'
-                    || after == '['
-                    || after == '-'
-                    || Character.isDigit(after)) {
+            if (Character.isWhitespace(after) || after == '"' || after == '\'' || after == '{' || after == '[' || after == '-' || Character.isDigit(after)) {
                 return index;
             }
         }

@@ -45,31 +45,17 @@ public final class BucketCreatureSpecialDataSection {
             }
             if (supportsHuntingCooldown(type, special)) fields.add(Field.HUNTING_COOLDOWN);
             var path = List.of(ItemEditorText.str("special.bucket.title"));
-            result.addAll(EntitySpawnDataUi.healthSearchTargets(
-                    context, type.entityId(), special.bucketAttributes, path, "bucket", () -> {}));
-            result.addAll(EntitySpawnDataUi.attributeSearchTargets(
-                    context,
-                    type.entityId(),
-                    special.bucketAttributes,
-                    path,
-                    "bucket",
-                    () -> special.uiBucketAttributesCollapsed = false,
-                    Set.of()));
+            result.addAll(EntitySpawnDataUi.healthSearchTargets(context, type.entityId(), special.bucketAttributes, path, "bucket", () -> {}));
+            result.addAll(EntitySpawnDataUi.attributeSearchTargets(context, type.entityId(), special.bucketAttributes, path, "bucket",
+                    () -> special.uiBucketAttributesCollapsed = false, Set.of()));
         }
-        result.addAll(SpecialDataSearch.targets(
-                context,
-                EditorCategory.SPECIAL_DATA,
-                "special.bucket.title",
-                "bucket",
-                () -> {},
+        result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.bucket.title", "bucket", () -> {},
                 fields.toArray(SpecialDataSearch.Field[]::new)));
         return result;
     }
 
-    private static final List<PufferStateOption> PUFFER_STATES = List.of(
-            new PufferStateOption("0", "special.bucket.puffer.small"),
-            new PufferStateOption("1", "special.bucket.puffer.medium"),
-            new PufferStateOption("2", "special.bucket.puffer.full"));
+    private static final List<PufferStateOption> PUFFER_STATES = List.of(new PufferStateOption("0", "special.bucket.puffer.small"),
+            new PufferStateOption("1", "special.bucket.puffer.medium"), new PufferStateOption("2", "special.bucket.puffer.full"));
     private static final int COMPACT_LAYOUT_WIDTH_THRESHOLD = 560;
     private static final int PICKER_BUTTON_WIDTH = 210;
     private static final int HEALTH_FIELD_WIDTH = 120;
@@ -90,139 +76,68 @@ public final class BucketCreatureSpecialDataSection {
         section.id("bucket");
 
         if (supportsAxolotlVariant(bucketType)) {
-            section.child(PickerFieldFactory.dropdownField(
-                    context,
-                    Field.AXOLOTL_VARIANT.text(),
-                    Component.empty(),
-                    PickerFieldFactory.selectedOrFallback(
-                            special.bucketAxolotlVariant, ItemEditorText.tr("special.bucket.select.axolotl_variant")),
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    Arrays.asList(Axolotl.Variant.values()),
-                    Axolotl.Variant::getSerializedName,
-                    variant ->
-                            context.mutateRefresh(() -> special.bucketAxolotlVariant = variant.getSerializedName())));
+            section.child(PickerFieldFactory.dropdownField(context, Field.AXOLOTL_VARIANT.text(), Component.empty(),
+                    PickerFieldFactory.selectedOrFallback(special.bucketAxolotlVariant, ItemEditorText.tr("special.bucket.select.axolotl_variant")),
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, Arrays.asList(Axolotl.Variant.values()), Axolotl.Variant::getSerializedName,
+                    variant -> context.mutateRefresh(() -> special.bucketAxolotlVariant = variant.getSerializedName())));
         }
 
         if (supportsSalmonVariant(bucketType)) {
-            section.child(PickerFieldFactory.dropdownField(
-                    context,
-                    Field.SALMON_SIZE.text(),
-                    Component.empty(),
-                    PickerFieldFactory.selectedOrFallback(
-                            special.bucketSalmonSize, ItemEditorText.tr("special.bucket.select.salmon_size")),
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    Arrays.asList(Salmon.Variant.values()),
-                    Salmon.Variant::getSerializedName,
+            section.child(PickerFieldFactory.dropdownField(context, Field.SALMON_SIZE.text(), Component.empty(),
+                    PickerFieldFactory.selectedOrFallback(special.bucketSalmonSize, ItemEditorText.tr("special.bucket.select.salmon_size")),
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, Arrays.asList(Salmon.Variant.values()), Salmon.Variant::getSerializedName,
                     variant -> context.mutateRefresh(() -> special.bucketSalmonSize = variant.getSerializedName())));
         }
 
         if (supportsTropicalFishPattern(bucketType)) {
-            section.child(PickerFieldFactory.dropdownField(
-                    context,
-                    Field.TROPICAL_PATTERN.text(),
-                    Component.empty(),
-                    PickerFieldFactory.selectedOrFallback(
-                            special.bucketTropicalPattern, ItemEditorText.tr("special.bucket.select.tropical_pattern")),
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    Arrays.asList(TropicalFish.Pattern.values()),
-                    TropicalFish.Pattern::getSerializedName,
-                    pattern ->
-                            context.mutateRefresh(() -> special.bucketTropicalPattern = pattern.getSerializedName())));
+            section.child(PickerFieldFactory.dropdownField(context, Field.TROPICAL_PATTERN.text(), Component.empty(),
+                    PickerFieldFactory.selectedOrFallback(special.bucketTropicalPattern, ItemEditorText.tr("special.bucket.select.tropical_pattern")),
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, Arrays.asList(TropicalFish.Pattern.values()), TropicalFish.Pattern::getSerializedName,
+                    pattern -> context.mutateRefresh(() -> special.bucketTropicalPattern = pattern.getSerializedName())));
         }
 
         if (supportsTropicalFishColors(bucketType)) {
-            section.child(DyeColorSelectorSection.build(
-                    context,
-                    Field.TROPICAL_BASE_COLOR.text(),
-                    Component.empty(),
-                    ItemEditorText.tr("special.bucket.select.tropical_base_color"),
-                    special.bucketTropicalBaseColor,
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    null,
-                    color -> special.bucketTropicalBaseColor = color.name()));
+            section.child(DyeColorSelectorSection.build(context, Field.TROPICAL_BASE_COLOR.text(), Component.empty(),
+                    ItemEditorText.tr("special.bucket.select.tropical_base_color"), special.bucketTropicalBaseColor, compactLayout ? -1 : PICKER_BUTTON_WIDTH,
+                    null, color -> special.bucketTropicalBaseColor = color.name()));
 
-            section.child(DyeColorSelectorSection.build(
-                    context,
-                    Field.TROPICAL_PATTERN_COLOR.text(),
-                    Component.empty(),
-                    ItemEditorText.tr("special.bucket.select.tropical_pattern_color"),
-                    special.bucketTropicalPatternColor,
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    null,
-                    color -> special.bucketTropicalPatternColor = color.name()));
+            section.child(DyeColorSelectorSection.build(context, Field.TROPICAL_PATTERN_COLOR.text(), Component.empty(),
+                    ItemEditorText.tr("special.bucket.select.tropical_pattern_color"), special.bucketTropicalPatternColor,
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, null, color -> special.bucketTropicalPatternColor = color.name()));
         }
 
         if (supportsPufferState(bucketType, special)) {
-            section.child(PickerFieldFactory.dropdownField(
-                    context,
-                    Field.PUFFER_STATE.text(),
-                    Component.empty(),
-                    pufferStateLabel(special.bucketPuffState),
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    PUFFER_STATES,
-                    option -> ItemEditorText.str(option.labelKey()),
+            section.child(PickerFieldFactory.dropdownField(context, Field.PUFFER_STATE.text(), Component.empty(), pufferStateLabel(special.bucketPuffState),
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, PUFFER_STATES, option -> ItemEditorText.str(option.labelKey()),
                     option -> context.mutateRefresh(() -> special.bucketPuffState = option.value())));
         }
 
         if (supportsBucketEntityData(stack)) {
             FlowLayout bucketEntityCard = UiFactory.subCard();
-            bucketEntityCard.child(UiFactory.title(ItemEditorText.tr("special.bucket.entity_data"))
-                    .shadow(false));
+            bucketEntityCard.child(UiFactory.title(ItemEditorText.tr("special.bucket.entity_data")).shadow(false));
 
-            bucketEntityCard.child(UiFactory.checkbox(
-                    Flag.NO_AI.text(), special.bucketNoAi, context.bindToggle(value -> special.bucketNoAi = value)));
-            bucketEntityCard.child(UiFactory.checkbox(
-                    Flag.SILENT.text(),
-                    special.bucketSilent,
-                    context.bindToggle(value -> special.bucketSilent = value)));
-            bucketEntityCard.child(UiFactory.checkbox(
-                    Flag.NO_GRAVITY.text(),
-                    special.bucketNoGravity,
-                    context.bindToggle(value -> special.bucketNoGravity = value)));
-            bucketEntityCard.child(UiFactory.checkbox(
-                    Flag.GLOWING.text(),
-                    special.bucketGlowing,
-                    context.bindToggle(value -> special.bucketGlowing = value)));
-            bucketEntityCard.child(UiFactory.checkbox(
-                    Flag.INVULNERABLE.text(),
-                    special.bucketInvulnerable,
-                    context.bindToggle(value -> special.bucketInvulnerable = value)));
+            bucketEntityCard.child(UiFactory.checkbox(Flag.NO_AI.text(), special.bucketNoAi, context.bindToggle(value -> special.bucketNoAi = value)));
+            bucketEntityCard.child(UiFactory.checkbox(Flag.SILENT.text(), special.bucketSilent, context.bindToggle(value -> special.bucketSilent = value)));
+            bucketEntityCard
+                    .child(UiFactory.checkbox(Flag.NO_GRAVITY.text(), special.bucketNoGravity, context.bindToggle(value -> special.bucketNoGravity = value)));
+            bucketEntityCard.child(UiFactory.checkbox(Flag.GLOWING.text(), special.bucketGlowing, context.bindToggle(value -> special.bucketGlowing = value)));
+            bucketEntityCard.child(
+                    UiFactory.checkbox(Flag.INVULNERABLE.text(), special.bucketInvulnerable, context.bindToggle(value -> special.bucketInvulnerable = value)));
             if (supportsAge(bucketType, special)) {
-                bucketEntityCard.child(UiFactory.field(
-                        Field.AGE.text(),
-                        Component.empty(),
-                        context.boundTextBox(Field.AGE.key())
-                                .horizontalSizing(
-                                        compactLayout ? Sizing.fill(100) : UiFactory.fixed(HEALTH_FIELD_WIDTH))));
-                bucketEntityCard.child(UiFactory.checkbox(
-                        Field.AGE_LOCKED.text(),
-                        special.bucketAgeLocked,
-                        context.bindToggle(value -> special.bucketAgeLocked = value)));
+                bucketEntityCard.child(UiFactory.field(Field.AGE.text(), Component.empty(),
+                        context.boundTextBox(Field.AGE.key()).horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(HEALTH_FIELD_WIDTH))));
+                bucketEntityCard.child(
+                        UiFactory.checkbox(Field.AGE_LOCKED.text(), special.bucketAgeLocked, context.bindToggle(value -> special.bucketAgeLocked = value)));
             }
             if (supportsHuntingCooldown(bucketType, special)) {
-                bucketEntityCard.child(UiFactory.field(
-                        Field.HUNTING_COOLDOWN.text(),
-                        Component.empty(),
-                        context.boundTextBox(Field.HUNTING_COOLDOWN.key())
-                                .horizontalSizing(
-                                        compactLayout ? Sizing.fill(100) : UiFactory.fixed(HEALTH_FIELD_WIDTH))));
+                bucketEntityCard.child(UiFactory.field(Field.HUNTING_COOLDOWN.text(), Component.empty(), context.boundTextBox(Field.HUNTING_COOLDOWN.key())
+                        .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(HEALTH_FIELD_WIDTH))));
             }
             String entityId = bucketType.entityId();
-            bucketEntityCard.child(EntitySpawnDataUi.health(
-                    context,
-                    special.bucketHealth,
-                    value -> special.bucketHealth = value,
-                    entityId,
-                    special.bucketAttributes,
-                    compactLayout));
-            bucketEntityCard.child(EntitySpawnDataUi.attributes(
-                    context,
-                    entityId,
-                    special.bucketAttributes,
-                    special.uiBucketAttributesCollapsed,
-                    () -> context.mutateRefresh(
-                            () -> special.uiBucketAttributesCollapsed = !special.uiBucketAttributesCollapsed),
-                    Set.of()));
+            bucketEntityCard.child(EntitySpawnDataUi.health(context, special.bucketHealth, value -> special.bucketHealth = value, entityId,
+                    special.bucketAttributes, compactLayout));
+            bucketEntityCard.child(EntitySpawnDataUi.attributes(context, entityId, special.bucketAttributes, special.uiBucketAttributesCollapsed,
+                    () -> context.mutateRefresh(() -> special.uiBucketAttributesCollapsed = !special.uiBucketAttributesCollapsed), Set.of()));
             section.child(bucketEntityCard);
         }
 
@@ -254,10 +169,7 @@ public final class BucketCreatureSpecialDataSection {
     }
 
     private static boolean supportsAge(BucketType bucketType, ItemEditorState.SpecialData special) {
-        return bucketType == BucketType.AXOLOTL
-                || bucketType == BucketType.TADPOLE
-                || !special.bucketAge.isBlank()
-                || special.bucketAgeLocked;
+        return bucketType == BucketType.AXOLOTL || bucketType == BucketType.TADPOLE || !special.bucketAge.isBlank() || special.bucketAgeLocked;
     }
 
     private static boolean supportsHuntingCooldown(BucketType bucketType, ItemEditorState.SpecialData special) {
@@ -287,13 +199,8 @@ public final class BucketCreatureSpecialDataSection {
     private record PufferStateOption(String value, String labelKey) {}
 
     private enum BucketType {
-        AXOLOTL(EntityType.AXOLOTL),
-        SALMON(EntityType.SALMON),
-        TROPICAL_FISH(EntityType.TROPICAL_FISH),
-        PUFFERFISH(EntityType.PUFFERFISH),
-        COD(EntityType.COD),
-        TADPOLE(EntityType.TADPOLE),
-        UNKNOWN(null);
+        AXOLOTL(EntityType.AXOLOTL), SALMON(EntityType.SALMON), TROPICAL_FISH(EntityType.TROPICAL_FISH), PUFFERFISH(EntityType.PUFFERFISH), COD(
+                EntityType.COD), TADPOLE(EntityType.TADPOLE), UNKNOWN(null);
 
         private final EntityType<?> entityType;
 
@@ -302,18 +209,13 @@ public final class BucketCreatureSpecialDataSection {
         }
 
         String entityId() {
-            return this.entityType == null
-                    ? ""
-                    : EntityType.getKey(this.entityType).toString();
+            return this.entityType == null ? "" : EntityType.getKey(this.entityType).toString();
         }
     }
 
     private enum Flag implements SpecialDataSearch.Field {
-        NO_AI("special.entity.no_ai"),
-        SILENT("special.entity.silent"),
-        NO_GRAVITY("special.entity.no_gravity"),
-        GLOWING("special.entity.glowing"),
-        INVULNERABLE("special.entity.invulnerable");
+        NO_AI("special.entity.no_ai"), SILENT("special.entity.silent"), NO_GRAVITY("special.entity.no_gravity"), GLOWING(
+                "special.entity.glowing"), INVULNERABLE("special.entity.invulnerable");
 
         private final String key;
 
@@ -327,15 +229,10 @@ public final class BucketCreatureSpecialDataSection {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        AXOLOTL_VARIANT("special.entity_variant.axolotl_variant"),
-        SALMON_SIZE("special.entity_variant.salmon_size"),
-        TROPICAL_PATTERN("special.entity_variant.tropical_pattern"),
-        TROPICAL_BASE_COLOR("special.bucket.tropical_base_color"),
-        TROPICAL_PATTERN_COLOR("special.bucket.tropical_pattern_color"),
-        PUFFER_STATE("special.bucket.puffer_state"),
-        AGE("special.bucket.age"),
-        AGE_LOCKED("special.bucket.age_locked"),
-        HUNTING_COOLDOWN("special.bucket.hunting_cooldown");
+        AXOLOTL_VARIANT("special.entity_variant.axolotl_variant"), SALMON_SIZE("special.entity_variant.salmon_size"), TROPICAL_PATTERN(
+                "special.entity_variant.tropical_pattern"), TROPICAL_BASE_COLOR("special.bucket.tropical_base_color"), TROPICAL_PATTERN_COLOR(
+                        "special.bucket.tropical_pattern_color"), PUFFER_STATE("special.bucket.puffer_state"), AGE(
+                                "special.bucket.age"), AGE_LOCKED("special.bucket.age_locked"), HUNTING_COOLDOWN("special.bucket.hunting_cooldown");
 
         private final String key;
 

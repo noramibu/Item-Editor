@@ -2,7 +2,10 @@ package me.noramibu.itemeditor.ui.screen;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import me.noramibu.itemeditor.service.FileImportService;
 import me.noramibu.itemeditor.service.ItemImportService;
 import me.noramibu.itemeditor.storage.SavedItemStorageService.ExternalItemImport;
@@ -15,13 +18,17 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 
 final class ImportPreviewScreen extends ContainerScreen {
     private final ImportScreen owner;
@@ -33,27 +40,22 @@ final class ImportPreviewScreen extends ContainerScreen {
     private Button previous;
     private Button next;
     private Button confirm;
+    private final boolean rawPreview;
+    private final BackupItems backupItems;
 
     ImportPreviewScreen(ImportScreen owner, FileImportService.Preview preview) {
         this(owner, preview, new SimpleContainer(54));
     }
 
     private ImportPreviewScreen(ImportScreen owner, FileImportService.Preview preview, SimpleContainer container) {
-        super(
-                new ChestMenu(
-                        UiFactory.chestMenuType(6),
-                        0,
-                        Minecraft.getInstance().player.getInventory(),
-                        container,
-                        6),
+        super(new ChestMenu(UiFactory.chestMenuType(6), 0, Minecraft.getInstance().player.getInventory(), container, 6),
                 Minecraft.getInstance().player.getInventory(),
                 preview.page() == null || preview.page().name().isBlank()
                         ? ItemEditorText.tr("imported_items.title")
-                        : Component.literal(
-                                TextComponentUtil.parseMarkup(preview.page().name())
-                                        .getString()));
+                        : Component.literal(TextComponentUtil.parseMarkup(preview.page().name()).getString()));
         this.owner = owner;
         this.source = preview;
+        this.rawPreview = preview.page() != null && preview.page().items().stream().anyMatch(item -> item.stack().isEmpty() && item.itemTag() != null);
         SimpleContainer excluded = new SimpleContainer(36);
         for (int i = 54; i < this.menu.slots.size(); i++) {
             Slot original = this.menu.slots.get(i);
@@ -63,17 +65,24 @@ final class ImportPreviewScreen extends ContainerScreen {
         }
         this.container = container;
         this.items = new ArrayList<>(slots(preview));
-        while (this.items.size() < 54 || this.items.size() % 54 != 0) this.items.add(ItemStack.EMPTY);
+        this.backupItems = preview.page() == null || this.rawPreview ? null : new BackupItems(preview.page().items(), this.items);
+        while (this.items.size() < 54 || this.items.size() % 54 != 0)
+            this.items.add(ItemStack.EMPTY);
         this.fillPage();
     }
 
     static List<ItemStack> slots(FileImportService.Preview preview) {
-        if (preview.page() == null)
-            return preview.items().stacks().stream().map(ItemStack::copy).toList();
+        if (preview.page() == null) return preview.items().stacks().stream().map(ItemStack::copy).toList();
         List<ItemStack> slots = new ArrayList<>(Collections.nCopies(54, ItemStack.EMPTY));
         for (var item : preview.page().items())
-            slots.set(item.slotInPage(), item.stack().copy());
+            slots.set(item.slotInPage(), item.stack().isEmpty() && item.itemTag() != null ? rawPreviewItem() : item.stack().copy());
         return slots;
+    }
+
+    private static ItemStack rawPreviewItem() {
+        ItemStack preview = new ItemStack(Items.BARRIER);
+        preview.set(DataComponents.CUSTOM_NAME, ItemEditorText.tr("storage.import_raw_preview"));
+        return preview;
     }
 
     @Override
@@ -87,23 +96,15 @@ final class ImportPreviewScreen extends ContainerScreen {
         this.previous = this.button("common.prev", "<", left, y, width, () -> this.changePage(-1));
         this.next = this.button("common.next", ">", right, y, width, () -> this.changePage(1));
         this.button("common.cancel", "X", left, y + 24, width, this::onClose);
-        this.confirm = this.button(
-                this.source.page() == null ? "import.confirm_items" : "import.confirm_page",
-                "OK",
-                right,
-                y + 24,
-                width,
+        this.confirm = this.button(this.source.page() == null ? "import.confirm_items" : "import.confirm_page", "OK", right, y + 24, width,
                 this::confirmImport);
         this.updateControls();
     }
 
     private Button button(String key, String compact, int x, int y, int width, Runnable action) {
         Component label = ItemEditorText.tr(key);
-        Button button = Button.builder(
-                        this.font.width(label) <= width - 8 ? label : Component.literal(compact),
-                        ignored -> action.run())
-                .bounds(x, y, width, 20)
-                .build();
+        Button button = Button.builder(this.font.width(label) <= width - 8 ? label : Component.literal(compact), ignored -> action.run())
+                .bounds(x, y, width, 20).build();
         button.setTooltip(Tooltip.create(label));
         this.controls.add(button);
         return this.addRenderableWidget(button);
@@ -116,26 +117,21 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     private void updateControls() {
-        for (Button button : this.controls) button.active = !this.owner.importBusy();
+        for (Button button : this.controls)
+            button.active = !this.owner.importBusy();
         this.previous.active &= this.page > 0;
         this.next.active &= (this.page + 1) * 54 < this.items.size();
         this.confirm.active &= this.menu.getCarried().isEmpty();
-        this.tooltip(
-                this.confirm,
-                this.source.page() == null ? "import.confirm_items" : "import.confirm_page",
-                this.owner.importStatus());
-        Component count = ItemEditorText.tr(
-                "imported_items.page",
-                this.page + 1,
-                this.items.size() / 54,
+        this.tooltip(this.confirm, this.source.page() == null ? "import.confirm_items" : "import.confirm_page",
+                this.rawPreview ? ItemEditorText.tr("storage.import_raw_preview") : this.owner.importStatus());
+        Component count = ItemEditorText.tr("imported_items.page", this.page + 1, this.items.size() / 54,
                 this.items.stream().filter(item -> !item.isEmpty()).count());
         this.tooltip(this.previous, "common.prev", count);
         this.tooltip(this.next, "common.next", count);
     }
 
     private void tooltip(Button button, String key, Component details) {
-        button.setTooltip(
-                Tooltip.create(ItemEditorText.tr(key).copy().append("\n").append(details)));
+        button.setTooltip(Tooltip.create(ItemEditorText.tr(key).copy().append("\n").append(details)));
     }
 
     private void changePage(int delta) {
@@ -148,21 +144,14 @@ final class ImportPreviewScreen extends ContainerScreen {
     private void fillPage() {
         for (int slot = 0; slot < 54; slot++) {
             int index = this.page * 54 + slot;
-            this.container.setItem(
-                    slot, index < this.items.size() ? this.items.get(index).copy() : ItemStack.EMPTY);
+            this.container.setItem(slot, index < this.items.size() ? this.items.get(index).copy() : ItemStack.EMPTY);
         }
     }
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        graphics.drawString(
-                this.font, this.font.plainSubstrByWidth(this.title.getString(), 160), 8, 6, 0xFF404040, false);
-        graphics.drawString(
-                this.font,
-                this.font.plainSubstrByWidth(ItemEditorText.str("import.excluded_items"), 160),
-                8,
-                this.inventoryLabelY,
-                0xFF404040,
+        graphics.drawString(this.font, this.font.plainSubstrByWidth(this.title.getString(), 160), 8, 6, 0xFF404040, false);
+        graphics.drawString(this.font, this.font.plainSubstrByWidth(ItemEditorText.str("import.excluded_items"), 160), 8, this.inventoryLabelY, 0xFF404040,
                 false);
         if (!this.owner.importStatus().getString().isBlank()) {
             int wrapWidth = Math.min(360, this.width - 16);
@@ -197,11 +186,10 @@ final class ImportPreviewScreen extends ContainerScreen {
 
     @Override
     protected void slotClicked(Slot slot, int slotId, int button, ClickType type) {
-        if (this.owner.importBusy() || this.minecraft.player == null || type == ClickType.SWAP) return;
+        if (this.rawPreview || this.owner.importBusy() || this.minecraft.player == null || type == ClickType.SWAP) return;
         if (slot != null) slotId = slot.index;
         if (type == ClickType.THROW) {
-            if (slot != null && slot.hasItem())
-                slot.remove(button == 0 ? 1 : slot.getItem().getCount());
+            if (slot != null && slot.hasItem()) slot.remove(button == 0 ? 1 : slot.getItem().getCount());
         } else if (slotId >= 0 || type == ClickType.QUICK_CRAFT) {
             this.menu.clicked(slotId, button, type, this.minecraft.player);
         }
@@ -216,6 +204,10 @@ final class ImportPreviewScreen extends ContainerScreen {
 
     private void confirmImport() {
         if (!this.menu.getCarried().isEmpty()) return;
+        if (this.rawPreview) {
+            this.owner.confirmPreview(this.source);
+            return;
+        }
         this.savePage();
         FileImportService.Preview edited;
         if (this.source.page() != null) {
@@ -223,22 +215,11 @@ final class ImportPreviewScreen extends ContainerScreen {
             for (int i = 0; i < this.items.size(); i++) {
                 ItemStack stack = this.items.get(i);
                 if (stack.isEmpty()) continue;
-                var original = this.source.page().items().stream()
-                        .filter(item -> ItemStack.matches(item.stack(), stack))
-                        .findFirst();
-                entries.add(new ExternalItemImport(
-                        i,
-                        stack.copy(),
-                        original.map(ExternalItemImport::itemTag)
-                                .map(CompoundTag::copy)
-                                .orElse(null),
-                        original.map(ExternalItemImport::dataVersion).orElse(0)));
+                entries.add(this.backupItems.export(i, stack));
             }
-            edited = new FileImportService.Preview(
-                    new ExternalPageImport(this.source.page().name(), entries), null);
+            edited = new FileImportService.Preview(new ExternalPageImport(this.source.page().name(), entries), null);
         } else {
-            List<ItemStack> remaining =
-                    this.items.stream().filter(item -> !item.isEmpty()).toList();
+            List<ItemStack> remaining = this.items.stream().filter(item -> !item.isEmpty()).toList();
             if (remaining.isEmpty()) return;
             var result = remaining.size() == 1
                     ? ItemImportService.ImportResult.success(remaining.getFirst(), "")
@@ -246,6 +227,61 @@ final class ImportPreviewScreen extends ContainerScreen {
             edited = new FileImportService.Preview(null, result);
         }
         this.owner.confirmPreview(edited);
+    }
+
+    static final class BackupItems {
+        private final String originKey = "itemeditor:preview/" + UUID.randomUUID();
+        private final List<ExternalItemImport> origins = new ArrayList<>();
+
+        BackupItems(List<ExternalItemImport> source, List<ItemStack> slots) {
+            Map<RawItem, Integer> originByNbt = new HashMap<>();
+            for (ExternalItemImport item : source) {
+                ItemStack stack = slots.get(item.slotInPage());
+                if (stack.isEmpty()) continue;
+                CompoundTag raw = item.itemTag();
+                int origin = raw == null
+                        ? this.addOrigin(item)
+                        : originByNbt.computeIfAbsent(new RawItem(comparableNbt(raw), item.dataVersion()), ignored -> this.addOrigin(item));
+                CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+                CompoundTag tagged = customData == null ? new CompoundTag() : customData.copyTag();
+                tagged.putInt(this.originKey, origin);
+                stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tagged));
+            }
+        }
+
+        private static CompoundTag comparableNbt(CompoundTag raw) {
+            if (!(raw.get("count") instanceof IntTag)) {
+                return raw;
+            }
+            CompoundTag comparable = new CompoundTag();
+            raw.entrySet().forEach(entry -> comparable.put(entry.getKey(), entry.getValue()));
+            comparable.putInt("count", 1);
+            return comparable;
+        }
+
+        private int addOrigin(ExternalItemImport item) {
+            int index = this.origins.size();
+            this.origins.add(item);
+            return index;
+        }
+
+        ExternalItemImport export(int slot, ItemStack previewStack) {
+            ItemStack stack = previewStack.copy();
+            CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+            int origin = customData == null ? -1 : customData.copyTag().getIntOr(this.originKey, -1);
+            if (origin < 0 || origin >= this.origins.size()) {
+                return new ExternalItemImport(slot, stack, null, 0);
+            }
+            ExternalItemImport original = this.origins.get(origin);
+            stack.set(DataComponents.CUSTOM_DATA, original.stack().get(DataComponents.CUSTOM_DATA));
+            CompoundTag raw = original.itemTag() == null ? null : original.itemTag().copy();
+            if (raw != null && stack.getCount() != original.stack().getCount()) {
+                raw.putInt("count", stack.getCount());
+            }
+            return new ExternalItemImport(slot, stack, raw, original.dataVersion());
+        }
+
+        private record RawItem(CompoundTag tag, int dataVersion) {}
     }
 
     @Override

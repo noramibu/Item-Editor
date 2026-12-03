@@ -46,11 +46,10 @@ final class UndoableTextBoxComponent extends TextBoxComponent {
         }
 
         this.finishComposition();
-        EditKind kind =
-                switch (input.key()) {
-                    case InputConstants.KEY_BACKSPACE, InputConstants.KEY_DELETE -> EditKind.DELETING;
-                    default -> input.isPaste() || input.isCut() ? EditKind.ATOMIC : null;
-                };
+        EditKind kind = switch (input.key()) {
+            case InputConstants.KEY_BACKSPACE, InputConstants.KEY_DELETE -> EditKind.DELETING;
+            default -> input.isPaste() || input.isCut() ? EditKind.ATOMIC : null;
+        };
         if (kind == null) {
             this.history.breakCoalescing();
             return super.keyPressed(input);
@@ -95,9 +94,7 @@ final class UndoableTextBoxComponent extends TextBoxComponent {
         if (owner == null) return;
         State current = this.snapshot();
         synchronized (PERSISTED_HISTORIES) {
-            History persisted = PERSISTED_HISTORIES
-                    .computeIfAbsent(owner, ignored -> new HashMap<>())
-                    .computeIfAbsent(key, ignored -> new History(current));
+            History persisted = PERSISTED_HISTORIES.computeIfAbsent(owner, ignored -> new HashMap<>()).computeIfAbsent(key, ignored -> new History(current));
             if (!persisted.current().value().equals(current.value())) persisted.reset(current);
             this.history = persisted;
         }
@@ -170,9 +167,7 @@ final class UndoableTextBoxComponent extends TextBoxComponent {
     }
 
     enum EditKind {
-        ATOMIC,
-        TYPING,
-        DELETING;
+        ATOMIC, TYPING, DELETING;
 
         boolean coalesces() {
             return this != ATOMIC;
@@ -211,12 +206,8 @@ final class UndoableTextBoxComponent extends TextBoxComponent {
 
         void record(State before, State after, EditKind kind, long now) {
             if (before.value().equals(after.value())) return;
-            boolean merge = kind.coalesces()
-                    && kind == this.lastKind
-                    && now - this.lastEditNanos <= COALESCE_NANOS
-                    && this.current.equals(before)
-                    && !before.hasSelection()
-                    && !after.hasSelection();
+            boolean merge = kind.coalesces() && kind == this.lastKind && now - this.lastEditNanos <= COALESCE_NANOS && this.current.equals(before)
+                    && !before.hasSelection() && !after.hasSelection();
             if (!merge) push(this.undo, before);
             this.redo.clear();
             this.current = after;

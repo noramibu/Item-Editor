@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "me.noramibu.itemeditor.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MouseHandlerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

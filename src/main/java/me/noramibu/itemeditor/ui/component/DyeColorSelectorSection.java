@@ -21,40 +21,21 @@ public final class DyeColorSelectorSection {
 
     private DyeColorSelectorSection() {}
 
-    public static FlowLayout build(
-            SpecialDataPanelContext context,
-            Component label,
-            Component helpText,
-            Component fallbackButtonText,
-            String selectedColor,
-            int buttonWidth,
-            Component quickPaletteLabel,
-            Consumer<DyeColor> onSelected) {
+    public static FlowLayout build(SpecialDataPanelContext context, Component label, Component helpText, Component fallbackButtonText, String selectedColor,
+            int buttonWidth, Component quickPaletteLabel, Consumer<DyeColor> onSelected) {
         FlowLayout wrapper = UiFactory.column().gap(3);
 
-        wrapper.child(PickerFieldFactory.dropdownField(
-                context,
-                label,
-                helpText,
-                buttonLabel(selectedColor, fallbackButtonText),
-                buttonWidth,
-                DYE_COLORS,
-                DyeColorSelectorSection::optionText,
-                color -> context.mutateRefresh(() -> onSelected.accept(color))));
+        wrapper.child(PickerFieldFactory.dropdownField(context, label, helpText, buttonLabel(selectedColor, fallbackButtonText), buttonWidth, DYE_COLORS,
+                DyeColorSelectorSection::optionText, color -> context.mutateRefresh(() -> onSelected.accept(color))));
 
         if (quickPaletteLabel != null) {
-            wrapper.child(UiFactory.field(
-                    quickPaletteLabel, Component.empty(), colorPalette(context, selectedColor, onSelected)));
+            wrapper.child(UiFactory.field(quickPaletteLabel, Component.empty(), colorPalette(context, selectedColor, onSelected)));
         }
 
         return wrapper;
     }
 
-    public static FlowLayout buildPaletteOnly(
-            SpecialDataPanelContext context,
-            Component label,
-            Component helpText,
-            String selectedColor,
+    public static FlowLayout buildPaletteOnly(SpecialDataPanelContext context, Component label, Component helpText, String selectedColor,
             Consumer<DyeColor> onSelected) {
         return UiFactory.field(label, helpText, colorPalette(context, selectedColor, onSelected));
     }
@@ -69,8 +50,7 @@ public final class DyeColorSelectorSection {
     }
 
     public static String optionText(DyeColor color) {
-        return Component.translatable("color.minecraft." + color.name().toLowerCase(Locale.ROOT))
-                .getString();
+        return Component.translatable("color.minecraft." + color.name().toLowerCase(Locale.ROOT)).getString();
     }
 
     public static Component shortLabel(DyeColor color) {
@@ -93,13 +73,10 @@ public final class DyeColorSelectorSection {
     }
 
     public static DyeColor parse(String rawColor) {
-        return rawColor == null || rawColor.isBlank()
-                ? null
-                : DyeColor.byName(rawColor.trim().toLowerCase(Locale.ROOT), null);
+        return rawColor == null || rawColor.isBlank() ? null : DyeColor.byName(rawColor.trim().toLowerCase(Locale.ROOT), null);
     }
 
-    private static FlowLayout colorPalette(
-            SpecialDataPanelContext context, String selectedColor, Consumer<DyeColor> onSelected) {
+    private static FlowLayout colorPalette(SpecialDataPanelContext context, String selectedColor, Consumer<DyeColor> onSelected) {
         FlowLayout palette = UiFactory.column().gap(2);
         int colorsPerRow = colorsPerRow(context);
         int chipButtonWidth = resolveChipButtonWidth(context, colorsPerRow);
@@ -109,9 +86,7 @@ public final class DyeColorSelectorSection {
             int end = Math.min(start + colorsPerRow, DYE_COLORS.size());
             for (int index = start; index < end; index++) {
                 DyeColor color = DYE_COLORS.get(index);
-                ButtonComponent chip = UiFactory.button(
-                        shortLabel(color),
-                        UiFactory.ButtonTextPreset.COMPACT,
+                ButtonComponent chip = UiFactory.button(shortLabel(color), UiFactory.ButtonTextPreset.COMPACT,
                         button -> context.mutateRefresh(() -> onSelected.accept(color)));
                 chip.horizontalSizing(Sizing.fixed(chipButtonWidth));
                 if (selected != null && selected == color) {
@@ -137,11 +112,7 @@ public final class DyeColorSelectorSection {
         int minWidth = Math.max(CHIP_BUTTON_WIDTH_MIN, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MIN));
         int maxWidth = Math.max(minWidth, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MAX));
         int spacing = Math.max(1, UiFactory.scaleProfile().spacing());
-        int available = Math.max(
-                minWidth,
-                context.panelWidthHint()
-                        - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET)
-                        - ((colorsPerRow - 1) * spacing));
+        int available = Math.max(minWidth, context.panelWidthHint() - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET) - ((colorsPerRow - 1) * spacing));
         int perChip = Math.max(minWidth, available / colorsPerRow);
         return Math.clamp(perChip, minWidth, maxWidth);
     }

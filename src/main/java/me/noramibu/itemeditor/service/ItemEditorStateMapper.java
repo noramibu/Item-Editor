@@ -3,16 +3,15 @@ package me.noramibu.itemeditor.service;
 import static me.noramibu.itemeditor.util.ValidationUtil.trimTrailingZeros;
 
 import com.mojang.serialization.DataResult;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import me.noramibu.itemeditor.editor.ItemEditorState;
+import me.noramibu.itemeditor.util.AdventurePredicateUtil;
 import me.noramibu.itemeditor.util.InstrumentDetails;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.TextComponentUtil;
@@ -33,11 +32,7 @@ import net.minecraft.nbt.SnbtPrinterTagVisitor;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.network.Filterable;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.StringRepresentable;
@@ -121,15 +116,11 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ItemEditorStateMapper {
 
-    private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("([a-z0-9_.-]+:[a-z0-9_./-]+)");
-
     public ItemEditorState map(ItemStack stack, RegistryAccess registryAccess) {
         ItemEditorState state = new ItemEditorState();
         ComponentRemovalService.read(stack, state);
 
-        state.customName = Optional.ofNullable(stack.get(DataComponents.CUSTOM_NAME))
-                .map(TextComponentUtil::toMarkup)
-                .orElse("");
+        state.customName = Optional.ofNullable(stack.get(DataComponents.CUSTOM_NAME)).map(TextComponentUtil::toMarkup).orElse("");
         state.count = Integer.toString(stack.getCount());
 
         if (stack.isDamageableItem() || stack.has(DataComponents.MAX_DAMAGE)) {
@@ -225,13 +216,8 @@ public final class ItemEditorStateMapper {
             state.special.equippableSlot = equippable.slot().name();
             setIdFromHolder(equippable.equipSound(), id -> state.special.equippableEquipSoundId = id);
             setIdFromHolder(equippable.shearingSound(), id -> state.special.equippableShearingSoundId = id);
-            equippable
-                    .assetId()
-                    .ifPresent(assetId -> state.special.equippableAssetId =
-                            assetId.identifier().toString());
-            equippable
-                    .cameraOverlay()
-                    .ifPresent(cameraOverlay -> state.special.equippableCameraOverlayId = cameraOverlay.toString());
+            equippable.assetId().ifPresent(assetId -> state.special.equippableAssetId = assetId.identifier().toString());
+            equippable.cameraOverlay().ifPresent(cameraOverlay -> state.special.equippableCameraOverlayId = cameraOverlay.toString());
             state.special.equippableDispensable = Boolean.toString(equippable.dispensable());
             state.special.equippableSwappable = Boolean.toString(equippable.swappable());
             state.special.equippableDamageOnHurt = Boolean.toString(equippable.damageOnHurt());
@@ -253,20 +239,15 @@ public final class ItemEditorStateMapper {
             for (Tool.Rule rule : tool.rules()) {
                 ItemEditorState.ToolRuleDraft draft = new ItemEditorState.ToolRuleDraft();
                 draft.blockIds = joinHolderSetIds(rule.blocks());
-                draft.speed =
-                        rule.speed().map(ValidationUtil::trimTrailingZeros).orElse("");
-                draft.correctForDrops =
-                        rule.correctForDrops().map(String::valueOf).orElse("");
+                draft.speed = rule.speed().map(ValidationUtil::trimTrailingZeros).orElse("");
+                draft.correctForDrops = rule.correctForDrops().map(String::valueOf).orElse("");
                 state.special.toolRules.add(draft);
             }
         }
 
         Repairable repairable = stack.get(DataComponents.REPAIRABLE);
         if (repairable != null) {
-            repairable.items().stream()
-                    .map(Holder::unwrapKey)
-                    .flatMap(Optional::stream)
-                    .map(key -> key.identifier().toString())
+            repairable.items().stream().map(Holder::unwrapKey).flatMap(Optional::stream).map(key -> key.identifier().toString())
                     .forEach(state.special.repairableItemIds::add);
         }
 
@@ -282,15 +263,11 @@ public final class ItemEditorStateMapper {
 
         ChargedProjectiles chargedProjectiles = stack.get(DataComponents.CHARGED_PROJECTILES);
         if (chargedProjectiles != null) {
-            chargedProjectiles.getItems().stream()
-                    .filter(projectile -> !projectile.isEmpty())
-                    .map(projectile -> {
-                        ItemEditorState.ChargedProjectileDraft draft =
-                                ItemEditorState.ChargedProjectileDraft.fromStack(projectile);
-                        draft.templateSnbt = this.encodeItemStackTemplate(projectile, registryAccess);
-                        return draft;
-                    })
-                    .forEach(state.special.chargedProjectiles::add);
+            chargedProjectiles.getItems().stream().filter(projectile -> !projectile.isEmpty()).map(projectile -> {
+                ItemEditorState.ChargedProjectileDraft draft = ItemEditorState.ChargedProjectileDraft.fromStack(projectile);
+                draft.templateSnbt = this.encodeItemStackTemplate(projectile, registryAccess);
+                return draft;
+            }).forEach(state.special.chargedProjectiles::add);
         }
 
         Component itemName = stack.get(DataComponents.ITEM_NAME);
@@ -338,8 +315,7 @@ public final class ItemEditorStateMapper {
 
         DamageResistant damageResistant = stack.get(DataComponents.DAMAGE_RESISTANT);
         if (damageResistant != null) {
-            state.special.damageResistantTypeIds =
-                    damageResistant.types().location().toString();
+            state.special.damageResistantTypeIds = damageResistant.types().location().toString();
         }
 
         Identifier noteBlockSound = stack.get(DataComponents.NOTE_BLOCK_SOUND);
@@ -369,11 +345,8 @@ public final class ItemEditorStateMapper {
 
         BlockItemStateProperties blockStateProperties = stack.get(DataComponents.BLOCK_STATE);
         if (blockStateProperties != null && !blockStateProperties.properties().isEmpty()) {
-            state.special.blockStateProperties = String.join(
-                    ", ",
-                    blockStateProperties.properties().entrySet().stream()
-                            .map(entry -> entry.getKey() + "=" + entry.getValue())
-                            .toList());
+            state.special.blockStateProperties = String.join(", ",
+                    blockStateProperties.properties().entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue()).toList());
             state.special.uiBlockStateCollapsed = false;
         }
 
@@ -381,30 +354,20 @@ public final class ItemEditorStateMapper {
         if (blocksAttacks != null) {
             state.special.blocksAttacksBlockDelaySeconds = trimTrailingZeros(blocksAttacks.blockDelaySeconds());
             state.special.blocksAttacksDisableCooldownScale = trimTrailingZeros(blocksAttacks.disableCooldownScale());
-            state.special.blocksAttacksBypassedByTypeIds =
-                    blocksAttacks.bypassedBy().map(tag -> "#" + tag.location()).orElse("");
-            state.special.blocksAttacksItemDamageThreshold =
-                    trimTrailingZeros(blocksAttacks.itemDamage().threshold());
-            state.special.blocksAttacksItemDamageBase =
-                    trimTrailingZeros(blocksAttacks.itemDamage().base());
-            state.special.blocksAttacksItemDamageFactor =
-                    trimTrailingZeros(blocksAttacks.itemDamage().factor());
+            state.special.blocksAttacksBypassedByTypeIds = blocksAttacks.bypassedBy().map(tag -> "#" + tag.location()).orElse("");
+            state.special.blocksAttacksItemDamageThreshold = trimTrailingZeros(blocksAttacks.itemDamage().threshold());
+            state.special.blocksAttacksItemDamageBase = trimTrailingZeros(blocksAttacks.itemDamage().base());
+            state.special.blocksAttacksItemDamageFactor = trimTrailingZeros(blocksAttacks.itemDamage().factor());
             for (BlocksAttacks.DamageReduction reduction : blocksAttacks.damageReductions()) {
-                ItemEditorState.BlocksAttacksDamageReductionDraft draft =
-                        new ItemEditorState.BlocksAttacksDamageReductionDraft();
-                draft.typeIds = reduction
-                        .type()
-                        .map(ItemEditorStateMapper::joinHolderSetIds)
-                        .orElse("");
+                ItemEditorState.BlocksAttacksDamageReductionDraft draft = new ItemEditorState.BlocksAttacksDamageReductionDraft();
+                draft.typeIds = reduction.type().map(ItemEditorStateMapper::joinHolderSetIds).orElse("");
                 draft.horizontalBlockingAngle = trimTrailingZeros(reduction.horizontalBlockingAngle());
                 draft.base = trimTrailingZeros(reduction.base());
                 draft.factor = trimTrailingZeros(reduction.factor());
                 state.special.blocksAttacksDamageReductions.add(draft);
             }
-            setIdFromHolder(
-                    blocksAttacks.blockSound().orElse(null), id -> state.special.blocksAttacksBlockSoundId = id);
-            setIdFromHolder(
-                    blocksAttacks.disableSound().orElse(null), id -> state.special.blocksAttacksDisableSoundId = id);
+            setIdFromHolder(blocksAttacks.blockSound().orElse(null), id -> state.special.blocksAttacksBlockSoundId = id);
+            setIdFromHolder(blocksAttacks.disableSound().orElse(null), id -> state.special.blocksAttacksDisableSoundId = id);
         }
 
         PiercingWeapon piercingWeapon = stack.get(DataComponents.PIERCING_WEAPON);
@@ -434,20 +397,18 @@ public final class ItemEditorStateMapper {
         AdventureModePredicate canBreak = stack.get(DataComponents.CAN_BREAK);
         if (canBreak != null) {
             state.canBreakAnyBlock = isAnyBlock(canBreak, registryAccess);
-            state.canBreakBlockIds.addAll(this.extractBlockIds(canBreak, registryAccess));
+            state.canBreakPredicates.addAll(AdventurePredicateUtil.read(canBreak, registryAccess));
         }
 
         AdventureModePredicate canPlaceOn = stack.get(DataComponents.CAN_PLACE_ON);
         if (canPlaceOn != null) {
             state.canPlaceOnAnyBlock = isAnyBlock(canPlaceOn, registryAccess);
-            state.canPlaceOnBlockIds.addAll(this.extractBlockIds(canPlaceOn, registryAccess));
+            state.canPlaceOnPredicates.addAll(AdventurePredicateUtil.read(canPlaceOn, registryAccess));
         }
 
         ItemLore lore = stack.get(DataComponents.LORE);
         if (lore != null) {
-            lore.lines().stream()
-                    .map(ItemEditorState.LoreLineDraft::fromComponent)
-                    .forEach(state.loreLines::add);
+            lore.lines().stream().map(ItemEditorState.LoreLineDraft::fromComponent).forEach(state.loreLines::add);
         }
 
         TooltipDisplay tooltipDisplay = stack.getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
@@ -462,34 +423,32 @@ public final class ItemEditorStateMapper {
         state.canPlaceOnShowInTooltip = !state.hiddenTooltipComponents.contains("minecraft:can_place_on");
 
         ItemEnchantments enchantments = stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
-        enchantments.entrySet().stream()
-                .map(entry -> ItemEditorState.EnchantmentDraft.fromEntry(entry.getKey(), entry.getIntValue()))
+        enchantments.entrySet().stream().map(entry -> ItemEditorState.EnchantmentDraft.fromEntry(entry.getKey(), entry.getIntValue()))
                 .forEach(state.enchantments::add);
 
-        ItemEnchantments storedEnchantments =
-                stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
-        storedEnchantments.entrySet().stream()
-                .map(entry -> ItemEditorState.EnchantmentDraft.fromEntry(entry.getKey(), entry.getIntValue()))
+        ItemEnchantments storedEnchantments = stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY);
+        storedEnchantments.entrySet().stream().map(entry -> ItemEditorState.EnchantmentDraft.fromEntry(entry.getKey(), entry.getIntValue()))
                 .forEach(state.storedEnchantments::add);
 
-        ItemAttributeModifiers modifiers =
-                stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
-        modifiers.modifiers().stream()
-                .map(ItemEditorState.AttributeModifierDraft::fromEntry)
-                .forEach(state.attributeModifiers::add);
+        ItemAttributeModifiers modifiers = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+        modifiers.modifiers().stream().map(ItemEditorState.AttributeModifierDraft::fromEntry).forEach(state.attributeModifiers::add);
 
         if (stack.is(Items.WRITTEN_BOOK)) {
             state.book.writtenBook = true;
-            WrittenBookContent content =
-                    stack.getOrDefault(DataComponents.WRITTEN_BOOK_CONTENT, WrittenBookContent.EMPTY);
+            WrittenBookContent content = stack.getOrDefault(DataComponents.WRITTEN_BOOK_CONTENT, WrittenBookContent.EMPTY);
             state.book.title = content.title().raw();
+            state.book.filteredTitle = content.title().filtered().orElse(null);
             state.book.author = content.author();
             state.book.generation = Integer.toString(content.generation());
-            content.pages().stream().map(this::pageMarkup).forEach(state.book.pages::add);
+            for (var page : content.pages()) {
+                state.book.addPage(state.book.pages.size(), TextComponentUtil.toMarkup(page.raw()),
+                        page.filtered().map(TextComponentUtil::toMarkup).orElse(null), state.book.pages.size());
+            }
         } else if (stack.is(Items.WRITABLE_BOOK)) {
-            WritableBookContent content =
-                    stack.getOrDefault(DataComponents.WRITABLE_BOOK_CONTENT, WritableBookContent.EMPTY);
-            content.pages().stream().map(Filterable::raw).forEach(state.book.pages::add);
+            WritableBookContent content = stack.getOrDefault(DataComponents.WRITABLE_BOOK_CONTENT, WritableBookContent.EMPTY);
+            for (var page : content.pages()) {
+                state.book.addPage(state.book.pages.size(), page.raw(), page.filtered().orElse(null), state.book.pages.size());
+            }
         }
 
         ItemContainerContents containerContents = stack.get(DataComponents.CONTAINER);
@@ -502,11 +461,8 @@ public final class ItemEditorStateMapper {
                 }
             }
             if (!state.special.containerEntries.isEmpty()) {
-                state.special.selectedContainerSlot = state.special.containerEntries.stream()
-                        .map(draft -> parseSlotOrMinusOne(draft.slot))
-                        .filter(slot -> slot >= 0)
-                        .findFirst()
-                        .orElse(0);
+                state.special.selectedContainerSlot = state.special.containerEntries.stream().map(draft -> parseSlotOrMinusOne(draft.slot))
+                        .filter(slot -> slot >= 0).findFirst().orElse(0);
             }
         }
 
@@ -517,8 +473,7 @@ public final class ItemEditorStateMapper {
 
         SeededContainerLoot containerLoot = stack.get(DataComponents.CONTAINER_LOOT);
         if (containerLoot != null) {
-            state.special.containerLootTableId =
-                    containerLoot.lootTable().identifier().toString();
+            state.special.containerLootTableId = containerLoot.lootTable().identifier().toString();
             state.special.containerLootSeed = Long.toString(containerLoot.seed());
         }
 
@@ -528,6 +483,7 @@ public final class ItemEditorStateMapper {
             for (BeehiveBlockEntity.Occupant occupant : bees.bees()) {
                 ItemEditorState.BeeOccupantDraft draft = new ItemEditorState.BeeOccupantDraft();
                 var beeEntityData = occupant.entityData();
+                draft.originalData = beeEntityData;
                 var key = BuiltInRegistries.ENTITY_TYPE.getKey(beeEntityData.type());
                 draft.entityId = identifierOrEmpty(key);
                 draft.ticksInHive = Integer.toString(Math.max(0, occupant.ticksInHive()));
@@ -551,8 +507,8 @@ public final class ItemEditorStateMapper {
                 if (entryStack.isEmpty() || entryStack.is(Items.AIR)) {
                     continue;
                 }
-                state.special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(
-                        index, entryStack.copyWithCount(Math.max(1, entryStack.getCount()))));
+                state.special.bundleEntries
+                        .add(ItemEditorState.ContainerEntryDraft.fromSlot(index, entryStack.copyWithCount(Math.max(1, entryStack.getCount()))));
                 index++;
             }
 
@@ -569,9 +525,7 @@ public final class ItemEditorStateMapper {
         if (ItemEditorCapabilities.supportsCommandBlockData(stack)) {
             state.special.commandBlockItemId = commandBlockItemId(stack);
         }
-        if (blockEntityData != null
-                && (blockEntityData.type() == BlockEntityType.SIGN
-                        || blockEntityData.type() == BlockEntityType.HANGING_SIGN)) {
+        if (blockEntityData != null && (blockEntityData.type() == BlockEntityType.SIGN || blockEntityData.type() == BlockEntityType.HANGING_SIGN)) {
             var blockTag = blockEntityData.copyTagWithoutId();
             SignText front = blockTag.read("front_text", SignText.DIRECT_CODEC).orElseGet(SignText::new);
             SignText back = blockTag.read("back_text", SignText.DIRECT_CODEC).orElseGet(SignText::new);
@@ -590,8 +544,7 @@ public final class ItemEditorStateMapper {
         if (entityData != null && entityData.type() == EntityType.ARMOR_STAND) {
             this.readArmorStandData(entityData.copyTagWithoutId(), state.special, registryAccess);
         }
-        if (entityData != null
-                && (entityData.type() == EntityType.ITEM_FRAME || entityData.type() == EntityType.GLOW_ITEM_FRAME)) {
+        if (entityData != null && (entityData.type() == EntityType.ITEM_FRAME || entityData.type() == EntityType.GLOW_ITEM_FRAME)) {
             this.readItemFrameData(entityData.copyTagWithoutId(), state.special, registryAccess);
         }
         if (ItemEditorCapabilities.supportsSpawnEggData(stack)) {
@@ -601,9 +554,7 @@ public final class ItemEditorStateMapper {
         PotionContents potionContents = stack.get(DataComponents.POTION_CONTENTS);
         if (potionContents != null) {
             setIdFromHolder(potionContents.potion().orElse(null), id -> state.special.potionId = id);
-            potionContents
-                    .customColor()
-                    .ifPresent(color -> state.special.potionCustomColor = ValidationUtil.toHex(color));
+            potionContents.customColor().ifPresent(color -> state.special.potionCustomColor = ValidationUtil.toHex(color));
             potionContents.customName().ifPresent(name -> state.special.potionCustomName = name);
             potionContents.customEffects().forEach(effect -> {
                 ItemEditorState.PotionEffectDraft draft = new ItemEditorState.PotionEffectDraft();
@@ -615,6 +566,7 @@ public final class ItemEditorStateMapper {
                 draft.showIcon = Boolean.toString(effect.showIcon());
                 draft.originalVisible = draft.visible;
                 draft.originalShowIcon = draft.showIcon;
+                draft.original = draft.copy();
                 state.special.potionEffects.add(draft);
             });
         }
@@ -636,15 +588,13 @@ public final class ItemEditorStateMapper {
         Fireworks fireworks = stack.get(DataComponents.FIREWORKS);
         if (fireworks != null) {
             state.special.fireworkFlightDuration = Integer.toString(fireworks.flightDuration());
-            fireworks.explosions().stream()
-                    .map(ItemEditorState.FireworkExplosionDraft::fromExplosion)
-                    .forEach(state.special.rocketExplosions::add);
+            fireworks.explosions().stream().map(ItemEditorState.FireworkExplosionDraft::fromExplosion).forEach(state.special.rocketExplosions::add);
         }
 
         FireworkExplosion fireworkExplosion = stack.get(DataComponents.FIREWORK_EXPLOSION);
         if (fireworkExplosion != null) {
-            ItemEditorState.FireworkExplosionDraft draft =
-                    ItemEditorState.FireworkExplosionDraft.fromExplosion(fireworkExplosion);
+            ItemEditorState.FireworkExplosionDraft draft = ItemEditorState.FireworkExplosionDraft.fromExplosion(fireworkExplosion);
+            state.special.starExplosion.originalExplosion = draft.originalExplosion;
             state.special.starExplosion.shape = draft.shape;
             state.special.starExplosion.colors = draft.colors;
             state.special.starExplosion.fadeColors = draft.fadeColors;
@@ -654,9 +604,7 @@ public final class ItemEditorStateMapper {
 
         BannerPatternLayers bannerPatterns = stack.get(DataComponents.BANNER_PATTERNS);
         if (bannerPatterns != null) {
-            bannerPatterns.layers().stream()
-                    .map(ItemEditorState.BannerLayerDraft::fromLayer)
-                    .forEach(state.special.bannerLayers::add);
+            bannerPatterns.layers().stream().map(ItemEditorState.BannerLayerDraft::fromLayer).forEach(state.special.bannerLayers::add);
         }
         var bannerBaseColor = stack.get(DataComponents.BASE_COLOR);
         setEnumName(bannerBaseColor, name -> state.special.bannerBaseColor = name);
@@ -680,13 +628,10 @@ public final class ItemEditorStateMapper {
             if (profile.partialProfile().id() != null) {
                 state.special.profileUuid = profile.partialProfile().id().toString();
             }
-            profile.partialProfile().properties().get("textures").stream()
-                    .findFirst()
-                    .ifPresent(property -> {
-                        state.special.profileTextureValue = property.value();
-                        state.special.profileTextureSignature =
-                                property.signature() == null ? "" : property.signature();
-                    });
+            profile.partialProfile().properties().get("textures").stream().findFirst().ifPresent(property -> {
+                state.special.profileTextureValue = property.value();
+                state.special.profileTextureSignature = property.signature() == null ? "" : property.signature();
+            });
         }
 
         Axolotl.Variant axolotlVariant = stack.get(DataComponents.AXOLOTL_VARIANT);
@@ -712,8 +657,7 @@ public final class ItemEditorStateMapper {
         setIdFromHolder(stack.get(DataComponents.FROG_VARIANT), id -> state.special.entityFrogVariant = id);
         setSerializedName(stack.get(DataComponents.HORSE_VARIANT), name -> state.special.entityHorseVariant = name);
         setSerializedName(stack.get(DataComponents.LLAMA_VARIANT), name -> state.special.entityLlamaVariant = name);
-        setSerializedName(
-                stack.get(DataComponents.MOOSHROOM_VARIANT), name -> state.special.entityMooshroomVariant = name);
+        setSerializedName(stack.get(DataComponents.MOOSHROOM_VARIANT), name -> state.special.entityMooshroomVariant = name);
         setSerializedName(stack.get(DataComponents.PARROT_VARIANT), name -> state.special.entityParrotVariant = name);
         setIdFromHolder(stack.get(DataComponents.PIG_VARIANT), id -> state.special.entityPigVariant = id);
         setSerializedName(stack.get(DataComponents.RABBIT_VARIANT), name -> state.special.entityRabbitVariant = name);
@@ -723,9 +667,7 @@ public final class ItemEditorStateMapper {
         setSerializedName(stack.get(DataComponents.WOLF_COLLAR), name -> state.special.entityWolfCollar = name);
         setIdFromHolder(stack.get(DataComponents.WOLF_SOUND_VARIANT), id -> state.special.entityWolfSoundVariant = id);
         setIdFromHolder(stack.get(DataComponents.WOLF_VARIANT), id -> state.special.entityWolfVariant = id);
-        setIdFromEitherHolder(
-                stack.get(DataComponents.ZOMBIE_NAUTILUS_VARIANT),
-                id -> state.special.entityZombieNautilusVariant = id);
+        setIdFromEitherHolder(stack.get(DataComponents.ZOMBIE_NAUTILUS_VARIANT), id -> state.special.entityZombieNautilusVariant = id);
 
         CustomData bucketEntityData = stack.get(DataComponents.BUCKET_ENTITY_DATA);
         if (bucketEntityData != null) {
@@ -740,16 +682,13 @@ public final class ItemEditorStateMapper {
             EntitySpawnDataUtil.readAttributes(tag, state.special.bucketAttributes, Set.of());
             tag.getInt("Age").ifPresent(value -> state.special.bucketAge = Integer.toString(value));
             state.special.bucketAgeLocked = tag.getBooleanOr("AgeLocked", false);
-            tag.getLong("HuntingCooldown")
-                    .ifPresent(value -> state.special.bucketHuntingCooldown = Long.toString(value));
+            tag.getLong("HuntingCooldown").ifPresent(value -> state.special.bucketHuntingCooldown = Long.toString(value));
         }
 
         InstrumentComponent instrument = stack.get(DataComponents.INSTRUMENT);
         if (instrument != null) {
             setIdFromEitherHolder(instrument.instrument(), id -> state.special.instrumentId = id);
-            instrument
-                    .instrument()
-                    .unwrap(registryAccess.lookupOrThrow(Registries.INSTRUMENT))
+            instrument.instrument().unwrap(registryAccess.lookupOrThrow(Registries.INSTRUMENT))
                     .ifPresent(value -> InstrumentDetails.fromInstrument(value).applyTo(state.special));
         }
 
@@ -784,8 +723,7 @@ public final class ItemEditorStateMapper {
             state.special.lodestoneEnabled = true;
             state.special.lodestoneTracked = lodestoneTracker.tracked();
             lodestoneTracker.target().ifPresent(target -> {
-                state.special.lodestoneDimensionId =
-                        target.dimension().identifier().toString();
+                state.special.lodestoneDimensionId = target.dimension().identifier().toString();
                 state.special.lodestoneX = Integer.toString(target.pos().getX());
                 state.special.lodestoneY = Integer.toString(target.pos().getY());
                 state.special.lodestoneZ = Integer.toString(target.pos().getZ());
@@ -795,103 +733,18 @@ public final class ItemEditorStateMapper {
         return state;
     }
 
-    private List<String> extractBlockIds(AdventureModePredicate predicate, RegistryAccess registryAccess) {
-        String encoded = this.encodePredicate(predicate, registryAccess);
-        Matcher matcher = IDENTIFIER_PATTERN.matcher(encoded);
-        LinkedHashSet<String> blockIds = new LinkedHashSet<>();
-        while (matcher.find()) {
-            String candidate = matcher.group(1);
-            Identifier identifier = Identifier.tryParse(candidate);
-            if (identifier == null) {
-                continue;
-            }
-            if (BuiltInRegistries.BLOCK.containsKey(identifier)) {
-                blockIds.add(identifier.toString());
-            }
-        }
-        return blockIds.stream().toList();
-    }
-
     static boolean isAnyBlock(AdventureModePredicate predicate, RegistryAccess registryAccess) {
-        var encoded = AdventureModePredicate.CODEC
-                .encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), predicate)
-                .result();
-        return encoded.filter(tag -> tag instanceof CompoundTag compound && compound.isEmpty()
-                        || tag instanceof ListTag list
-                                && list.stream()
-                                        .anyMatch(entry -> entry instanceof CompoundTag compound && compound.isEmpty()))
+        var encoded = AdventureModePredicate.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), predicate).result();
+        return encoded
+                .filter(tag -> tag instanceof CompoundTag compound && compound.isEmpty()
+                        || tag instanceof ListTag list && list.stream().anyMatch(entry -> entry instanceof CompoundTag compound && compound.isEmpty()))
                 .isPresent();
-    }
-
-    private String pageMarkup(Filterable<Component> page) {
-        String rawMarkup = TextComponentUtil.toMarkup(page.raw());
-        return page.filtered()
-                .map(TextComponentUtil::toMarkup)
-                .filter(filteredMarkup -> isRicherBookMarkup(filteredMarkup, rawMarkup))
-                .orElse(rawMarkup);
-    }
-
-    private static boolean isRicherBookMarkup(String candidate, String fallback) {
-        if (candidate == null || candidate.isBlank()) {
-            return false;
-        }
-        if (fallback == null || fallback.isBlank()) {
-            return true;
-        }
-
-        int candidateScore = bookMarkupScore(candidate);
-        int fallbackScore = bookMarkupScore(fallback);
-        if (candidateScore != fallbackScore) {
-            return candidateScore > fallbackScore;
-        }
-        return candidate.length() > fallback.length();
-    }
-
-    private static int bookMarkupScore(String markup) {
-        int score = 0;
-        score += tokenCount(markup, "[ie:click:") * 5;
-        score += tokenCount(markup, "[ie:hover:") * 5;
-        score += tokenCount(markup, "[ie:head:") * 3;
-        score += tokenCount(markup, "[ie:head_texture:") * 3;
-        score += tokenCount(markup, "[ie:sprite:") * 3;
-        score += tokenCount(markup, "&#");
-        return score;
-    }
-
-    private static int tokenCount(String text, String token) {
-        int count = 0;
-        int from = 0;
-        while (from >= 0 && from < text.length()) {
-            int index = text.indexOf(token, from);
-            if (index < 0) {
-                break;
-            }
-            count++;
-            from = index + token.length();
-        }
-        return count;
-    }
-
-    private String encodePredicate(AdventureModePredicate predicate, RegistryAccess registryAccess) {
-        try {
-            var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
-            return AdventureModePredicate.CODEC
-                    .encodeStart(ops, predicate)
-                    .result()
-                    .map(Tag::toString)
-                    .orElseGet(predicate::toString);
-        } catch (RuntimeException ignored) {
-            return predicate.toString();
-        }
     }
 
     private void mapLockCode(LockCode lockCode, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
         ItemPredicate predicate = lockCode.predicate();
         if (this.isSimpleItemLockPredicate(predicate)) {
-            predicate
-                    .items()
-                    .flatMap(items -> items.stream().findFirst())
-                    .ifPresent(holder -> setIdFromHolder(holder, id -> special.lockItemId = id));
+            predicate.items().flatMap(items -> items.stream().findFirst()).ifPresent(holder -> setIdFromHolder(holder, id -> special.lockItemId = id));
             return;
         }
 
@@ -914,11 +767,7 @@ public final class ItemEditorStateMapper {
     private String encodeItemPredicate(ItemPredicate predicate, RegistryAccess registryAccess) {
         try {
             var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
-            return ItemPredicate.CODEC
-                    .encodeStart(ops, predicate)
-                    .result()
-                    .map(Tag::toString)
-                    .orElse("");
+            return ItemPredicate.CODEC.encodeStart(ops, predicate).result().map(Tag::toString).orElse("");
         } catch (RuntimeException ignored) {
             return "";
         }
@@ -927,11 +776,7 @@ public final class ItemEditorStateMapper {
     private String encodeItemStackTemplate(ItemStack template, RegistryAccess registryAccess) {
         try {
             var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
-            return ItemStack.CODEC
-                    .encodeStart(ops, template)
-                    .result()
-                    .map(Tag::toString)
-                    .orElse("");
+            return ItemStack.CODEC.encodeStart(ops, template).result().map(Tag::toString).orElse("");
         } catch (RuntimeException ignored) {
             return "";
         }
@@ -947,31 +792,21 @@ public final class ItemEditorStateMapper {
 
     private void readSignSide(SignText signText, ItemEditorState.SignSideDraft sideDraft) {
         sideDraft.lines.clear();
+        sideDraft.filteredLines.clear();
         int baseColor = signText.getColor().getTextColor();
         for (int index = 0; index < 4; index++) {
             Component line = signText.getMessage(index, false);
-            sideDraft.lines.add(TextComponentUtil.toMarkup(this.stripBaseSignColor(line, baseColor)));
+            sideDraft.lines.add(TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(line, baseColor)));
+            sideDraft.filteredLines.add(TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(signText.getMessage(index, true), baseColor)));
         }
+        if (sideDraft.filteredLines.equals(sideDraft.lines)
+                && IntStream.range(0, 4).allMatch(index -> signText.getMessage(index, false).equals(signText.getMessage(index, true))))
+            sideDraft.filteredLines.clear();
         sideDraft.color = signText.getColor().name();
         sideDraft.glowing = signText.hasGlowingText();
     }
 
-    private Component stripBaseSignColor(Component line, int baseColor) {
-        Style style = line.getStyle();
-        TextColor color = style.getColor();
-        if (color != null && color.getValue() == baseColor) {
-            style = style.withColor((TextColor) null);
-        }
-
-        MutableComponent rebuilt = MutableComponent.create(line.getContents()).withStyle(style);
-        for (Component sibling : line.getSiblings()) {
-            rebuilt.append(this.stripBaseSignColor(sibling, baseColor));
-        }
-        return rebuilt;
-    }
-
-    private void readSpawnerData(
-            CompoundTag blockTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
+    private void readSpawnerData(CompoundTag blockTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
         special.spawnerDelay = readOptionalInt(blockTag, "Delay");
         special.spawnerMinSpawnDelay = readOptionalInt(blockTag, "MinSpawnDelay");
         special.spawnerMaxSpawnDelay = readOptionalInt(blockTag, "MaxSpawnDelay");
@@ -1003,14 +838,14 @@ public final class ItemEditorStateMapper {
                 }
 
                 ItemEditorState.SpawnerPotentialDraft draft = new ItemEditorState.SpawnerPotentialDraft();
+                draft.originalPotentialTag = potentialTag.copy();
                 if (entityTag.isEmpty() && !entityId.isBlank()) {
                     entityTag.putString("id", entityId);
                 }
                 draft.spawnData.originalDataTag = dataTag.copy();
                 EntitySpawnDataUtil.readEntity(entityTag, draft.spawnData.entity, registryAccess);
                 this.readSpawnerSpawnRules(dataTag, draft.spawnData);
-                int weight = Math.max(1, potentialTag.getIntOr("weight", 1));
-                draft.weight = Integer.toString(weight);
+                draft.weight = Integer.toString(potentialTag.getIntOr("weight", 1));
                 special.spawnerPotentials.add(draft);
             }
         }
@@ -1025,8 +860,7 @@ public final class ItemEditorStateMapper {
         special.commandBlockTrackOutput = blockTag.getBooleanOr("TrackOutput", true);
         special.commandBlockUpdateLastExecution = blockTag.getBooleanOr("UpdateLastExecution", true);
         special.commandBlockSuccessCount = readOptionalInt(blockTag, "SuccessCount");
-        special.commandBlockLastExecution =
-                blockTag.getLong("LastExecution").map(String::valueOf).orElse("");
+        special.commandBlockLastExecution = blockTag.getLong("LastExecution").map(String::valueOf).orElse("");
         blockTag.read("CustomName", ComponentSerialization.CODEC)
                 .ifPresent(component -> special.commandBlockCustomName = TextComponentUtil.toMarkup(component));
         blockTag.read("LastOutput", ComponentSerialization.CODEC)
@@ -1035,40 +869,28 @@ public final class ItemEditorStateMapper {
 
     private void readSpawnerSpawnRules(CompoundTag spawnDataTag, ItemEditorState.SpawnerSpawnDataDraft draft) {
         CompoundTag rulesTag = spawnDataTag.getCompoundOrEmpty("custom_spawn_rules");
-        this.readLightLimit(
-                rulesTag,
-                "block_light_limit",
-                value -> {
-                    draft.blockLightMin = value;
-                    draft.blockLightMax = value;
-                },
-                (min, max) -> {
-                    draft.blockLightMin = min;
-                    draft.blockLightMax = max;
-                });
-        this.readLightLimit(
-                rulesTag,
-                "sky_light_limit",
-                value -> {
-                    draft.skyLightMin = value;
-                    draft.skyLightMax = value;
-                },
-                (min, max) -> {
-                    draft.skyLightMin = min;
-                    draft.skyLightMax = max;
-                });
+        this.readLightLimit(rulesTag, "block_light_limit", value -> {
+            draft.blockLightMin = value;
+            draft.blockLightMax = value;
+        }, (min, max) -> {
+            draft.blockLightMin = min;
+            draft.blockLightMax = max;
+        });
+        this.readLightLimit(rulesTag, "sky_light_limit", value -> {
+            draft.skyLightMin = value;
+            draft.skyLightMax = value;
+        }, (min, max) -> {
+            draft.skyLightMin = min;
+            draft.skyLightMax = max;
+        });
     }
 
-    private void readLightLimit(
-            CompoundTag rulesTag, String key, Consumer<String> exactSetter, BiConsumer<String, String> rangeSetter) {
+    private void readLightLimit(CompoundTag rulesTag, String key, Consumer<String> exactSetter, BiConsumer<String, String> rangeSetter) {
         rulesTag.getInt(key).ifPresent(value -> exactSetter.accept(Integer.toString(value)));
-        rulesTag.getCompound(key)
-                .ifPresent(range -> rangeSetter.accept(
-                        readOptionalInt(range, "min_inclusive"), readOptionalInt(range, "max_inclusive")));
+        rulesTag.getCompound(key).ifPresent(range -> rangeSetter.accept(readOptionalInt(range, "min_inclusive"), readOptionalInt(range, "max_inclusive")));
     }
 
-    private void readArmorStandData(
-            CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
+    private void readArmorStandData(CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
         special.armorStandSmall = entityTag.getBooleanOr("Small", false);
         special.armorStandShowArms = entityTag.getBooleanOr("ShowArms", false);
         special.armorStandNoBasePlate = entityTag.getBooleanOr("NoBasePlate", false);
@@ -1077,18 +899,11 @@ public final class ItemEditorStateMapper {
         special.armorStandInvulnerable = entityTag.getBooleanOr("Invulnerable", false);
         special.armorStandCustomNameVisible = entityTag.getBooleanOr("CustomNameVisible", false);
         special.armorStandMarker = entityTag.getBooleanOr("Marker", false);
-        entityTag
-                .read("CustomName", ComponentSerialization.CODEC)
-                .ifPresent(component -> special.armorStandCustomName = TextComponentUtil.toMarkup(component));
-        entityTag
-                .getFloat("Health")
-                .ifPresent(value -> special.armorStandHealth = ValidationUtil.trimTrailingZeros(value));
+        entityTag.read("CustomName", ComponentSerialization.CODEC).ifPresent(component -> special.armorStandCustomName = TextComponentUtil.toMarkup(component));
+        entityTag.getFloat("Health").ifPresent(value -> special.armorStandHealth = ValidationUtil.trimTrailingZeros(value));
         special.armorStandDisabledSlots = readOptionalInt(entityTag, "DisabledSlots");
         EntitySpawnDataUtil.readEquipment(entityTag, special.armorStandEquipment, registryAccess);
-        EntitySpawnDataUtil.readAttributes(
-                entityTag,
-                special.armorStandAttributes,
-                Set.of(Attributes.SCALE.unwrapKey().orElseThrow().identifier().toString()));
+        EntitySpawnDataUtil.readAttributes(entityTag, special.armorStandAttributes, Set.of(Attributes.SCALE.unwrapKey().orElseThrow().identifier().toString()));
 
         CompoundTag poseTag = entityTag.getCompoundOrEmpty("Pose");
         this.readPosePart(poseTag, "Head", special.armorStandPose.head, 0.0F, 0.0F);
@@ -1099,8 +914,7 @@ public final class ItemEditorStateMapper {
         this.readPosePart(poseTag, "RightLeg", special.armorStandPose.rightLeg, 1.0F, 1.0F);
 
         ListTag attributes = entityTag.getListOrEmpty("attributes");
-        String scaleAttributeId =
-                Attributes.SCALE.unwrapKey().orElseThrow().identifier().toString();
+        String scaleAttributeId = Attributes.SCALE.unwrapKey().orElseThrow().identifier().toString();
         for (int index = 0; index < attributes.size(); index++) {
             CompoundTag attributeTag = attributes.getCompoundOrEmpty(index);
             String id = attributeTag.getStringOr("id", "");
@@ -1113,28 +927,20 @@ public final class ItemEditorStateMapper {
         }
     }
 
-    private void readItemFrameData(
-            CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
-        special.itemFrameItem = entityTag
-                .read("Item", ItemStack.CODEC, registryAccess.createSerializationContext(NbtOps.INSTANCE))
-                .orElse(ItemStack.EMPTY);
+    private void readItemFrameData(CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
+        special.itemFrameItem = entityTag.read("Item", ItemStack.CODEC, registryAccess.createSerializationContext(NbtOps.INSTANCE)).orElse(ItemStack.EMPTY);
         special.itemFrameInvisible = entityTag.getBooleanOr("Invisible", false);
         special.itemFrameFixed = entityTag.getBooleanOr("Fixed", false);
         special.itemFrameNoGravity = entityTag.getBooleanOr("NoGravity", false);
         special.itemFrameInvulnerable = entityTag.getBooleanOr("Invulnerable", false);
         special.itemFrameCustomNameVisible = entityTag.getBooleanOr("CustomNameVisible", false);
-        entityTag
-                .read("CustomName", ComponentSerialization.CODEC)
-                .ifPresent(component -> special.itemFrameCustomName = TextComponentUtil.toMarkup(component));
+        entityTag.read("CustomName", ComponentSerialization.CODEC).ifPresent(component -> special.itemFrameCustomName = TextComponentUtil.toMarkup(component));
         special.itemFrameRotation = readOptionalInt(entityTag, "ItemRotation");
         special.itemFrameFacing = readOptionalInt(entityTag, "Facing");
         entityTag.getFloat("ItemDropChance").ifPresent(value -> special.itemFrameDropChance = trimTrailingZeros(value));
     }
 
-    private void readSpawnEggData(
-            ItemStack stack,
-            TypedEntityData<EntityType<?>> entityData,
-            ItemEditorState.SpecialData special,
+    private void readSpawnEggData(ItemStack stack, TypedEntityData<EntityType<?>> entityData, ItemEditorState.SpecialData special,
             RegistryAccess registryAccess) {
         if (entityData != null) {
             var key = BuiltInRegistries.ENTITY_TYPE.getKey(entityData.type());
@@ -1157,8 +963,7 @@ public final class ItemEditorStateMapper {
         this.readVillagerDataAndTrades(entityTag, special, registryAccess);
     }
 
-    private void readVillagerDataAndTrades(
-            CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
+    private void readVillagerDataAndTrades(CompoundTag entityTag, ItemEditorState.SpecialData special, RegistryAccess registryAccess) {
         CompoundTag villagerData = entityTag.getCompoundOrEmpty("VillagerData");
         special.spawnEggVillagerTypeId = villagerData.getStringOr("type", "");
         special.spawnEggVillagerProfessionId = villagerData.getStringOr("profession", "");
@@ -1173,10 +978,10 @@ public final class ItemEditorStateMapper {
             this.readTradeStack(recipeTag, "buy", draft.buy, registryAccess);
             this.readTradeStack(recipeTag, "buyB", draft.buyB, registryAccess);
             this.readTradeStack(recipeTag, "sell", draft.sell, registryAccess);
-            draft.maxUses = readOptionalInt(recipeTag, "maxUses");
+            draft.maxUses = Integer.toString(recipeTag.getIntOr("maxUses", 4));
             draft.uses = readOptionalInt(recipeTag, "uses");
             draft.villagerXp = readOptionalInt(recipeTag, "xp");
-            recipeTag.getFloat("priceMultiplier").ifPresent(value -> draft.priceMultiplier = trimTrailingZeros(value));
+            draft.priceMultiplier = trimTrailingZeros(recipeTag.getFloatOr("priceMultiplier", 0.0F));
             draft.demand = readOptionalInt(recipeTag, "demand");
             draft.specialPrice = readOptionalInt(recipeTag, "specialPrice");
             draft.rewardExp = recipeTag.getBooleanOr("rewardExp", true);
@@ -1184,17 +989,12 @@ public final class ItemEditorStateMapper {
         }
     }
 
-    private void readTradeStack(
-            CompoundTag recipeTag,
-            String key,
-            ItemEditorState.TradeStackDraft stackDraft,
-            RegistryAccess registryAccess) {
+    private void readTradeStack(CompoundTag recipeTag, String key, ItemEditorState.TradeStackDraft stackDraft, RegistryAccess registryAccess) {
         CompoundTag stackTag = recipeTag.getCompoundOrEmpty(key);
         stackDraft.itemId = stackTag.getStringOr("id", "");
         stackTag.getInt("count").ifPresent(value -> stackDraft.count = Integer.toString(value));
         stackTag.getByte("count").ifPresent(value -> stackDraft.count = Integer.toString(value));
-        DataResult<ItemStack> decoded =
-                ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), stackTag);
+        DataResult<ItemStack> decoded = ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), stackTag);
         decoded.result().ifPresent(stack -> stackDraft.templateStack = stack.copy());
     }
 
@@ -1208,8 +1008,7 @@ public final class ItemEditorStateMapper {
         return "minecraft:command_block";
     }
 
-    private void readConsumableEffects(
-            List<ConsumeEffect> effects, List<ItemEditorState.ConsumableEffectDraft> target) {
+    private void readConsumableEffects(List<ConsumeEffect> effects, List<ItemEditorState.ConsumableEffectDraft> target) {
         for (ConsumeEffect consumeEffect : effects) {
             if (consumeEffect instanceof ApplyStatusEffectsConsumeEffect(var effectInstances, var probability)) {
                 ItemEditorState.ConsumableEffectDraft draft = new ItemEditorState.ConsumableEffectDraft();
@@ -1217,11 +1016,7 @@ public final class ItemEditorStateMapper {
                 draft.probability = trimTrailingZeros(probability);
                 for (MobEffectInstance effectInstance : effectInstances) {
                     ItemEditorState.PotionEffectDraft effectDraft = new ItemEditorState.PotionEffectDraft();
-                    effectDraft.effectId = effectInstance
-                            .getEffect()
-                            .unwrapKey()
-                            .map(key -> key.identifier().toString())
-                            .orElse("");
+                    effectDraft.effectId = effectInstance.getEffect().unwrapKey().map(key -> key.identifier().toString()).orElse("");
                     effectDraft.duration = Integer.toString(effectInstance.getDuration());
                     effectDraft.amplifier = Integer.toString(effectInstance.getAmplifier());
                     effectDraft.ambient = effectInstance.isAmbient();
@@ -1229,6 +1024,7 @@ public final class ItemEditorStateMapper {
                     effectDraft.showIcon = Boolean.toString(effectInstance.showIcon());
                     effectDraft.originalVisible = effectDraft.visible;
                     effectDraft.originalShowIcon = effectDraft.showIcon;
+                    effectDraft.original = effectDraft.copy();
                     draft.effects.add(effectDraft);
                 }
                 target.add(draft);
@@ -1238,14 +1034,8 @@ public final class ItemEditorStateMapper {
             if (consumeEffect instanceof RemoveStatusEffectsConsumeEffect(var removed)) {
                 var draft = new ItemEditorState.ConsumableEffectDraft();
                 draft.type = ItemEditorState.ConsumableEffectDraft.TYPE_REMOVE_EFFECTS;
-                draft.removedEffects = removed.unwrapKey()
-                        .map(tag -> "#" + tag.location())
-                        .orElseGet(() -> removed.stream()
-                                .map(holder -> holder.unwrapKey()
-                                        .orElseThrow()
-                                        .identifier()
-                                        .toString())
-                                .collect(Collectors.joining(", ")));
+                draft.removedEffects = removed.unwrapKey().map(tag -> "#" + tag.location()).orElseGet(
+                        () -> removed.stream().map(holder -> holder.unwrapKey().orElseThrow().identifier().toString()).collect(Collectors.joining(", ")));
                 target.add(draft);
                 continue;
             }
@@ -1259,6 +1049,7 @@ public final class ItemEditorStateMapper {
             if (consumeEffect instanceof PlaySoundConsumeEffect(var sound)) {
                 ItemEditorState.ConsumableEffectDraft draft = new ItemEditorState.ConsumableEffectDraft();
                 draft.type = ItemEditorState.ConsumableEffectDraft.TYPE_PLAY_SOUND;
+                draft.originalSound = sound.unwrapKey().isEmpty() ? sound : null;
                 setIdFromHolder(sound, id -> draft.soundId = id);
                 target.add(draft);
             }
@@ -1271,8 +1062,7 @@ public final class ItemEditorStateMapper {
         }
     }
 
-    private void readPosePart(
-            CompoundTag poseTag, String key, ItemEditorState.RotationDraft rotation, float defaultX, float defaultZ) {
+    private void readPosePart(CompoundTag poseTag, String key, ItemEditorState.RotationDraft rotation, float defaultX, float defaultZ) {
         ListTag values = poseTag.getListOrEmpty(key);
         rotation.x = trimTrailingZeros(values.getFloatOr(0, defaultX));
         rotation.y = trimTrailingZeros(values.getFloatOr(1, 0.0F));
@@ -1284,8 +1074,7 @@ public final class ItemEditorStateMapper {
     }
 
     private static String joinFloats(List<Float> values) {
-        return String.join(
-                ", ", values.stream().map(ValidationUtil::trimTrailingZeros).toList());
+        return String.join(", ", values.stream().map(ValidationUtil::trimTrailingZeros).toList());
     }
 
     private static String joinColors(List<Integer> values) {
@@ -1345,15 +1134,7 @@ public final class ItemEditorStateMapper {
     }
 
     private static <T> String joinHolderSetIds(HolderSet<T> holderSet) {
-        return holderSet
-                .unwrapKey()
-                .map(key -> "#" + key.location())
-                .orElseGet(() -> String.join(
-                        ", ",
-                        holderSet.stream()
-                                .map(Holder::unwrapKey)
-                                .flatMap(Optional::stream)
-                                .map(key -> key.identifier().toString())
-                                .toList()));
+        return holderSet.unwrapKey().map(key -> "#" + key.location()).orElseGet(
+                () -> String.join(", ", holderSet.stream().map(Holder::unwrapKey).flatMap(Optional::stream).map(key -> key.identifier().toString()).toList()));
     }
 }

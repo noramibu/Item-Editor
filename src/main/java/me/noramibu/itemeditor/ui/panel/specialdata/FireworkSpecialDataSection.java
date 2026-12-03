@@ -26,56 +26,32 @@ import net.minecraft.world.item.component.FireworkExplosion;
 
 public final class FireworkSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchRocketTargets(SpecialDataPanelContext context) {
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context,
-                EditorCategory.SPECIAL_DATA,
-                "special.firework.rocket.title",
-                "firework-rocket",
-                () -> {},
-                Field.values()));
+        var result = new ArrayList<>(
+                SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.firework.rocket.title", "firework-rocket", () -> {}, Field.values()));
         for (int index = 0; index < context.special().rocketExplosions.size(); index++) {
             var draft = context.special().rocketExplosions.get(index);
-            result.addAll(explosionSearchTargets(
-                    context,
-                    draft,
-                    List.of(
-                            ItemEditorText.str("special.firework.rocket.title"),
-                            ItemEditorText.str("special.firework.explosion", index + 1)),
-                    true));
+            result.addAll(explosionSearchTargets(context, draft,
+                    List.of(ItemEditorText.str("special.firework.rocket.title"), ItemEditorText.str("special.firework.explosion", index + 1)), true));
         }
         return result;
     }
 
     public static List<EditorSearchDialog.Target> searchStarTargets(SpecialDataPanelContext context) {
-        return explosionSearchTargets(
-                context,
-                context.special().starExplosion,
-                List.of(ItemEditorText.str("special.firework.star.title")),
-                false);
+        return explosionSearchTargets(context, context.special().starExplosion, List.of(ItemEditorText.str("special.firework.star.title")), false);
     }
 
     private static final SpecialDataSearch.Field MOVE_LEFT = () -> "special.firework.color_move_left";
     private static final SpecialDataSearch.Field MOVE_RIGHT = () -> "special.firework.color_move_right";
 
-    private static List<EditorSearchDialog.Target> explosionSearchTargets(
-            SpecialDataPanelContext context,
-            ItemEditorState.FireworkExplosionDraft draft,
-            List<String> path,
-            boolean removable) {
+    private static List<EditorSearchDialog.Target> explosionSearchTargets(SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft,
+            List<String> path, boolean removable) {
         String scope = SpecialDataSearch.scope("firework-explosion", draft);
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, path, scope, () -> {}, ExplosionField.values()));
+        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, () -> {}, ExplosionField.values()));
         for (FireworkExplosion.Shape shape : FireworkExplosion.Shape.values()) {
             result.add(materialControl(shape).target(context, path, scope, () -> {}));
         }
         if (removable) {
-            result.addAll(SpecialDataSearch.targets(
-                    context,
-                    EditorCategory.SPECIAL_DATA,
-                    path,
-                    scope,
-                    () -> {},
-                    SpecialDataPanelContext.ItemAction.REMOVE));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, () -> {}, SpecialDataPanelContext.ItemAction.REMOVE));
         }
         for (ExplosionField field : List.of(ExplosionField.COLORS, ExplosionField.FADE_COLORS)) {
             String raw = field == ExplosionField.COLORS ? draft.colors : draft.fadeColors;
@@ -100,10 +76,7 @@ public final class FireworkSpecialDataSection {
 
     static SpecialDataSearch.Control materialControl(FireworkExplosion.Shape shape) {
         String key = shapeMaterialLabelKey(shape.name());
-        return new SpecialDataSearch.Control(
-                "firework-material:" + shape.name(),
-                ItemEditorText.tr(key),
-                shape.name() + " " + EditorSearchDialog.english(key));
+        return new SpecialDataSearch.Control("firework-material:" + shape.name(), ItemEditorText.tr(key), shape.name() + " " + EditorSearchDialog.english(key));
     }
 
     private static String colorScope(ItemEditorState.FireworkExplosionDraft draft, String key) {
@@ -111,31 +84,23 @@ public final class FireworkSpecialDataSection {
     }
 
     static List<SpecialDataSearch.Control> colorHeaderControls() {
-        return List.of(
-                new SpecialDataSearch.Control("color-add", SpecialDataPanelContext.ItemAction.PICK.text(), "add color"),
-                new SpecialDataSearch.Control(
-                        "color-remove-last", SpecialDataPanelContext.ItemAction.REMOVE.text(), "remove last color"));
+        return List.of(new SpecialDataSearch.Control("color-add", SpecialDataPanelContext.ItemAction.PICK.text(), "add color"),
+                new SpecialDataSearch.Control("color-remove-last", SpecialDataPanelContext.ItemAction.REMOVE.text(), "remove last color"));
     }
 
     static List<SpecialDataSearch.Control> colorTokenControls(List<String> tokens, int index, int fallback) {
         var controls = new ArrayList<SpecialDataSearch.Control>();
         if (index > 0) {
-            controls.add(new SpecialDataSearch.Control(
-                    "color-left:" + index, MOVE_LEFT.text(), EditorSearchDialog.english(MOVE_LEFT.key())));
+            controls.add(new SpecialDataSearch.Control("color-left:" + index, MOVE_LEFT.text(), EditorSearchDialog.english(MOVE_LEFT.key())));
         }
         if (index + 1 < tokens.size()) {
-            controls.add(new SpecialDataSearch.Control(
-                    "color-right:" + index, MOVE_RIGHT.text(), EditorSearchDialog.english(MOVE_RIGHT.key())));
+            controls.add(new SpecialDataSearch.Control("color-right:" + index, MOVE_RIGHT.text(), EditorSearchDialog.english(MOVE_RIGHT.key())));
         }
         int color = ValidationUtil.parseHexColorOrDefault(tokens.get(index), fallback);
-        controls.add(new SpecialDataSearch.Control(
-                "color-edit:" + index,
-                Component.literal(ValidationUtil.toHex(color)).withColor(color),
+        controls.add(new SpecialDataSearch.Control("color-edit:" + index, Component.literal(ValidationUtil.toHex(color)).withColor(color),
                 tokens.get(index) + " edit color"));
-        controls.add(new SpecialDataSearch.Control(
-                "color-remove:" + index,
-                SpecialDataPanelContext.ItemAction.REMOVE.text(),
-                "remove color " + tokens.get(index)));
+        controls.add(
+                new SpecialDataSearch.Control("color-remove:" + index, SpecialDataPanelContext.ItemAction.REMOVE.text(), "remove color " + tokens.get(index)));
         return List.copyOf(controls);
     }
 
@@ -166,18 +131,11 @@ public final class FireworkSpecialDataSection {
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.firework.rocket.title"), Component.empty());
         section.id("firework-rocket");
 
-        section.child(UiFactory.field(
-                Field.FLIGHT_DURATION.text(),
-                Component.empty(),
-                context.boundTextBox(Field.FLIGHT_DURATION.key())
-                        .horizontalSizing(
-                                compactLayout ? Sizing.fill(100) : UiFactory.fixed(FLIGHT_DURATION_FIELD_WIDTH))));
+        section.child(UiFactory.field(Field.FLIGHT_DURATION.text(), Component.empty(), context.boundTextBox(Field.FLIGHT_DURATION.key())
+                .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(FLIGHT_DURATION_FIELD_WIDTH))));
         Component addExplosionText = Field.ADD_EXPLOSION.text();
-        ButtonComponent addExplosionButton = UiFactory.button(
-                addExplosionText,
-                UiFactory.ButtonTextPreset.STANDARD,
-                button -> context.mutateRefresh(
-                        () -> special.rocketExplosions.add(new ItemEditorState.FireworkExplosionDraft())));
+        ButtonComponent addExplosionButton = UiFactory.button(addExplosionText, UiFactory.ButtonTextPreset.STANDARD,
+                button -> context.mutateRefresh(() -> special.rocketExplosions.add(new ItemEditorState.FireworkExplosionDraft())));
         int contentWidth = context.panelWidthHint();
         int addExplosionWidth = Math.clamp(contentWidth / 2, ADD_EXPLOSION_BUTTON_MIN, ADD_EXPLOSION_BUTTON_MAX);
         addExplosionWidth = Math.min(contentWidth, addExplosionWidth);
@@ -186,10 +144,7 @@ public final class FireworkSpecialDataSection {
 
         for (int index = 0; index < special.rocketExplosions.size(); index++) {
             int currentIndex = index;
-            section.child(buildExplosionEditor(
-                    context,
-                    ItemEditorText.str("special.firework.explosion", index + 1),
-                    special.rocketExplosions.get(currentIndex),
+            section.child(buildExplosionEditor(context, ItemEditorText.str("special.firework.explosion", index + 1), special.rocketExplosions.get(currentIndex),
                     () -> special.rocketExplosions.remove(currentIndex)));
         }
 
@@ -198,15 +153,11 @@ public final class FireworkSpecialDataSection {
 
     public static FlowLayout buildStar(SpecialDataPanelContext context) {
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.firework.star.title"), Component.empty());
-        section.child(buildExplosionEditor(
-                context, ItemEditorText.str("special.firework.star_explosion"), context.special().starExplosion, null));
+        section.child(buildExplosionEditor(context, ItemEditorText.str("special.firework.star_explosion"), context.special().starExplosion, null));
         return section;
     }
 
-    private static FlowLayout buildExplosionEditor(
-            SpecialDataPanelContext context,
-            String title,
-            ItemEditorState.FireworkExplosionDraft draft,
+    private static FlowLayout buildExplosionEditor(SpecialDataPanelContext context, String title, ItemEditorState.FireworkExplosionDraft draft,
             Runnable removeAction) {
         boolean compactLayout = isCompactLayout(context);
         FlowLayout card = removeAction == null
@@ -214,70 +165,33 @@ public final class FireworkSpecialDataSection {
                 : context.createRemovableCard(Component.literal(title), removeAction);
 
         card.id(SpecialDataSearch.scope("firework-explosion", draft));
-        card.child(PickerFieldFactory.dropdownField(
-                context,
-                ExplosionField.SHAPE.text(),
-                Component.empty(),
-                PickerFieldFactory.selectedOrFallback(
-                        draft.shape, Component.literal(FireworkExplosion.Shape.SMALL_BALL.name())),
-                compactLayout ? -1 : SHAPE_PICKER_BUTTON_WIDTH,
-                Arrays.asList(FireworkExplosion.Shape.values()),
-                FireworkExplosion.Shape::name,
+        card.child(PickerFieldFactory.dropdownField(context, ExplosionField.SHAPE.text(), Component.empty(),
+                PickerFieldFactory.selectedOrFallback(draft.shape, Component.literal(FireworkExplosion.Shape.SMALL_BALL.name())),
+                compactLayout ? -1 : SHAPE_PICKER_BUTTON_WIDTH, Arrays.asList(FireworkExplosion.Shape.values()), FireworkExplosion.Shape::name,
                 shape -> context.mutateRefresh(() -> draft.shape = shape.name())));
         card.child(buildShapeMaterialQuickPick(context, draft));
-        card.child(UiFactory.muted(
-                ItemEditorText.tr(
-                        "special.firework.material.current", ItemEditorText.str(shapeMaterialLabelKey(draft.shape))),
+        card.child(UiFactory.muted(ItemEditorText.tr("special.firework.material.current", ItemEditorText.str(shapeMaterialLabelKey(draft.shape))),
                 MATERIAL_HINT_WIDTH));
 
         FlowLayout colors = UiFactory.column().gap(3);
-        colors.child(colorTokenField(
-                context,
-                draft,
-                ExplosionField.COLORS.key(),
-                () -> draft.colors,
-                value -> draft.colors = value,
-                0xFF0000));
-        colors.child(colorTokenField(
-                context,
-                draft,
-                ExplosionField.FADE_COLORS.key(),
-                () -> draft.fadeColors,
-                value -> draft.fadeColors = value,
-                0xFFFFFF));
+        colors.child(colorTokenField(context, draft, ExplosionField.COLORS.key(), () -> draft.colors, value -> draft.colors = value, 0xFF0000));
+        colors.child(colorTokenField(context, draft, ExplosionField.FADE_COLORS.key(), () -> draft.fadeColors, value -> draft.fadeColors = value, 0xFFFFFF));
         card.child(colors);
 
         FlowLayout toggles = compactLayout ? UiFactory.column() : UiFactory.row();
-        toggles.child(UiFactory.checkbox(
-                ExplosionField.TRAIL.text(), draft.trail, context.bindToggle(value -> draft.trail = value)));
-        toggles.child(UiFactory.checkbox(
-                ExplosionField.TWINKLE.text(), draft.twinkle, context.bindToggle(value -> draft.twinkle = value)));
+        toggles.child(UiFactory.checkbox(ExplosionField.TRAIL.text(), draft.trail, context.bindToggle(value -> draft.trail = value)));
+        toggles.child(UiFactory.checkbox(ExplosionField.TWINKLE.text(), draft.twinkle, context.bindToggle(value -> draft.twinkle = value)));
         card.child(toggles);
         card.child(UiFactory.muted(ItemEditorText.tr("special.firework.material.trail_twinkle"), MATERIAL_HINT_WIDTH));
         return card;
     }
 
-    private static FlowLayout colorTokenField(
-            SpecialDataPanelContext context,
-            ItemEditorState.FireworkExplosionDraft draft,
-            String labelKey,
-            Supplier<String> currentValueSupplier,
-            Consumer<String> setter,
-            int fallbackColor) {
-        FlowLayout field = ColorTokenListEditor.buildField(
-                ItemEditorText.tr(labelKey),
-                Component.empty(),
-                colorScope(draft, labelKey),
-                currentValueSupplier,
-                setter,
-                fallbackColor,
-                context.panelWidthHint(),
-                context::mutateRefresh,
-                (initialColor, onApply) -> context.screen()
-                        .openUnifiedColorPickerDialog(
-                                ItemEditorText.str(labelKey),
-                                UnifiedColorPickerDialog.Options.plainColor(initialColor),
-                                result -> onApply.accept(result.colors().getFirst())),
+    private static FlowLayout colorTokenField(SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft, String labelKey,
+            Supplier<String> currentValueSupplier, Consumer<String> setter, int fallbackColor) {
+        FlowLayout field = ColorTokenListEditor.buildField(ItemEditorText.tr(labelKey), Component.empty(), colorScope(draft, labelKey), currentValueSupplier,
+                setter, fallbackColor, context.panelWidthHint(), context::mutateRefresh,
+                (initialColor, onApply) -> context.screen().openUnifiedColorPickerDialog(ItemEditorText.str(labelKey),
+                        UnifiedColorPickerDialog.Options.plainColor(initialColor), result -> onApply.accept(result.colors().getFirst())),
                 index -> ItemEditorText.tr("special.firework.color_pick_existing", index + 1));
         field.id(colorScope(draft, labelKey));
         FlowLayout content = (FlowLayout) field.children().getLast();
@@ -286,25 +200,18 @@ public final class FireworkSpecialDataSection {
         if (!tokens.isEmpty()) {
             FlowLayout chips = (FlowLayout) content.children().getLast();
             for (int index = 0; index < tokens.size(); index++) {
-                SpecialDataSearch.bindControls(
-                        chips.children().get(index), colorTokenControls(tokens, index, fallbackColor));
+                SpecialDataSearch.bindControls(chips.children().get(index), colorTokenControls(tokens, index, fallbackColor));
             }
         }
         return field;
     }
 
-    private static FlowLayout buildShapeMaterialQuickPick(
-            SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft) {
+    private static FlowLayout buildShapeMaterialQuickPick(SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft) {
         boolean compactLayout = isCompactLayout(context);
         FlowLayout row = compactLayout ? UiFactory.column() : UiFactory.row();
         int contentWidth = context.panelWidthHint();
-        int quickPickButtonWidth = Math.clamp(
-                (contentWidth
-                                - UiFactory.scaledPixels(SHAPE_QUICK_PICK_ROW_RESERVE)
-                                - UiFactory.scaledPixels(SHAPE_LABEL_WIDTH))
-                        / FireworkExplosion.Shape.values().length,
-                SHAPE_QUICK_PICK_BUTTON_MIN,
-                SHAPE_QUICK_PICK_BUTTON_MAX);
+        int quickPickButtonWidth = Math.clamp((contentWidth - UiFactory.scaledPixels(SHAPE_QUICK_PICK_ROW_RESERVE) - UiFactory.scaledPixels(SHAPE_LABEL_WIDTH))
+                / FireworkExplosion.Shape.values().length, SHAPE_QUICK_PICK_BUTTON_MIN, SHAPE_QUICK_PICK_BUTTON_MAX);
         quickPickButtonWidth = Math.min(contentWidth, quickPickButtonWidth);
         row.child(UiFactory.muted(ItemEditorText.tr("special.firework.material.shape"), SHAPE_LABEL_WIDTH));
         for (FireworkExplosion.Shape shape : FireworkExplosion.Shape.values()) {
@@ -313,17 +220,11 @@ public final class FireworkSpecialDataSection {
         return row;
     }
 
-    private static ButtonComponent shapeMaterialButton(
-            SpecialDataPanelContext context,
-            ItemEditorState.FireworkExplosionDraft draft,
-            FireworkExplosion.Shape shape,
-            boolean compactLayout,
-            int buttonWidth) {
+    private static ButtonComponent shapeMaterialButton(SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft,
+            FireworkExplosion.Shape shape, boolean compactLayout, int buttonWidth) {
         var control = materialControl(shape);
         Component label = control.label();
-        ButtonComponent button = UiFactory.button(
-                label,
-                UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent button = UiFactory.button(label, UiFactory.ButtonTextPreset.STANDARD,
                 component -> context.mutateRefresh(() -> draft.shape = shape.name()));
         button.id(control.id());
         button.active(!shape.name().equalsIgnoreCase(draft.shape));
@@ -331,8 +232,7 @@ public final class FireworkSpecialDataSection {
         return button;
     }
 
-    private static void applyResponsiveButtonSizing(
-            ButtonComponent button, boolean compactLayout, Component label, int fixedWidth) {
+    private static void applyResponsiveButtonSizing(ButtonComponent button, boolean compactLayout, Component label, int fixedWidth) {
         if (compactLayout) {
             button.horizontalSizing(Sizing.fill(100));
             return;
@@ -359,8 +259,7 @@ public final class FireworkSpecialDataSection {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        FLIGHT_DURATION("special.firework.flight_duration"),
-        ADD_EXPLOSION("special.firework.add_explosion");
+        FLIGHT_DURATION("special.firework.flight_duration"), ADD_EXPLOSION("special.firework.add_explosion");
 
         private final String key;
 
@@ -374,11 +273,8 @@ public final class FireworkSpecialDataSection {
     }
 
     private enum ExplosionField implements SpecialDataSearch.Field {
-        SHAPE("special.firework.shape"),
-        COLORS("special.firework.colors"),
-        FADE_COLORS("special.firework.fade_colors"),
-        TRAIL("special.firework.trail"),
-        TWINKLE("special.firework.twinkle");
+        SHAPE("special.firework.shape"), COLORS("special.firework.colors"), FADE_COLORS("special.firework.fade_colors"), TRAIL(
+                "special.firework.trail"), TWINKLE("special.firework.twinkle");
 
         private final String key;
 

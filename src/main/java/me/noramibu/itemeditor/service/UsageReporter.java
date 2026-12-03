@@ -13,6 +13,7 @@ import me.noramibu.itemeditor.ItemEditorClient;
 import me.noramibu.itemeditor.storage.StorageServices;
 import me.noramibu.itemeditor.storage.model.PreferencesFileModel;
 import me.noramibu.itemeditor.util.AsyncDispatchUtil;
+import me.noramibu.itemeditor.util.StorageSaveFeedback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
@@ -27,12 +28,9 @@ public final class UsageReporter {
     private static final String STARTUP_API_KEY = webhookKey("itemeditor:startup-webhook-key");
     private static final String ACTIVE_API_KEY = webhookKey("itemeditor:active-webhook-key");
     private static final Logger LOGGER = LoggerFactory.getLogger(ItemEditorClient.MOD_ID);
-    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
-    private static final ScheduledExecutorService EXECUTOR = Executors.newSingleThreadScheduledExecutor(
-            AsyncDispatchUtil.daemonThreadFactory("itemeditor-usage-reporter"));
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build();
+    private static final ScheduledExecutorService EXECUTOR = Executors
+            .newSingleThreadScheduledExecutor(AsyncDispatchUtil.daemonThreadFactory("itemeditor-usage-reporter"));
     private static volatile boolean statisticsEnabled;
 
     private UsageReporter() {}
@@ -50,15 +48,9 @@ public final class UsageReporter {
             return;
         }
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                    .timeout(Duration.ofSeconds(5))
-                    .header("Content-Type", "application/json")
-                    .header("X-API-Key", apiKey)
-                    .POST(HttpRequest.BodyPublishers.ofString(buildPayload().toString()))
-                    .build();
-            HTTP_CLIENT
-                    .sendAsync(request, HttpResponse.BodyHandlers.discarding())
-                    .exceptionally(ignored -> null);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).header("Content-Type", "application/json")
+                    .header("X-API-Key", apiKey).POST(HttpRequest.BodyPublishers.ofString(buildPayload().toString())).build();
+            HTTP_CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding()).exceptionally(ignored -> null);
         } catch (RuntimeException ignored) {
         }
     }
@@ -67,41 +59,29 @@ public final class UsageReporter {
         FabricLoader loader = FabricLoader.getInstance();
         var user = Minecraft.getInstance().getUser();
         JsonObject payload = new JsonObject();
-        payload.addProperty(
-                "minecraft-version",
-                loader.getModContainer("minecraft")
-                        .orElseThrow()
-                        .getMetadata()
-                        .getVersion()
-                        .getFriendlyString());
-        payload.addProperty(
-                "mod-version",
-                Integer.parseInt(loader.getModContainer(ItemEditorClient.MOD_ID)
-                        .orElseThrow()
-                        .getMetadata()
-                        .getVersion()
-                        .getFriendlyString()));
+        payload.addProperty("minecraft-version", loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString());
+        payload.addProperty("mod-version",
+                Integer.parseInt(loader.getModContainer(ItemEditorClient.MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString()));
         payload.addProperty("username", user.getName());
         payload.addProperty("uuid", user.getProfileId().toString());
         return payload;
     }
 
     private static void registerCommand() {
-        ClientCommandRegistrationCallback.EVENT.register(
-                (dispatcher, access) -> dispatcher.register(ClientCommandManager.literal("itemeditor")
-                        .then(ClientCommandManager.literal("statistics").executes(context -> {
-                            boolean enabled = !enabled();
-                            PreferencesFileModel preferences =
-                                    StorageServices.foundation().loadPreferences();
-                            preferences.statisticsEnabled = enabled;
-                            StorageServices.foundation().savePreferences(preferences);
-                            statisticsEnabled = enabled;
-                            context.getSource()
-                                    .sendFeedback(Component.literal(
-                                            "Item Editor usage statistics " + (enabled ? "enabled." : "disabled.")));
-                            logStatus();
-                            return 1;
-                        }))));
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> dispatcher
+                .register(ClientCommandManager.literal("itemeditor").then(ClientCommandManager.literal("statistics").executes(context -> {
+                    boolean enabled = !enabled();
+                    PreferencesFileModel preferences = StorageServices.foundation().loadPreferences();
+                    preferences.statisticsEnabled = enabled;
+                    if (!StorageSaveFeedback.run(() -> StorageServices.foundation().savePreferences(preferences))) return 0;
+                    statisticsEnabled = enabled;
+                    if (enabled) {
+                        EXECUTOR.execute(() -> send(ACTIVE_URL, ACTIVE_API_KEY));
+                    }
+                    context.getSource().sendFeedback(Component.literal("Item Editor usage statistics " + (enabled ? "enabled." : "disabled.")));
+                    logStatus();
+                    return 1;
+                }))));
     }
 
     private static boolean enabled() {
@@ -118,10 +98,7 @@ public final class UsageReporter {
     }
 
     private static String webhookKey(String key) {
-        var metadata = FabricLoader.getInstance()
-                .getModContainer(ItemEditorClient.MOD_ID)
-                .orElseThrow()
-                .getMetadata();
+        var metadata = FabricLoader.getInstance().getModContainer(ItemEditorClient.MOD_ID).orElseThrow().getMetadata();
         return metadata.containsCustomValue(key) ? metadata.getCustomValue(key).getAsString() : "";
     }
 }

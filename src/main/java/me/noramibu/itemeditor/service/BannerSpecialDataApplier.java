@@ -21,8 +21,7 @@ final class BannerSpecialDataApplier extends AbstractPreviewApplierSupport imple
     @Override
     public void apply(SpecialDataApplyContext context) {
         if (this.sameBannerData(context.state(), context.baselineState())) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.BANNER_PATTERNS);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.BANNER_PATTERNS);
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.BASE_COLOR);
             return;
         }
@@ -31,26 +30,15 @@ final class BannerSpecialDataApplier extends AbstractPreviewApplierSupport imple
         List<BannerPatternLayers.Layer> layers = new ArrayList<>();
 
         for (ItemEditorState.BannerLayerDraft draft : context.special().bannerLayers) {
-            if (draft.patternId.isBlank()) continue;
-
-            Holder<BannerPattern> pattern = RegistryUtil.resolveHolder(bannerRegistry, draft.patternId);
-            if (pattern == null) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing",
-                                ItemEditorText.str("special.banner.pattern"),
-                                draft.patternId)));
-                continue;
-            }
+            Holder<BannerPattern> pattern = draft.resolvePattern(
+                    id -> RegistryUtil.resolveRequiredHolder(bannerRegistry, id, ItemEditorText.str("special.banner.pattern"), context.messages()));
+            if (pattern == null) continue;
 
             try {
                 layers.add(new BannerPatternLayers.Layer(pattern, DyeColor.valueOf(draft.color)));
             } catch (IllegalArgumentException exception) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing",
-                                ItemEditorText.str("special.banner.color"),
-                                draft.color)));
+                context.messages().add(
+                        ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.banner.color"), draft.color)));
             }
         }
 
@@ -71,21 +59,15 @@ final class BannerSpecialDataApplier extends AbstractPreviewApplierSupport imple
             try {
                 context.previewStack().set(DataComponents.BASE_COLOR, DyeColor.valueOf(baseColorId));
             } catch (IllegalArgumentException exception) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing",
-                                ItemEditorText.str("special.banner.base_color"),
-                                baseColorId)));
+                context.messages().add(ValidationMessage
+                        .error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.banner.base_color"), baseColorId)));
             }
         }
     }
 
     private boolean sameBannerData(ItemEditorState state, ItemEditorState baselineState) {
-        return Objects.equals(state.special.bannerBaseColor, baselineState.special.bannerBaseColor)
-                && this.sameList(
-                        state.special.bannerLayers,
-                        baselineState.special.bannerLayers,
-                        (left, right) -> Objects.equals(left.patternId, right.patternId)
-                                && Objects.equals(left.color, right.color));
+        return Objects.equals(state.special.bannerBaseColor, baselineState.special.bannerBaseColor) && sameList(state.special.bannerLayers,
+                baselineState.special.bannerLayers, (left, right) -> Objects.equals(left.originalPattern, right.originalPattern)
+                        && Objects.equals(left.patternId, right.patternId) && Objects.equals(left.color, right.color));
     }
 }

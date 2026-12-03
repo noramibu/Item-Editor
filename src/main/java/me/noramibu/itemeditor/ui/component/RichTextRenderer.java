@@ -40,18 +40,10 @@ final class RichTextRenderer {
         this.lineHeight = lineHeight;
     }
 
-    void renderChrome(
-            GuiGraphics context,
-            int baseX,
-            int baseY,
-            int innerWidth,
-            int visibleHeight,
-            int backgroundColor,
-            int borderColor) {
+    void renderChrome(GuiGraphics context, int baseX, int baseY, int innerWidth, int visibleHeight, int backgroundColor, int borderColor) {
         context.fill(baseX - 2, baseY - 2, baseX + innerWidth + 2, baseY + visibleHeight + 2, backgroundColor);
         context.fill(baseX - 2, baseY - 2, baseX + innerWidth + 2, baseY - 1, borderColor);
-        context.fill(
-                baseX - 2, baseY + visibleHeight + 1, baseX + innerWidth + 2, baseY + visibleHeight + 2, borderColor);
+        context.fill(baseX - 2, baseY + visibleHeight + 1, baseX + innerWidth + 2, baseY + visibleHeight + 2, borderColor);
         context.fill(baseX - 2, baseY - 2, baseX - 1, baseY + visibleHeight + 2, borderColor);
         context.fill(baseX + innerWidth + 1, baseY - 2, baseX + innerWidth + 2, baseY + visibleHeight + 2, borderColor);
     }
@@ -60,31 +52,14 @@ final class RichTextRenderer {
         context.drawString(this.font, Component.literal(placeholder), x, y, color, false);
     }
 
-    void renderLine(
-            GuiGraphics context,
-            RichTextDocument document,
-            RichTextLayoutUtil.LineLayout line,
-            int baseX,
-            int lineY,
-            int color,
-            int clipLeft,
-            int clipRight,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects,
-            boolean bookMode,
+    void renderLine(GuiGraphics context, RichTextDocument document, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int color, int clipLeft,
+            int clipRight, boolean renderStructuredEvents, boolean renderStructuredObjects, boolean bookMode,
             List<RichTextLayoutUtil.EventOverlayRange> eventOverlayRanges) {
         if (renderStructuredEvents) {
             this.renderEventAttachmentOverlay(context, line, baseX, lineY, eventOverlayRanges);
         }
-        List<TextRun> runs = this.cachedLines.computeIfAbsent(
-                line,
-                ignored -> buildRuns(
-                        document,
-                        line,
-                        renderStructuredEvents,
-                        renderStructuredObjects,
-                        bookMode,
-                        component -> this.font.getSplitter().stringWidth(component)));
+        List<TextRun> runs = this.cachedLines.computeIfAbsent(line, ignored -> buildRuns(document, line, renderStructuredEvents, renderStructuredObjects,
+                bookMode, component -> this.font.getSplitter().stringWidth(component)));
         for (TextRun run : runs) {
             if (baseX + run.end() < clipLeft - 16 || baseX + run.start() > clipRight + 16) continue;
             context.pose().pushMatrix();
@@ -97,22 +72,13 @@ final class RichTextRenderer {
         }
     }
 
-    static List<TextRun> buildRuns(
-            RichTextDocument document,
-            RichTextLayoutUtil.LineLayout line,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects,
-            ToDoubleFunction<Component> measure) {
+    static List<TextRun> buildRuns(RichTextDocument document, RichTextLayoutUtil.LineLayout line, boolean renderStructuredEvents,
+            boolean renderStructuredObjects, ToDoubleFunction<Component> measure) {
         return buildRuns(document, line, renderStructuredEvents, renderStructuredObjects, false, measure);
     }
 
-    static List<TextRun> buildRuns(
-            RichTextDocument document,
-            RichTextLayoutUtil.LineLayout line,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects,
-            boolean bookMode,
-            ToDoubleFunction<Component> measure) {
+    static List<TextRun> buildRuns(RichTextDocument document, RichTextLayoutUtil.LineLayout line, boolean renderStructuredEvents,
+            boolean renderStructuredObjects, boolean bookMode, ToDoubleFunction<Component> measure) {
         List<TextRun> runs = new ArrayList<>();
         List<FormattedCharSequence> text = new ArrayList<>();
         int[] positions = line.positions();
@@ -123,23 +89,13 @@ final class RichTextRenderer {
             if (boundaries[index + 1] <= boundaries[index]) continue;
             Component component = bookMode
                     ? (renderStructuredEvents && renderStructuredObjects
-                            ? RichTextLayoutUtil.renderedBookDocumentForRange(
-                                    document, positions[index], positions[index + 1])
+                            ? RichTextLayoutUtil.renderedBookDocumentForRange(document, positions[index], positions[index + 1])
                             : document.sliceToComponent(positions[index], positions[index + 1]))
-                    : RichTextLayoutUtil.renderedDocumentComponentForRange(
-                            document,
-                            positions[index],
-                            positions[index + 1],
-                            renderStructuredEvents,
+                    : RichTextLayoutUtil.renderedDocumentComponentForRange(document, positions[index], positions[index + 1], renderStructuredEvents,
                             renderStructuredObjects);
             boolean nextShadow = hasShadowColor(component);
-            boolean exactWidth =
-                    Math.abs(measure.applyAsDouble(component) - (boundaries[index + 1] - boundaries[index])) < .001f;
-            if (!text.isEmpty()
-                    && (text.size() >= 32
-                            || shadow != nextShadow
-                            || !exactWidth
-                            || Math.abs(end - boundaries[index]) > .001f)) {
+            boolean exactWidth = Math.abs(measure.applyAsDouble(component) - (boundaries[index + 1] - boundaries[index])) < .001f;
+            if (!text.isEmpty() && (text.size() >= 32 || shadow != nextShadow || !exactWidth || Math.abs(end - boundaries[index]) > .001f)) {
                 runs.add(new TextRun(start, end, text, shadow));
                 text.clear();
             }
@@ -179,19 +135,10 @@ final class RichTextRenderer {
         return false;
     }
 
-    void renderSelection(
-            GuiGraphics context,
-            RichTextLayoutUtil.LineLayout line,
-            int baseX,
-            int lineY,
-            int selectionStart,
-            int selectionEnd,
-            int selectionColor,
-            String sourceText,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
-        for (RichTextLayoutUtil.VisualSpan span : RichTextLayoutUtil.selectionVisualSpans(
-                sourceText, line, selectionStart, selectionEnd, renderStructuredEvents, renderStructuredObjects)) {
+    void renderSelection(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int selectionStart, int selectionEnd,
+            int selectionColor, String sourceText, boolean renderStructuredEvents, boolean renderStructuredObjects) {
+        for (RichTextLayoutUtil.VisualSpan span : RichTextLayoutUtil.selectionVisualSpans(sourceText, line, selectionStart, selectionEnd,
+                renderStructuredEvents, renderStructuredObjects)) {
             int left = baseX + Math.round(span.startX());
             int right = baseX + Math.round(span.endX());
             if (right <= left) {
@@ -201,19 +148,9 @@ final class RichTextRenderer {
         }
     }
 
-    void renderCaret(
-            GuiGraphics context,
-            RichTextLayoutUtil.LineLayout line,
-            int baseX,
-            int lineY,
-            int cursor,
-            int caretColor,
-            String sourceText,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
-        int caretX = baseX
-                + Math.round(RichTextLayoutUtil.caretVisualX(
-                        sourceText, line, cursor, renderStructuredEvents, renderStructuredObjects));
+    void renderCaret(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int cursor, int caretColor, String sourceText,
+            boolean renderStructuredEvents, boolean renderStructuredObjects) {
+        int caretX = baseX + Math.round(RichTextLayoutUtil.caretVisualX(sourceText, line, cursor, renderStructuredEvents, renderStructuredObjects));
         context.fill(caretX, lineY - 1, caretX + 1, lineY + this.lineHeight + 1, caretColor);
     }
 
@@ -221,11 +158,7 @@ final class RichTextRenderer {
         return focused && (System.currentTimeMillis() / 300L) % 2L == 0L;
     }
 
-    private void renderEventAttachmentOverlay(
-            GuiGraphics context,
-            RichTextLayoutUtil.LineLayout line,
-            int baseX,
-            int lineY,
+    private void renderEventAttachmentOverlay(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY,
             List<RichTextLayoutUtil.EventOverlayRange> eventOverlayRanges) {
         if (eventOverlayRanges == null || eventOverlayRanges.isEmpty()) {
             return;
@@ -241,24 +174,11 @@ final class RichTextRenderer {
             if (overlapEnd <= overlapStart) {
                 continue;
             }
-            this.renderEventOverlayRange(
-                    context,
-                    line,
-                    baseX,
-                    lineY,
-                    overlapStart,
-                    overlapEnd,
-                    this.eventOverlayColorForToken(range.openToken()));
+            this.renderEventOverlayRange(context, line, baseX, lineY, overlapStart, overlapEnd, this.eventOverlayColorForToken(range.openToken()));
         }
     }
 
-    private void renderEventOverlayRange(
-            GuiGraphics context,
-            RichTextLayoutUtil.LineLayout line,
-            int baseX,
-            int lineY,
-            int absoluteStart,
-            int absoluteEnd,
+    private void renderEventOverlayRange(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int absoluteStart, int absoluteEnd,
             int color) {
         if (absoluteEnd <= absoluteStart) {
             return;

@@ -29,15 +29,8 @@ final class DocumentPanelSearch {
         }
     }
 
-    static EditorSearchDialog.Target target(
-            ItemEditorScreen screen,
-            EditorCategory category,
-            List<String> parents,
-            String label,
-            String terms,
-            String scope,
-            String anchor,
-            Runnable expand) {
+    static EditorSearchDialog.Target target(ItemEditorScreen screen, EditorCategory category, List<String> parents, String label, String terms, String scope,
+            String anchor, Runnable expand) {
         var path = new ArrayList<String>();
         path.add(category.title().getString());
         path.addAll(parents);

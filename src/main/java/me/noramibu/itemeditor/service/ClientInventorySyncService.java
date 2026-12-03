@@ -2,9 +2,15 @@ package me.noramibu.itemeditor.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -44,6 +50,101 @@ public final class ClientInventorySyncService {
         return synced;
     }
 
+    public static CompletableFuture<Boolean> syncChangedSlotsChecked(Minecraft minecraft, Map<Integer, ItemStack> before, Map<Integer, ItemStack> after) {
+        if (minecraft == null || minecraft.player == null) return CompletableFuture.completedFuture(false);
+        var player = minecraft.player;
+        Map<Integer, ItemStack> originals = new HashMap<>();
+        Map<Integer, ItemStack> replacements = new HashMap<>();
+        for (var entry : after.entrySet()) {
+            int slot = entry.getKey();
+            ItemStack original = before.getOrDefault(slot, ItemStack.EMPTY);
+            if (ItemStack.matches(original, entry.getValue())) continue;
+            if (slot < 0 || slot >= Inventory.INVENTORY_SIZE || !ItemStack.matches(player.getInventory().getItem(slot), entry.getValue()))
+                return CompletableFuture.completedFuture(false);
+            originals.put(slot, original.copy());
+            replacements.put(slot, entry.getValue().copy());
+        }
+        if (replacements.isEmpty()) return CompletableFuture.completedFuture(true);
+        var server = minecraft.getSingleplayerServer();
+        if (server != null) {
+            CompletableFuture<Boolean> result = new CompletableFuture<>();
+            UUID playerId = player.getUUID();
+            try {
+                RegistryAccess clientRegistries = player.level().registryAccess();
+                Map<Integer, CompoundTag> expectedTags = new HashMap<>();
+                Map<Integer, CompoundTag> replacementTags = new HashMap<>();
+                originals.forEach((slot, stack) -> expectedTags.put(slot, encodeTransferStack(stack, clientRegistries)));
+                replacements.forEach((slot, stack) -> replacementTags.put(slot, encodeTransferStack(stack, clientRegistries)));
+                server.execute(() -> {
+                    ServerPlayer target = server.getPlayerList().getPlayer(playerId);
+                    if (target == null) {
+                        result.complete(false);
+                        return;
+                    }
+                    Map<Integer, ItemStack> serverOriginals = new HashMap<>();
+                    Map<Integer, ItemStack> serverReplacements = new HashMap<>();
+                    boolean applying = false;
+                    try {
+                        RegistryAccess serverRegistries = target.level().registryAccess();
+                        for (var entry : expectedTags.entrySet()) {
+                            ItemStack actual = target.getInventory().getItem(entry.getKey()).copy();
+                            if (!entry.getValue().equals(encodeTransferStack(actual, serverRegistries))) {
+                                target.inventoryMenu.broadcastChanges();
+                                result.complete(false);
+                                return;
+                            }
+                            serverOriginals.put(entry.getKey(), actual);
+                            serverReplacements.put(entry.getKey(), decodeTransferStack(replacementTags.get(entry.getKey()), serverRegistries));
+                        }
+                        applying = true;
+                        serverReplacements.forEach((slot, stack) -> target.getInventory().setItem(slot, stack.copy()));
+                        target.inventoryMenu.broadcastChanges();
+                        target.containerMenu.broadcastChanges();
+                        result.complete(true);
+                    } catch (RuntimeException failure) {
+                        if (applying) serverOriginals.forEach((slot, stack) -> target.getInventory().setItem(slot, stack.copy()));
+                        result.complete(false);
+                    }
+                });
+            } catch (RuntimeException stopped) {
+                result.complete(false);
+            }
+            return result;
+        }
+        if (!player.hasInfiniteMaterials() || minecraft.gameMode == null || minecraft.getConnection() == null) return CompletableFuture.completedFuture(false);
+        for (ItemStack stack : replacements.values()) {
+            if (!stack.isEmpty() && !minecraft.getConnection().isFeatureEnabled(stack.getItem().requiredFeatures()))
+                return CompletableFuture.completedFuture(false);
+        }
+        List<Integer> sent = new java.util.ArrayList<>();
+        try {
+            for (var entry : replacements.entrySet()) {
+                if (!syncSlot(minecraft, entry.getKey(), entry.getValue())) throw new IllegalStateException("Inventory sync unavailable.");
+                sent.add(entry.getKey());
+            }
+            return CompletableFuture.completedFuture(true);
+        } catch (RuntimeException failure) {
+            for (int slot : sent) {
+                try {
+                    syncSlot(minecraft, slot, originals.get(slot));
+                } catch (RuntimeException ignored) {
+                }
+            }
+            return CompletableFuture.completedFuture(false);
+        }
+    }
+
+    private static CompoundTag encodeTransferStack(ItemStack stack, RegistryAccess registries) {
+        if (stack.isEmpty()) return new CompoundTag();
+        Tag encoded = ItemStack.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), stack).getOrThrow();
+        if (!(encoded instanceof CompoundTag compound)) throw new IllegalStateException("Cannot encode inventory transfer.");
+        return compound;
+    }
+
+    private static ItemStack decodeTransferStack(CompoundTag encoded, RegistryAccess registries) {
+        return encoded.isEmpty() ? ItemStack.EMPTY : ItemStack.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), encoded).getOrThrow();
+    }
+
     public static boolean putInFreeSlot(Minecraft minecraft, ItemStack stack) {
         if (minecraft == null || minecraft.player == null || stack == null || stack.isEmpty()) {
             return false;
@@ -79,9 +180,7 @@ public final class ClientInventorySyncService {
             return true;
         }
         var connection = minecraft.getConnection();
-        if (minecraft.gameMode == null
-                || connection == null
-                || !minecraft.player.hasInfiniteMaterials()
+        if (minecraft.gameMode == null || connection == null || !minecraft.player.hasInfiniteMaterials()
                 || !connection.isFeatureEnabled(copy.getItem().requiredFeatures())) {
             return false;
         }
@@ -97,10 +196,8 @@ public final class ClientInventorySyncService {
         ItemStack copy = stack == null ? ItemStack.EMPTY : stack.copy();
         var singleplayerServer = minecraft.getSingleplayerServer();
         if (singleplayerServer != null) {
-            RegistryAccess clientRegistryAccess =
-                    minecraft.level == null ? RegistryAccess.EMPTY : minecraft.level.registryAccess();
-            Optional<ItemStack> serverStack =
-                    rebindForRegistryTransfer(copy, clientRegistryAccess, singleplayerServer.registryAccess());
+            RegistryAccess clientRegistryAccess = minecraft.level == null ? RegistryAccess.EMPTY : minecraft.level.registryAccess();
+            Optional<ItemStack> serverStack = rebindForRegistryTransfer(copy, clientRegistryAccess, singleplayerServer.registryAccess());
             if (serverStack.isEmpty()) {
                 return false;
             }
@@ -117,23 +214,18 @@ public final class ClientInventorySyncService {
             return true;
         }
         if (minecraft.gameMode != null && minecraft.player.hasInfiniteMaterials()) {
-            minecraft.gameMode.handleCreativeModeItemAdd(
-                    copy, slot < Inventory.getSelectionSize() ? Inventory.INVENTORY_SIZE + slot : slot);
+            minecraft.gameMode.handleCreativeModeItemAdd(copy, slot < Inventory.getSelectionSize() ? Inventory.INVENTORY_SIZE + slot : slot);
             return true;
         }
         return false;
     }
 
-    private static Optional<ItemStack> rebindForRegistryTransfer(
-            ItemStack stack, RegistryAccess sourceRegistryAccess, RegistryAccess targetRegistryAccess) {
+    private static Optional<ItemStack> rebindForRegistryTransfer(ItemStack stack, RegistryAccess sourceRegistryAccess, RegistryAccess targetRegistryAccess) {
         if (stack.isEmpty()) {
             return Optional.of(ItemStack.EMPTY);
         }
-        return ItemStack.CODEC
-                .encodeStart(sourceRegistryAccess.createSerializationContext(NbtOps.INSTANCE), stack)
-                .flatMap(encoded -> ItemStack.CODEC.parse(
-                        targetRegistryAccess.createSerializationContext(NbtOps.INSTANCE), encoded))
-                .result()
+        return ItemStack.CODEC.encodeStart(sourceRegistryAccess.createSerializationContext(NbtOps.INSTANCE), stack)
+                .flatMap(encoded -> ItemStack.CODEC.parse(targetRegistryAccess.createSerializationContext(NbtOps.INSTANCE), encoded)).result()
                 .map(ItemStack::copy);
     }
 }

@@ -23,34 +23,20 @@ final class ColorPickerUiUtil {
 
     private ColorPickerUiUtil() {}
 
-    static Runnable createSyncRunnable(
-            AtomicBoolean syncing,
-            IntSupplier rgbSupplier,
-            ColorPickerComponent picker,
-            BoxComponent swatch,
-            LabelComponent swatchLabel,
-            TextBoxComponent hexInput,
-            Runnable postSync) {
+    static Runnable createSyncRunnable(AtomicBoolean syncing, IntSupplier rgbSupplier, ColorPickerComponent picker, BoxComponent swatch,
+            LabelComponent swatchLabel, TextBoxComponent hexInput, Runnable postSync) {
         return createSyncRunnable(syncing, rgbSupplier, picker, swatch, swatchLabel, hexInput, false, postSync);
     }
 
-    static Runnable createSyncRunnable(
-            AtomicBoolean syncing,
-            IntSupplier colorSupplier,
-            ColorPickerComponent picker,
-            BoxComponent swatch,
-            LabelComponent swatchLabel,
-            TextBoxComponent hexInput,
-            boolean argb,
-            Runnable postSync) {
+    static Runnable createSyncRunnable(AtomicBoolean syncing, IntSupplier colorSupplier, ColorPickerComponent picker, BoxComponent swatch,
+            LabelComponent swatchLabel, TextBoxComponent hexInput, boolean argb, Runnable postSync) {
         return () -> {
             syncing.set(true);
             int color = colorSupplier.getAsInt();
             int rgb = color & 0xFFFFFF;
             picker.selectedColor(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
             swatch.color(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
-            swatchLabel.text(Component.literal(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb))
-                    .withColor(rgb));
+            swatchLabel.text(Component.literal(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb)).withColor(rgb));
             hexInput.text(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb));
             postSync.run();
             syncing.set(false);
@@ -63,11 +49,9 @@ final class ColorPickerUiUtil {
 
     static Swatch createSwatch(int color, int swatchSize, boolean argb) {
         int rgb = color & 0xFFFFFF;
-        BoxComponent swatch = UIComponents.box(UiFactory.fixed(swatchSize), UiFactory.fixed(swatchSize))
-                .fill(true)
+        BoxComponent swatch = UIComponents.box(UiFactory.fixed(swatchSize), UiFactory.fixed(swatchSize)).fill(true)
                 .color(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
-        LabelComponent swatchLabel = UiFactory.title(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb))
-                .shadow(false);
+        LabelComponent swatchLabel = UiFactory.title(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb)).shadow(false);
         return new Swatch(swatch, swatchLabel);
     }
 
@@ -91,8 +75,7 @@ final class ColorPickerUiUtil {
         return Math.max(1, inputWidth) + UiFactory.scaledPixels(INPUT_BORDER_CLIP_PADDING);
     }
 
-    static void bindHexInput(
-            TextBoxComponent hexInput, AtomicBoolean syncing, LabelComponent errorLabel, IntConsumer setSelectedRgb) {
+    static void bindHexInput(TextBoxComponent hexInput, AtomicBoolean syncing, LabelComponent errorLabel, IntConsumer setSelectedRgb) {
         hexInput.onChanged().subscribe(value -> {
             if (syncing.get()) return;
             Integer parsed = ValidationUtil.tryParseHexColor(value);
@@ -104,11 +87,7 @@ final class ColorPickerUiUtil {
         });
     }
 
-    static Runnable rgbPostSync(
-            IntSupplier rgbSupplier,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
+    static Runnable rgbPostSync(IntSupplier rgbSupplier, TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput,
             LabelComponent errorLabel) {
         return () -> {
             int rgb = rgbSupplier.getAsInt();
@@ -119,52 +98,18 @@ final class ColorPickerUiUtil {
         };
     }
 
-    static void bindPickerAndRgbInputs(
-            ColorPickerComponent picker,
-            AtomicBoolean syncing,
-            TextBoxComponent hexInput,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
-            LabelComponent errorLabel,
-            IntConsumer setSelectedRgb) {
-        bindPickerAndChannelInputs(
-                picker, syncing, hexInput, null, redInput, greenInput, blueInput, errorLabel, false, setSelectedRgb);
+    static void bindPickerAndRgbInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent redInput,
+            TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, IntConsumer setSelectedRgb) {
+        bindPickerAndChannelInputs(picker, syncing, hexInput, null, redInput, greenInput, blueInput, errorLabel, false, setSelectedRgb);
     }
 
-    static void bindPickerAndArgbInputs(
-            ColorPickerComponent picker,
-            AtomicBoolean syncing,
-            TextBoxComponent hexInput,
-            TextBoxComponent alphaInput,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
-            LabelComponent errorLabel,
-            IntConsumer setSelectedArgb) {
-        bindPickerAndChannelInputs(
-                picker,
-                syncing,
-                hexInput,
-                alphaInput,
-                redInput,
-                greenInput,
-                blueInput,
-                errorLabel,
-                true,
-                setSelectedArgb);
+    static void bindPickerAndArgbInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent alphaInput,
+            TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, IntConsumer setSelectedArgb) {
+        bindPickerAndChannelInputs(picker, syncing, hexInput, alphaInput, redInput, greenInput, blueInput, errorLabel, true, setSelectedArgb);
     }
 
-    private static void bindPickerAndChannelInputs(
-            ColorPickerComponent picker,
-            AtomicBoolean syncing,
-            TextBoxComponent hexInput,
-            TextBoxComponent alphaInput,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
-            LabelComponent errorLabel,
-            boolean argb,
+    private static void bindPickerAndChannelInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent alphaInput,
+            TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, boolean argb,
             IntConsumer setSelectedColor) {
         picker.onChanged().subscribe(color -> {
             if (syncing.get()) return;
@@ -184,55 +129,31 @@ final class ColorPickerUiUtil {
         } else {
             bindHexInput(hexInput, syncing, errorLabel, setSelectedColor);
         }
-        redInput.onChanged()
-                .subscribe(value -> updateFromChannels(
-                        syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
-        greenInput
-                .onChanged()
-                .subscribe(value -> updateFromChannels(
-                        syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
-        blueInput
-                .onChanged()
-                .subscribe(value -> updateFromChannels(
-                        syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
+        redInput.onChanged().subscribe(value -> updateFromChannels(syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
+        greenInput.onChanged().subscribe(value -> updateFromChannels(syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
+        blueInput.onChanged().subscribe(value -> updateFromChannels(syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, argb, setSelectedColor));
         if (argb) {
-            alphaInput
-                    .onChanged()
-                    .subscribe(value -> updateFromChannels(
-                            syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, true, setSelectedColor));
+            alphaInput.onChanged()
+                    .subscribe(value -> updateFromChannels(syncing, errorLabel, alphaInput, redInput, greenInput, blueInput, true, setSelectedColor));
         }
     }
 
-    private static void updateFromChannels(
-            AtomicBoolean syncing,
-            LabelComponent errorLabel,
-            TextBoxComponent alphaInput,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
-            boolean argb,
-            IntConsumer setSelectedColor) {
+    private static void updateFromChannels(AtomicBoolean syncing, LabelComponent errorLabel, TextBoxComponent alphaInput, TextBoxComponent redInput,
+            TextBoxComponent greenInput, TextBoxComponent blueInput, boolean argb, IntConsumer setSelectedColor) {
         if (syncing.get()) return;
         Integer alpha = argb ? ValidationUtil.tryParseByteChannel(alphaInput.getValue()) : Integer.valueOf(255);
         Integer red = ValidationUtil.tryParseByteChannel(redInput.getValue());
         Integer green = ValidationUtil.tryParseByteChannel(greenInput.getValue());
         Integer blue = ValidationUtil.tryParseByteChannel(blueInput.getValue());
         if (alpha == null || red == null || green == null || blue == null) {
-            errorLabel.text(ItemEditorText.tr(
-                    argb ? "dialog.unified_color_picker.argb_error" : "dialog.unified_color_picker.rgb_error"));
+            errorLabel.text(ItemEditorText.tr(argb ? "dialog.unified_color_picker.argb_error" : "dialog.unified_color_picker.rgb_error"));
             return;
         }
-        setSelectedColor.accept(
-                argb ? (alpha << 24) | (red << 16) | (green << 8) | blue : (red << 16) | (green << 8) | blue);
+        setSelectedColor.accept(argb ? (alpha << 24) | (red << 16) | (green << 8) | blue : (red << 16) | (green << 8) | blue);
     }
 
-    static Runnable argbPostSync(
-            IntSupplier argbSupplier,
-            TextBoxComponent alphaInput,
-            TextBoxComponent redInput,
-            TextBoxComponent greenInput,
-            TextBoxComponent blueInput,
-            LabelComponent errorLabel) {
+    static Runnable argbPostSync(IntSupplier argbSupplier, TextBoxComponent alphaInput, TextBoxComponent redInput, TextBoxComponent greenInput,
+            TextBoxComponent blueInput, LabelComponent errorLabel) {
         return () -> {
             int argb = argbSupplier.getAsInt();
             alphaInput.text(Integer.toString((argb >>> 24) & 0xFF));
@@ -243,22 +164,9 @@ final class ColorPickerUiUtil {
         };
     }
 
-    static FlowLayout savedPresetRow(
-            Component applyLabel,
-            List<Component> applyHint,
-            Runnable onApply,
-            Runnable onEdit,
-            Component editHint,
-            boolean canMoveUp,
-            Runnable onMoveUp,
-            boolean canMoveDown,
-            Runnable onMoveDown,
-            Runnable onRemove,
-            int applyButtonWidth,
-            int actionButtonWidth,
-            Component removeHint) {
-        ButtonComponent applyButton =
-                UiFactory.button(applyLabel, UiFactory.ButtonTextPreset.COMPACT, button -> onApply.run());
+    static FlowLayout savedPresetRow(Component applyLabel, List<Component> applyHint, Runnable onApply, Runnable onEdit, Component editHint, boolean canMoveUp,
+            Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onRemove, int applyButtonWidth, int actionButtonWidth, Component removeHint) {
+        ButtonComponent applyButton = UiFactory.button(applyLabel, UiFactory.ButtonTextPreset.COMPACT, button -> onApply.run());
         if (applyButtonWidth > 0) {
             UiFactory.applyFixedButtonLabel(applyButton, applyLabel, applyButtonWidth);
         } else {
@@ -267,18 +175,14 @@ final class ColorPickerUiUtil {
         if (applyHint != null && !applyHint.isEmpty()) {
             applyButton.tooltip(applyHint);
         }
-        return UiFactory.packedActionButtonRow(
-                applyButton,
-                onEdit == null ? null : savedPresetAction("E", editHint, true, onEdit, actionButtonWidth),
+        return UiFactory.packedActionButtonRow(applyButton, onEdit == null ? null : savedPresetAction("E", editHint, true, onEdit, actionButtonWidth),
                 savedPresetAction("^", ItemEditorText.tr("common.up"), canMoveUp, onMoveUp, actionButtonWidth),
                 savedPresetAction("v", ItemEditorText.tr("common.down"), canMoveDown, onMoveDown, actionButtonWidth),
                 savedPresetAction("x", removeHint, true, onRemove, actionButtonWidth));
     }
 
-    private static ButtonComponent savedPresetAction(
-            String label, Component hint, boolean active, Runnable action, int width) {
-        ButtonComponent button =
-                UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
+    private static ButtonComponent savedPresetAction(String label, Component hint, boolean active, Runnable action, int width) {
+        ButtonComponent button = UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
         button.active(active);
         button.tooltip(List.of(hint));
         button.horizontalSizing(UiFactory.fixed(width));

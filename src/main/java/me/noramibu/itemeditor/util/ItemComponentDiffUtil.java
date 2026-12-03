@@ -36,11 +36,7 @@ public final class ItemComponentDiffUtil {
         }
 
         if (originalSnapshot.count() != previewSnapshot.count()) {
-            entries.add(new Entry(
-                    EntryType.CHANGED,
-                    "count",
-                    Integer.toString(originalSnapshot.count()),
-                    Integer.toString(previewSnapshot.count())));
+            entries.add(new Entry(EntryType.CHANGED, "count", Integer.toString(originalSnapshot.count()), Integer.toString(previewSnapshot.count())));
         }
 
         TreeSet<String> keys = new TreeSet<>();
@@ -67,13 +63,11 @@ public final class ItemComponentDiffUtil {
     }
 
     private static Snapshot snapshot(ItemStack stack, RegistryAccess registryAccess) {
-        DataResult<Tag> encoded =
-                ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack);
+        DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack);
 
         Tag root = encoded.result().orElse(null);
         if (!(root instanceof CompoundTag compound)) {
-            String error =
-                    encoded.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error"));
+            String error = encoded.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error"));
             return new Snapshot("", 0, Map.of(), ItemEditorText.str("raw.serialize_failed", error));
         }
 
@@ -93,9 +87,7 @@ public final class ItemComponentDiffUtil {
     }
 
     public enum EntryType {
-        ADDED,
-        REMOVED,
-        CHANGED
+        ADDED, REMOVED, CHANGED
     }
 
     public record Entry(EntryType type, String key, String originalValue, String previewValue) {}
