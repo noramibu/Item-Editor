@@ -21,14 +21,9 @@ final class BundleSpecialDataApplier extends AbstractPreviewApplierSupport imple
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (this.sameList(
-                context.special().bundleEntries,
-                context.baselineSpecial().bundleEntries,
-                (left, right) -> Objects.equals(left.itemId, right.itemId)
-                        && Objects.equals(left.count, right.count)
-                        && ItemStack.matches(left.templateStack, right.templateStack))) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.BUNDLE_CONTENTS);
+        if (sameList(context.special().bundleEntries, context.baselineSpecial().bundleEntries, (left, right) -> Objects.equals(left.itemId, right.itemId)
+                && Objects.equals(left.count, right.count) && ItemStack.matches(left.templateStack, right.templateStack))) {
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.BUNDLE_CONTENTS);
             return;
         }
 
@@ -39,16 +34,13 @@ final class BundleSpecialDataApplier extends AbstractPreviewApplierSupport imple
 
         List<ItemStackTemplate> bundleStacks = new ArrayList<>();
         for (int index = 0; index < context.special().bundleEntries.size(); index++) {
-            ItemEditorState.ContainerEntryDraft draft =
-                    context.special().bundleEntries.get(index);
+            ItemEditorState.ContainerEntryDraft draft = context.special().bundleEntries.get(index);
             ItemStack entryStack = this.buildEntryStack(draft, index, context.messages());
             if (entryStack.isEmpty()) {
                 continue;
             }
             if (!BundleContents.canItemBeInBundle(entryStack)) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("preview.validation.bundle_item_not_allowed", draft.itemId)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.bundle_item_not_allowed", draft.itemId)));
                 continue;
             }
             bundleStacks.add(ItemStackTemplate.fromNonEmptyStack(entryStack));
@@ -66,17 +58,14 @@ final class BundleSpecialDataApplier extends AbstractPreviewApplierSupport imple
             mutable.toggleSelectedItem(selected);
             contents = mutable.toImmutable();
         } catch (RuntimeException exception) {
-            context.messages()
-                    .add(ValidationMessage.error(
-                            ItemEditorText.str("preview.validation.bundle_build_failed", exception.getMessage())));
+            context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.bundle_build_failed", exception.getMessage())));
             return;
         }
 
         context.previewStack().set(DataComponents.BUNDLE_CONTENTS, contents);
     }
 
-    private ItemStack buildEntryStack(
-            ItemEditorState.ContainerEntryDraft draft, int index, List<ValidationMessage> messages) {
+    private ItemStack buildEntryStack(ItemEditorState.ContainerEntryDraft draft, int index, List<ValidationMessage> messages) {
         if (draft.itemId.isBlank()) {
             return ItemStack.EMPTY;
         }
@@ -89,28 +78,18 @@ final class BundleSpecialDataApplier extends AbstractPreviewApplierSupport imple
 
         Item item = BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
         if (item == null || item == Items.AIR) {
-            messages.add(ValidationMessage.error(ItemEditorText.str(
-                    "validation.registry_missing", ItemEditorText.str("special.container.item"), itemId)));
+            messages.add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.container.item"), itemId)));
             return ItemStack.EMPTY;
         }
 
-        int maxStackSize = this.maxStackSize(draft, item);
-        Integer count =
-                ValidationUtil.parseInt(draft.count, ItemEditorText.str("common.count"), 1, maxStackSize, messages);
+        ItemStack entryStack = draft.createStack(item);
+        int maxStackSize = Math.max(1, entryStack.getMaxStackSize());
+        Integer count = ValidationUtil.parseInt(draft.count, ItemEditorText.str("common.count"), 1, maxStackSize, messages);
         if (count == null) {
             return ItemStack.EMPTY;
         }
 
-        if (draft.templateStack != null && !draft.templateStack.isEmpty() && draft.templateStack.is(item)) {
-            return draft.templateStack.copyWithCount(count);
-        }
-        return new ItemStack(item, count);
-    }
-
-    private int maxStackSize(ItemEditorState.ContainerEntryDraft draft, Item item) {
-        if (draft.templateStack != null && !draft.templateStack.isEmpty() && draft.templateStack.is(item)) {
-            return Math.max(1, draft.templateStack.getMaxStackSize());
-        }
-        return Math.max(1, new ItemStack(item).getMaxStackSize());
+        entryStack.setCount(count);
+        return entryStack;
     }
 }

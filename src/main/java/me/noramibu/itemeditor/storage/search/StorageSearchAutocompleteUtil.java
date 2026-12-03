@@ -14,18 +14,14 @@ public final class StorageSearchAutocompleteUtil {
         String base = query.substring(0, splitIndex);
         String prefix = query.substring(splitIndex);
         String normalizedPrefix = prefix.toLowerCase(Locale.ROOT);
-        String[] suggestions = Arrays.stream(tokens)
-                .filter(token -> normalizedPrefix.isBlank()
-                        || token.toLowerCase(Locale.ROOT).startsWith(normalizedPrefix))
+        String[] suggestions = Arrays.stream(tokens).filter(token -> normalizedPrefix.isBlank() || token.toLowerCase(Locale.ROOT).startsWith(normalizedPrefix))
                 .toArray(String[]::new);
         return new Completion(base, prefix, suggestions);
     }
 
     public record Completion(String base, String prefix, String[] suggestions) {
         public List<String> withBase() {
-            return Arrays.stream(this.suggestions)
-                    .map(token -> this.base + token)
-                    .toList();
+            return Arrays.stream(this.suggestions).map(token -> this.base + token).toList();
         }
     }
 }

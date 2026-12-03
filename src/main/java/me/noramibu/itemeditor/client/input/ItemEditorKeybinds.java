@@ -13,15 +13,14 @@ import org.lwjgl.glfw.GLFW;
 
 public final class ItemEditorKeybinds {
 
-    private static final KeyMapping.Category CATEGORY =
-            KeyMapping.Category.register(Identifier.fromNamespaceAndPath(ItemEditorClient.MOD_ID, "controls"));
+    private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(ItemEditorClient.MOD_ID, "controls"));
 
-    private static final KeyMapping OPEN_EDITOR = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.itemeditor.open_editor", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, CATEGORY));
-    private static final KeyMapping OPEN_STORAGE = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.itemeditor.open_storage", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
-    private static final KeyMapping OPEN_STORAGE_PAGES = KeyMappingHelper.registerKeyMapping(
-            new KeyMapping("key.itemeditor.open_storage_pages", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, CATEGORY));
+    private static final KeyMapping OPEN_EDITOR = KeyMappingHelper
+            .registerKeyMapping(new KeyMapping("key.itemeditor.open_editor", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, CATEGORY));
+    private static final KeyMapping OPEN_STORAGE = KeyMappingHelper
+            .registerKeyMapping(new KeyMapping("key.itemeditor.open_storage", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY));
+    private static final KeyMapping OPEN_STORAGE_PAGES = KeyMappingHelper
+            .registerKeyMapping(new KeyMapping("key.itemeditor.open_storage_pages", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, CATEGORY));
 
     private ItemEditorKeybinds() {}
 

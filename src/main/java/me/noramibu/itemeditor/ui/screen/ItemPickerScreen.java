@@ -69,8 +69,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
                 modded.add(pickable);
             }
         }
-        Comparator<PickableItem> comparator = Comparator.comparing(
-                        (PickableItem item) -> item.displayName().getString().toLowerCase(Locale.ROOT))
+        Comparator<PickableItem> comparator = Comparator.comparing((PickableItem item) -> item.displayName().getString().toLowerCase(Locale.ROOT))
                 .thenComparing(item -> item.id().toString());
         vanilla.sort(comparator);
         modded.sort(comparator);
@@ -99,9 +98,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
 
         FlowLayout header = UiFactory.row();
         header.child(UiFactory.title(ItemEditorText.tr("item_picker.title")).horizontalSizing(Sizing.expand(100)));
-        header.child(UiFactory.button(
-                ItemEditorText.tr("entry.back"),
-                UiFactory.ButtonTextPreset.STANDARD,
+        header.child(UiFactory.button(ItemEditorText.tr("entry.back"), UiFactory.ButtonTextPreset.STANDARD,
                 button -> this.minecraft.setScreenAndShow(this.returnScreen)));
         shell.child(header);
 
@@ -112,15 +109,14 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         });
         this.searchBox.setHint(ItemEditorText.tr("item_picker.search"));
         controls.child(this.searchBox.horizontalSizing(Sizing.expand(100)));
-        controls.child(
-                UiFactory.checkbox(ItemEditorText.tr("item_picker.include_modded"), this.includeModded, checked -> {
-                    this.includeModded = checked;
-                    this.refreshGrid();
-                }));
+        controls.child(UiFactory.checkbox(ItemEditorText.tr("item_picker.include_modded"), this.includeModded, checked -> {
+            this.includeModded = checked;
+            this.refreshGrid();
+        }));
         shell.child(controls);
 
-        this.itemGrid = new VirtualItemGridComponent(pickable -> this.minecraft.setScreenAndShow(
-                new ItemEditorScreen(new ItemEditorSession(this.minecraft, new ItemStack(pickable.item())))));
+        this.itemGrid = new VirtualItemGridComponent(
+                pickable -> this.minecraft.setScreenAndShow(new ItemEditorScreen(new ItemEditorSession(this.minecraft, new ItemStack(pickable.item())))));
         this.itemGrid.horizontalSizing(Sizing.fill(100));
         this.itemGrid.verticalSizing(Sizing.expand(100));
         shell.child(this.itemGrid);
@@ -166,22 +162,13 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         if (terms.isEmpty()) {
             return source;
         }
-        return source.stream()
-                .filter(item ->
-                        terms.stream().allMatch(term -> item.searchIndex().contains(term)))
-                .toList();
+        return source.stream().filter(item -> terms.stream().allMatch(term -> item.searchIndex().contains(term))).toList();
     }
 
     private static String buildSearchIndex(Identifier id, Component displayName) {
         String path = id.getPath();
-        return normalizeSearch(String.join(
-                " ",
-                displayName.getString(),
-                id.toString(),
-                id.getNamespace(),
-                path,
-                path.replace('_', ' '),
-                path.replace('-', ' ')));
+        return normalizeSearch(
+                String.join(" ", displayName.getString(), id.toString(), id.getNamespace(), path, path.replace('_', ' '), path.replace('-', ' ')));
     }
 
     private static List<String> searchTerms(String rawQuery) {
@@ -199,7 +186,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         String lower = raw.toLowerCase(Locale.ROOT);
         StringBuilder normalized = new StringBuilder(lower.length());
         boolean lastWasSpace = true;
-        for (int offset = 0; offset < lower.length(); ) {
+        for (int offset = 0; offset < lower.length();) {
             int codePoint = lower.codePointAt(offset);
             offset += Character.charCount(codePoint);
             if (Character.isLetterOrDigit(codePoint)) {
@@ -222,8 +209,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         this.minecraft.setScreenAndShow(this.returnScreen);
     }
 
-    private record PickableItem(
-            Identifier id, Item item, ItemStack previewStack, Component displayName, String searchIndex) {}
+    private record PickableItem(Identifier id, Item item, ItemStack previewStack, Component displayName, String searchIndex) {}
 
     private final class VirtualItemGridComponent extends BaseUIComponent {
         private static final int COLOR_CELL_HOVER = 0xCC243142;
@@ -259,12 +245,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
 
             context.fill(this.x, this.y, this.x + this.width, this.y + this.height, 0x44000000);
             if (this.items.isEmpty()) {
-                context.text(
-                        Minecraft.getInstance().font,
-                        ItemEditorText.tr("item_picker.none"),
-                        this.x + 6,
-                        this.y + 6,
-                        0xA9B5C0);
+                context.text(Minecraft.getInstance().font, ItemEditorText.tr("item_picker.none"), this.x + 6, this.y + 6, 0xA9B5C0);
                 return;
             }
 
@@ -289,14 +270,8 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
                     int iconY = y + Math.max(0, (cell - 16) / 2);
                     context.item(pickable.previewStack(), iconX, iconY);
                     if (hovered) {
-                        context.setComponentTooltipForNextFrame(
-                                Minecraft.getInstance().font,
-                                List.of(
-                                        pickable.displayName(),
-                                        ItemEditorText.tr(
-                                                "item_picker.tooltip.registry_id",
-                                                pickable.id().toString())),
-                                mouseX,
+                        context.setComponentTooltipForNextFrame(Minecraft.getInstance().font,
+                                List.of(pickable.displayName(), ItemEditorText.tr("item_picker.tooltip.registry_id", pickable.id().toString())), mouseX,
                                 mouseY);
                     }
                 }
@@ -337,8 +312,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
             }
             ScrollbarGeometry geometry = this.scrollbarGeometry();
             double trackRange = Math.max(1d, geometry.trackHeight() - geometry.thumbHeight());
-            double thumbY =
-                    Math.clamp(click.y() - this.scrollbarDragOffset, geometry.trackY(), geometry.trackY() + trackRange);
+            double thumbY = Math.clamp(click.y() - this.scrollbarDragOffset, geometry.trackY(), geometry.trackY() + trackRange);
             double scrollRange = Math.max(0d, this.contentHeight() - this.height);
             this.scrollAmount = ((thumbY - geometry.trackY()) / trackRange) * scrollRange;
             this.clampScroll();
@@ -355,10 +329,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         }
 
         private boolean acceptsBodyScroll(double mouseX, double mouseY) {
-            return mouseX >= 0
-                    && mouseX < ItemPickerScreen.this.width
-                    && mouseY >= this.y
-                    && mouseY < this.y + this.height;
+            return mouseX >= 0 && mouseX < ItemPickerScreen.this.width && mouseY >= this.y && mouseY < this.y + this.height;
         }
 
         private void scrollBy(double amount) {
@@ -373,10 +344,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         private PickableItem itemAt(double mouseX, double mouseY) {
             GridMetrics metrics = this.gridMetrics();
             int usedWidth = metrics.columns() * metrics.cellSize();
-            if (mouseX < metrics.startX()
-                    || mouseX >= metrics.startX() + usedWidth
-                    || mouseY < this.y
-                    || mouseY >= this.y + this.height) {
+            if (mouseX < metrics.startX() || mouseX >= metrics.startX() + usedWidth || mouseY < this.y || mouseY >= this.y + this.height) {
                 return null;
             }
             int cell = metrics.cellSize();
@@ -394,21 +362,11 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
                 return;
             }
             ScrollbarGeometry geometry = this.scrollbarGeometry();
-            boolean hovered = mouseX >= geometry.trackX()
-                    && mouseX < geometry.trackX() + geometry.trackWidth()
-                    && mouseY >= geometry.thumbY()
+            boolean hovered = mouseX >= geometry.trackX() && mouseX < geometry.trackX() + geometry.trackWidth() && mouseY >= geometry.thumbY()
                     && mouseY < geometry.thumbY() + geometry.thumbHeight();
-            context.fill(
-                    geometry.trackX(),
-                    geometry.trackY(),
-                    geometry.trackX() + geometry.trackWidth(),
-                    geometry.trackY() + geometry.trackHeight(),
+            context.fill(geometry.trackX(), geometry.trackY(), geometry.trackX() + geometry.trackWidth(), geometry.trackY() + geometry.trackHeight(),
                     COLOR_SCROLL_TRACK);
-            context.fill(
-                    geometry.trackX(),
-                    geometry.thumbY(),
-                    geometry.trackX() + geometry.trackWidth(),
-                    geometry.thumbY() + geometry.thumbHeight(),
+            context.fill(geometry.trackX(), geometry.thumbY(), geometry.trackX() + geometry.trackWidth(), geometry.thumbY() + geometry.thumbHeight(),
                     hovered || this.draggingScrollbar ? COLOR_SCROLL_THUMB_HOVER : COLOR_SCROLL_THUMB);
         }
 
@@ -417,9 +375,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
                 return false;
             }
             ScrollbarGeometry geometry = this.scrollbarGeometry();
-            return mouseX >= geometry.trackX()
-                    && mouseX < geometry.trackX() + geometry.trackWidth()
-                    && mouseY >= geometry.trackY()
+            return mouseX >= geometry.trackX() && mouseX < geometry.trackX() + geometry.trackWidth() && mouseY >= geometry.trackY()
                     && mouseY < geometry.trackY() + geometry.trackHeight();
         }
 
@@ -429,8 +385,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
             int trackY = this.y;
             int trackHeight = this.height;
             int contentHeight = this.contentHeight();
-            int thumbHeight =
-                    Math.max(18, (int) Math.round((this.height / (double) Math.max(1, contentHeight)) * trackHeight));
+            int thumbHeight = Math.max(18, (int) Math.round((this.height / (double) Math.max(1, contentHeight)) * trackHeight));
             thumbHeight = Math.min(trackHeight, thumbHeight);
             int scrollRange = Math.max(1, contentHeight - this.height);
             int thumbRange = Math.max(0, trackHeight - thumbHeight);
@@ -462,8 +417,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         private int cellSize() {
             int base = UiFactory.scaledPixels(CELL_SIZE);
             int sidePadding = UiFactory.scaledPixels(GRID_SIDE_PADDING);
-            int gridWidth = Math.max(
-                    1, this.width - UiFactory.scaledScrollbarThickness(SCROLLBAR_THICKNESS) - (sidePadding * 2));
+            int gridWidth = Math.max(1, this.width - UiFactory.scaledScrollbarThickness(SCROLLBAR_THICKNESS) - (sidePadding * 2));
             int viewportArea = Math.max(1, gridWidth * Math.max(1, this.height));
             int adaptive = (int) Math.ceil(Math.sqrt(viewportArea / (double) MAX_VISIBLE_ITEM_RENDERS));
             return Math.max(base, adaptive);
@@ -473,8 +427,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
             this.scrollAmount = Math.clamp(this.scrollAmount, 0d, Math.max(0d, this.contentHeight() - this.height));
         }
 
-        private record ScrollbarGeometry(
-                int trackX, int trackY, int trackWidth, int trackHeight, int thumbY, int thumbHeight) {}
+        private record ScrollbarGeometry(int trackX, int trackY, int trackWidth, int trackHeight, int thumbY, int thumbHeight) {}
 
         private record GridMetrics(int startX, int availableWidth, int cellSize, int columns) {}
     }

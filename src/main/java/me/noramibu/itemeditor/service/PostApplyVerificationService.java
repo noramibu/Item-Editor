@@ -30,8 +30,7 @@ public final class PostApplyVerificationService {
         ClientTickEvents.END_CLIENT_TICK.register(PostApplyVerificationService::tick);
     }
 
-    public static void schedule(
-            Minecraft minecraft, ItemStack expectedStack, int slot, Consumer<VerificationResult> callback) {
+    public static void schedule(Minecraft minecraft, ItemStack expectedStack, int slot, Consumer<VerificationResult> callback) {
         if (minecraft == null || slot < 0) {
             callback.accept(new VerificationResult(false, ItemEditorText.str("apply.verify.error"), List.of()));
             return;
@@ -65,47 +64,28 @@ public final class PostApplyVerificationService {
         }
 
         ItemStack current = client.player.getInventory().getItem(pending.slot).copy();
-        if (ItemStack.isSameItemSameComponents(current, pending.expectedStack)
-                && current.getCount() == pending.expectedStack.getCount()) {
+        if (ItemStack.isSameItemSameComponents(current, pending.expectedStack) && current.getCount() == pending.expectedStack.getCount()) {
             return new VerificationResult(true, "", List.of());
         }
 
         RegistryAccess registryAccess = client.level != null ? client.level.registryAccess() : RegistryAccess.EMPTY;
         ItemComponentDiffUtil.Result diff = ItemComponentDiffUtil.diff(pending.expectedStack, current, registryAccess);
         if (diff.error() != null) {
-            LOGGER.warn(
-                    "[Item Editor] Post-apply verification failed to compute diff for slot {}: {}",
-                    pending.slot,
-                    diff.error());
+            LOGGER.warn("[Item Editor] Post-apply verification failed to compute diff for slot {}: {}", pending.slot, diff.error());
             return new VerificationResult(false, ItemEditorText.str("apply.verify.error"), List.of());
         }
 
         logDetailedDiff(pending, diff);
 
-        return new VerificationResult(
-                false,
-                ItemEditorText.str(
-                        "apply.verify.warning",
-                        diff.entries() == null || diff.entries().isEmpty()
-                                ? "field unknown"
-                                : "field " + diff.entries().getFirst().key()),
-                diff.entries());
+        return new VerificationResult(false, ItemEditorText.str("apply.verify.warning",
+                diff.entries() == null || diff.entries().isEmpty() ? "field unknown" : "field " + diff.entries().getFirst().key()), diff.entries());
     }
 
     private static void logDetailedDiff(PendingVerification pending, ItemComponentDiffUtil.Result diff) {
-        LOGGER.warn(
-                "[Item Editor] Post-apply verification mismatch: slot={}, differences={}",
-                pending.slot,
-                diff.entries().size());
+        LOGGER.warn("[Item Editor] Post-apply verification mismatch: slot={}, differences={}", pending.slot, diff.entries().size());
         for (ItemComponentDiffUtil.Entry entry : diff.entries()) {
-            LOGGER.warn(
-                    "[Item Editor] - key='{}', type={}, expectedLength={}, serverLength={}\n   expected:\n{}\n   server:\n{}",
-                    entry.key(),
-                    entry.type(),
-                    safeLength(entry.originalValue()),
-                    safeLength(entry.previewValue()),
-                    printable(entry.originalValue()),
-                    printable(entry.previewValue()));
+            LOGGER.warn("[Item Editor] - key='{}', type={}, expectedLength={}, serverLength={}\n   expected:\n{}\n   server:\n{}", entry.key(), entry.type(),
+                    safeLength(entry.originalValue()), safeLength(entry.previewValue()), printable(entry.originalValue()), printable(entry.previewValue()));
         }
     }
 
@@ -120,8 +100,7 @@ public final class PostApplyVerificationService {
         return value;
     }
 
-    public record VerificationResult(
-            boolean matchesExpected, String message, List<ItemComponentDiffUtil.Entry> entries) {}
+    public record VerificationResult(boolean matchesExpected, String message, List<ItemComponentDiffUtil.Entry> entries) {}
 
     private static final class PendingVerification {
         private final ItemStack expectedStack;

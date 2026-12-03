@@ -30,52 +30,28 @@ public final class LoreImageArtUtil {
     private static final int CELL_HEIGHT = 4;
     private static final int MIN_WIDTH = 4;
     private static final int MAX_WIDTH = 256;
-    private static final FontDescription UNIFORM_FONT =
-            new FontDescription.Resource(Identifier.withDefaultNamespace("uniform"));
-    private static final int[] CELL_CODEPOINTS = {
-        8194, 118432, 118435, 9602, 118040, 9623, 118097, 118219, 118025, 118144, 9622, 118203, 118055, 118172, 118113,
-                9604,
-        118019, 118136, 118077, 118195, 130023, 118166, 118105, 118227, 118032, 118152, 118091, 118211, 118063, 118180,
-                118121, 118241,
-        118016, 118132, 118073, 118191, 118044, 118163, 118101, 118223, 130022, 118148, 118088, 118207, 118059, 118176,
-                118117, 118238,
-        118022, 118140, 118081, 118199, 118051, 118169, 118109, 118231, 118036, 118156, 118094, 118215, 118067, 118184,
-                118125, 9606,
-        118443, 118130, 118071, 118189, 118042, 118161, 118099, 118221, 118027, 118146, 118086, 118205, 118057, 118174,
-                118115, 118236,
-        9629, 118138, 118079, 118197, 118049, 9616, 118107, 118229, 118034, 118154, 9630, 118213, 118065, 118182,
-                118123, 9631,
-        118017, 118134, 118075, 118193, 118046, 118164, 118103, 118225, 118030, 118150, 118089, 118209, 118061, 118178,
-                118119, 118239,
-        118024, 118142, 118083, 118201, 118053, 118171, 118111, 118233, 118038, 118158, 118096, 118217, 118069, 118186,
-                118127, 118245,
-        118440, 118129, 118070, 118188, 118041, 118160, 118098, 118220, 118026, 118145, 118085, 118204, 118056, 118173,
-                118114, 118235,
-        118020, 118137, 118078, 118196, 118048, 118167, 118106, 118228, 118033, 118153, 118092, 118212, 118064, 118181,
-                118122, 118242,
-        9624, 118133, 118074, 118192, 118045, 9626, 118102, 118224, 118029, 118149, 9612, 118208, 118060, 118177,
-                118118, 9625,
-        118023, 118141, 118082, 118200, 118052, 118170, 118110, 118232, 118037, 118157, 118095, 118216, 118068, 118185,
-                118126, 118244,
-        129922, 118131, 118072, 118190, 118043, 118162, 118100, 118222, 118028, 118147, 118087, 118206, 118058, 118175,
-                118116, 118237,
-        118021, 118139, 118080, 118198, 118050, 118168, 118108, 118230, 118035, 118155, 118093, 118214, 118066, 118183,
-                118124, 118243,
-        118018, 118135, 118076, 118194, 118047, 118165, 118104, 118226, 118031, 118151, 118090, 118210, 118062, 118179,
-                118120, 118240,
-        9600, 118143, 118084, 118202, 118054, 9628, 118112, 118234, 118039, 118159, 9627, 118218, 129925, 118187,
-                118128, 9608
-    };
-    private static final byte[] CELL_PADDING_SIDE = {
-        0, 1, 2, 0, 1, 1, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    };
+    private static final FontDescription UNIFORM_FONT = new FontDescription.Resource(Identifier.withDefaultNamespace("uniform"));
+    private static final int[] CELL_CODEPOINTS = {8194, 118432, 118435, 9602, 118040, 9623, 118097, 118219, 118025, 118144, 9622, 118203, 118055, 118172,
+            118113, 9604, 118019, 118136, 118077, 118195, 130023, 118166, 118105, 118227, 118032, 118152, 118091, 118211, 118063, 118180, 118121, 118241,
+            118016, 118132, 118073, 118191, 118044, 118163, 118101, 118223, 130022, 118148, 118088, 118207, 118059, 118176, 118117, 118238, 118022, 118140,
+            118081, 118199, 118051, 118169, 118109, 118231, 118036, 118156, 118094, 118215, 118067, 118184, 118125, 9606, 118443, 118130, 118071, 118189,
+            118042, 118161, 118099, 118221, 118027, 118146, 118086, 118205, 118057, 118174, 118115, 118236, 9629, 118138, 118079, 118197, 118049, 9616, 118107,
+            118229, 118034, 118154, 9630, 118213, 118065, 118182, 118123, 9631, 118017, 118134, 118075, 118193, 118046, 118164, 118103, 118225, 118030, 118150,
+            118089, 118209, 118061, 118178, 118119, 118239, 118024, 118142, 118083, 118201, 118053, 118171, 118111, 118233, 118038, 118158, 118096, 118217,
+            118069, 118186, 118127, 118245, 118440, 118129, 118070, 118188, 118041, 118160, 118098, 118220, 118026, 118145, 118085, 118204, 118056, 118173,
+            118114, 118235, 118020, 118137, 118078, 118196, 118048, 118167, 118106, 118228, 118033, 118153, 118092, 118212, 118064, 118181, 118122, 118242,
+            9624, 118133, 118074, 118192, 118045, 9626, 118102, 118224, 118029, 118149, 9612, 118208, 118060, 118177, 118118, 9625, 118023, 118141, 118082,
+            118200, 118052, 118170, 118110, 118232, 118037, 118157, 118095, 118216, 118068, 118185, 118126, 118244, 129922, 118131, 118072, 118190, 118043,
+            118162, 118100, 118222, 118028, 118147, 118087, 118206, 118058, 118175, 118116, 118237, 118021, 118139, 118080, 118198, 118050, 118168, 118108,
+            118230, 118035, 118155, 118093, 118214, 118066, 118183, 118124, 118243, 118018, 118135, 118076, 118194, 118047, 118165, 118104, 118226, 118031,
+            118151, 118090, 118210, 118062, 118179, 118120, 118240, 9600, 118143, 118084, 118202, 118054, 9628, 118112, 118234, 118039, 118159, 9627, 118218,
+            129925, 118187, 118128, 9608};
+    private static final byte[] CELL_PADDING_SIDE = {0, 1, 2, 0, 1, 1, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0,
+            0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0,
+            0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
     private LoreImageArtUtil() {}
 
@@ -93,12 +69,7 @@ public final class LoreImageArtUtil {
 
         public Result generate(int requestedWidth, Options options) {
             Result result = generatePixels(requestedWidth, options);
-            Result optimized = new Result(
-                    result.lines().stream()
-                            .map(TextComponentCompactor::compactGeneratedArt)
-                            .toList(),
-                    result.width(),
-                    result.height());
+            Result optimized = new Result(result.lines().stream().map(TextComponentCompactor::compactGeneratedArt).toList(), result.width(), result.height());
             if (optimized.lines().equals(result.lines())) return result;
             long originalUsage = result.textDisplayNbtUsage();
             long optimizedUsage = optimized.textDisplayNbtUsage();
@@ -113,14 +84,11 @@ public final class LoreImageArtUtil {
                 cachedWidth = clampedWidth;
                 rows.clear();
             }
-            if (cachedOptions == null
-                    || cachedOptions.backgroundColor() != options.backgroundColor()
-                    || cachedOptions.maskMode() != options.maskMode()
-                    || cachedOptions.fullColorDither() != options.fullColorDither()) rows.clear();
+            if (cachedOptions == null || cachedOptions.backgroundColor() != options.backgroundColor() || cachedOptions.maskMode() != options.maskMode()
+                    || cachedOptions.fullColorDither() != options.fullColorDither())
+                rows.clear();
             cachedOptions = options;
-            return options.colorMode() == ColorMode.BILEVEL
-                    ? bilevel(pixels, width, options)
-                    : fullColor(pixels, width, options, rows);
+            return options.colorMode() == ColorMode.BILEVEL ? bilevel(pixels, width, options) : fullColor(pixels, width, options, rows);
         }
 
         private void prepare(int requestedWidth) {
@@ -164,10 +132,7 @@ public final class LoreImageArtUtil {
     }
 
     private static Result fullColor(Rgb[][] pixels, int width, Options options, List<PreparedRow> rows) {
-        Rgb background = new Rgb(
-                options.backgroundColor() >> 16 & 0xFF,
-                options.backgroundColor() >> 8 & 0xFF,
-                options.backgroundColor() & 0xFF);
+        Rgb background = new Rgb(options.backgroundColor() >> 16 & 0xFF, options.backgroundColor() >> 8 & 0xFF, options.backgroundColor() & 0xFF);
         LinearRgb linearBackground = linearRgb(background);
         double compression = Math.pow(Math.clamp(options.compression(), 0, 100) / 100, 3) * 100;
         List<Component> lines = new ArrayList<>();
@@ -187,8 +152,7 @@ public final class LoreImageArtUtil {
             PreparedRow prepared = rows.get(rowIndex);
             List<ProcessedCell> row = prepared.cells();
             if (compression > 0) {
-                row = lossify(
-                        prepared.source(), row, background, options.maskMode(), options.fullColorDither(), compression);
+                row = lossify(prepared.source(), row, background, options.maskMode(), options.fullColorDither(), compression);
             }
 
             MutableComponent line = null;
@@ -211,18 +175,13 @@ public final class LoreImageArtUtil {
         return new Result(lines, width, (pixels.length + CELL_HEIGHT - 1) / CELL_HEIGHT);
     }
 
-    private static List<ProcessedCell> lossify(
-            List<List<List<Rgb>>> source,
-            List<ProcessedCell> processed,
-            Rgb background,
-            MaskMode mode,
-            FullColorDither ditherMode,
-            double compression) {
+    private static List<ProcessedCell> lossify(List<List<List<Rgb>>> source, List<ProcessedCell> processed, Rgb background, MaskMode mode,
+            FullColorDither ditherMode, double compression) {
         if (processed.size() < 2) return processed;
         LinearRgb linearBackground = linearRgb(background);
         double sphericalTolerance = 1.1 * compression;
         List<ProcessedCell> result = new ArrayList<>();
-        for (int start = 0; start < processed.size(); ) {
+        for (int start = 0; start < processed.size();) {
             int end = start + 1;
             LinearRgb average = processed.get(start).average();
             while (end < processed.size()) {
@@ -231,8 +190,7 @@ public final class LoreImageArtUtil {
                 boolean fits = true;
                 for (int index = start; index <= end; index++) {
                     Delta delta = deltas(processed.get(index).average(), candidateAverage, linearBackground);
-                    if (!(Math.abs(delta.spherical()) < sphericalTolerance
-                            || (mode != MaskMode.DENSE && Math.abs(delta.angular()) < compression))) {
+                    if (!(Math.abs(delta.spherical()) < sphericalTolerance || (mode != MaskMode.DENSE && Math.abs(delta.angular()) < compression))) {
                         fits = false;
                         break;
                     }
@@ -244,7 +202,8 @@ public final class LoreImageArtUtil {
             List<List<Rgb>> merged = new ArrayList<>();
             for (int y = 0; y < source.getFirst().size(); y++) {
                 List<Rgb> mergedRow = new ArrayList<>();
-                for (int x = start; x < end; x++) mergedRow.addAll(source.get(x).get(y));
+                for (int x = start; x < end; x++)
+                    mergedRow.addAll(source.get(x).get(y));
                 merged.add(mergedRow);
             }
             result.add(processMergedCell(merged, background, mode, ditherMode));
@@ -253,8 +212,7 @@ public final class LoreImageArtUtil {
         return result;
     }
 
-    private static ProcessedCell fastProcessCell(
-            List<List<Rgb>> cell, LinearRgb background, MaskMode mode, FullColorDither ditherMode) {
+    private static ProcessedCell fastProcessCell(List<List<Rgb>> cell, LinearRgb background, MaskMode mode, FullColorDither ditherMode) {
         List<LinearPixel> pixels = new ArrayList<>();
         boolean[][] active = new boolean[cell.size()][cell.getFirst().size()];
         double totalLumaDelta = 0;
@@ -267,12 +225,7 @@ public final class LoreImageArtUtil {
             for (int x = 0; x < cell.get(y).size(); x++) {
                 LinearRgb color = linearRgb(cell.get(y).get(x));
                 double luma = color.luma();
-                pixels.add(new LinearPixel(
-                        luma - background.luma(),
-                        luma,
-                        x,
-                        y,
-                        y * cell.get(y).size() + (y % 2 == 0 ? x : cell.get(y).size() - 1 - x)));
+                pixels.add(new LinearPixel(luma - background.luma(), luma, x, y, y * cell.get(y).size() + (y % 2 == 0 ? x : cell.get(y).size() - 1 - x)));
                 totalLumaDelta += luma - background.luma();
                 totalR += color.r();
                 totalG += color.g();
@@ -289,18 +242,11 @@ public final class LoreImageArtUtil {
         double deltaR = totalR - pixelCount * background.r();
         double deltaG = totalG - pixelCount * background.g();
         double deltaB = totalB - pixelCount * background.b();
-        int activeCount = Math.max(
-                1,
-                Math.max(
-                        minimumActivePixels(deltaR, background.r()),
-                        Math.max(
-                                minimumActivePixels(deltaG, background.g()),
-                                minimumActivePixels(deltaB, background.b()))));
+        int activeCount = Math.max(1, Math.max(minimumActivePixels(deltaR, background.r()),
+                Math.max(minimumActivePixels(deltaG, background.g()), minimumActivePixels(deltaB, background.b()))));
         if (mode != MaskMode.SPARSE) {
             double extremeLuma = totalLumaDelta > 0 ? maxLuma : minLuma;
-            int optimalCount = totalLumaDelta == 0
-                    ? pixelCount
-                    : (int) Math.round(totalLumaDelta / (extremeLuma - background.luma()));
+            int optimalCount = totalLumaDelta == 0 ? pixelCount : (int) Math.round(totalLumaDelta / (extremeLuma - background.luma()));
             activeCount = Math.max(activeCount, optimalCount);
         }
         activeCount = Math.min(activeCount, pixelCount);
@@ -311,10 +257,7 @@ public final class LoreImageArtUtil {
         double foregroundB = background.b() + deltaB / activeCount;
         double foregroundLuma = .2126 * foregroundR + .7152 * foregroundG + .0722 * foregroundB;
         Comparator<LinearPixel> order = comparator(totalLumaDelta);
-        pixels.sort(
-                ditherMode == FullColorDither.SERPENTINE
-                        ? Comparator.comparingInt(LinearPixel::serpIndex).reversed()
-                        : order);
+        pixels.sort(ditherMode == FullColorDither.SERPENTINE ? Comparator.comparingInt(LinearPixel::serpIndex).reversed() : order);
         if (ditherMode != FullColorDither.DISABLED) {
             diffuseLuma(pixels, foregroundLuma, background.luma());
             pixels.sort(order);
@@ -323,8 +266,7 @@ public final class LoreImageArtUtil {
         return new ProcessedCell(active, rgbFromLinear(new LinearRgb(foregroundR, foregroundG, foregroundB)), average);
     }
 
-    private static ProcessedCell processMergedCell(
-            List<List<Rgb>> cell, Rgb background, MaskMode mode, FullColorDither ditherMode) {
+    private static ProcessedCell processMergedCell(List<List<Rgb>> cell, Rgb background, MaskMode mode, FullColorDither ditherMode) {
         Yuv backgroundYuv = rgbToYuv(background);
         List<LinearPixel> pixels = new ArrayList<>();
         double totalLumaDelta = 0;
@@ -337,11 +279,7 @@ public final class LoreImageArtUtil {
             for (int x = 0; x < cell.get(y).size(); x++) {
                 LinearRgb linear = linearRgb(cell.get(y).get(x));
                 Yuv pixel = rgbToYuv(linear);
-                pixels.add(new LinearPixel(
-                        pixel.y() - backgroundYuv.y(),
-                        pixel.y(),
-                        x,
-                        y,
+                pixels.add(new LinearPixel(pixel.y() - backgroundYuv.y(), pixel.y(), x, y,
                         y * cell.get(y).size() + (y % 2 == 0 ? x : cell.get(y).size() - 1 - x)));
                 totalLumaDelta += pixel.y() - backgroundYuv.y();
                 totalUpower += pixel.y() * pixel.u();
@@ -354,9 +292,7 @@ public final class LoreImageArtUtil {
         Comparator<LinearPixel> order = comparator(totalLumaDelta);
         pixels.sort(order);
 
-        double foregroundDelta = totalLumaDelta > 0
-                ? Math.min(totalLumaDelta, pixels.getFirst().delta())
-                : Math.max(totalLumaDelta, pixels.getFirst().delta());
+        double foregroundDelta = totalLumaDelta > 0 ? Math.min(totalLumaDelta, pixels.getFirst().delta()) : Math.max(totalLumaDelta, pixels.getFirst().delta());
         double realLuma = 0;
         double realU = .210;
         double realV = .474;
@@ -365,17 +301,13 @@ public final class LoreImageArtUtil {
         for (LinearPixel ignored : pixels) {
             double currentDifference = Math.abs(accumulatedDelta - totalLumaDelta);
             double nextDifference = Math.abs(accumulatedDelta + foregroundDelta - totalLumaDelta);
-            if (activeCount == 0
-                    || mode == MaskMode.DENSE
-                    || (mode != MaskMode.SPARSE && nextDifference < currentDifference)
+            if (activeCount == 0 || mode == MaskMode.DENSE || (mode != MaskMode.SPARSE && nextDifference < currentDifference)
                     || !inSrgb(realLuma, realU, realV)) {
                 activeCount++;
                 accumulatedDelta += foregroundDelta;
                 realLuma = backgroundYuv.y() + totalLumaDelta / activeCount;
-                realU = (totalUpower - (pixels.size() - activeCount) * backgroundYuv.y() * backgroundYuv.u())
-                        / (activeCount * Math.max(.00001, realLuma));
-                realV = (totalVpower - (pixels.size() - activeCount) * backgroundYuv.y() * backgroundYuv.v())
-                        / (activeCount * Math.max(.00001, realLuma));
+                realU = (totalUpower - (pixels.size() - activeCount) * backgroundYuv.y() * backgroundYuv.u()) / (activeCount * Math.max(.00001, realLuma));
+                realV = (totalVpower - (pixels.size() - activeCount) * backgroundYuv.y() * backgroundYuv.v()) / (activeCount * Math.max(.00001, realLuma));
             } else {
                 break;
             }
@@ -391,16 +323,13 @@ public final class LoreImageArtUtil {
 
         boolean[][] active = new boolean[cell.size()][cell.getFirst().size()];
         activate(active, pixels, activeCount);
-        Yuv foreground =
-                new Yuv(Math.clamp(realLuma, 0, 1), Math.clamp(realU, .125, .450), Math.clamp(realV, .156, .547));
-        return new ProcessedCell(
-                active,
-                rgbFromYuv(foreground),
-                new LinearRgb(totalR / pixels.size(), totalG / pixels.size(), totalB / pixels.size()));
+        Yuv foreground = new Yuv(Math.clamp(realLuma, 0, 1), Math.clamp(realU, .125, .450), Math.clamp(realV, .156, .547));
+        return new ProcessedCell(active, rgbFromYuv(foreground), new LinearRgb(totalR / pixels.size(), totalG / pixels.size(), totalB / pixels.size()));
     }
 
     private static ProcessedCell denseCell(boolean[][] active, LinearRgb average) {
-        for (boolean[] row : active) Arrays.fill(row, true);
+        for (boolean[] row : active)
+            Arrays.fill(row, true);
         return new ProcessedCell(active, rgbFromLinear(average), average);
     }
 
@@ -436,7 +365,8 @@ public final class LoreImageArtUtil {
         List<List<Rgb>> result = new ArrayList<>();
         for (int dy = 0; dy < CELL_HEIGHT && y + dy < pixels.length; dy++) {
             List<Rgb> row = new ArrayList<>();
-            for (int dx = 0; dx < CELL_WIDTH && x + dx < pixels[y + dy].length; dx++) row.add(pixels[y + dy][x + dx]);
+            for (int dx = 0; dx < CELL_WIDTH && x + dx < pixels[y + dy].length; dx++)
+                row.add(pixels[y + dy][x + dx]);
             result.add(row);
         }
         return result;
@@ -543,9 +473,7 @@ public final class LoreImageArtUtil {
     }
 
     private static int rgbFromLinear(LinearRgb color) {
-        return channel(Math.clamp(color.r(), 0, 1)) << 16
-                | channel(Math.clamp(color.g(), 0, 1)) << 8
-                | channel(Math.clamp(color.b(), 0, 1));
+        return channel(Math.clamp(color.r(), 0, 1)) << 16 | channel(Math.clamp(color.g(), 0, 1)) << 8 | channel(Math.clamp(color.b(), 0, 1));
     }
 
     private static int channel(double value) {
@@ -594,19 +522,18 @@ public final class LoreImageArtUtil {
     }
 
     private static Style colorStyle(int color) {
-        ChatFormatting named =
-                switch (color & 0xFFFFFF) {
-                    case 0x000000 -> ChatFormatting.BLACK;
-                    case 0xFFAA00 -> ChatFormatting.GOLD;
-                    case 0xAAAAAA -> ChatFormatting.GRAY;
-                    case 0x5555FF -> ChatFormatting.BLUE;
-                    case 0x55FF55 -> ChatFormatting.GREEN;
-                    case 0x55FFFF -> ChatFormatting.AQUA;
-                    case 0xFF5555 -> ChatFormatting.RED;
-                    case 0xFFFF55 -> ChatFormatting.YELLOW;
-                    case 0xFFFFFF -> ChatFormatting.WHITE;
-                    default -> null;
-                };
+        ChatFormatting named = switch (color & 0xFFFFFF) {
+            case 0x000000 -> ChatFormatting.BLACK;
+            case 0xFFAA00 -> ChatFormatting.GOLD;
+            case 0xAAAAAA -> ChatFormatting.GRAY;
+            case 0x5555FF -> ChatFormatting.BLUE;
+            case 0x55FF55 -> ChatFormatting.GREEN;
+            case 0x55FFFF -> ChatFormatting.AQUA;
+            case 0xFF5555 -> ChatFormatting.RED;
+            case 0xFFFF55 -> ChatFormatting.YELLOW;
+            case 0xFFFFFF -> ChatFormatting.WHITE;
+            default -> null;
+        };
         return Style.EMPTY.withColor(named == null ? TextColor.fromRgb(color) : TextColor.fromLegacyFormat(named));
     }
 
@@ -630,22 +557,15 @@ public final class LoreImageArtUtil {
     }
 
     private static MutableComponent append(MutableComponent line, String text, int color, boolean bold) {
-        Style style = colorStyle(color)
-                .withBold(bold || line != null && line.getStyle().isBold() ? bold : null);
+        Style style = colorStyle(color).withBold(bold || line != null && line.getStyle().isBold() ? bold : null);
         MutableComponent segment = Component.literal(text).withStyle(style);
-        return line == null
-                ? segment.withStyle(value -> value.withItalic(false).withFont(UNIFORM_FONT))
-                : line.append(segment);
+        return line == null ? segment.withStyle(value -> value.withItalic(false).withFont(UNIFORM_FONT)) : line.append(segment);
     }
 
     public record Result(List<Component> lines, int width, int height) {
         public long textDisplayNbtUsage() {
             var encoded = ComponentSerialization.CODEC
-                    .encodeStart(
-                            NbtOps.INSTANCE,
-                            TextComponentCompactor.compact(
-                                    RichTextDocument.fromLines(lines).toComponent()))
-                    .result();
+                    .encodeStart(NbtOps.INSTANCE, TextComponentCompactor.compact(RichTextDocument.fromLines(lines).toComponent())).result();
             if (encoded.isEmpty()) return -1;
             CompoundTag entity = new CompoundTag();
             entity.put("text", encoded.get());
@@ -653,44 +573,24 @@ public final class LoreImageArtUtil {
         }
 
         public int serializedLength() {
-            return 2
-                    + Math.max(0, lines.size() - 1)
-                    + lines.stream()
-                            .mapToInt(line -> ComponentSerialization.CODEC
-                                    .encodeStart(JsonOps.INSTANCE, TextComponentCompactor.compact(line))
-                                    .result()
-                                    .map(value -> value.toString().length())
-                                    .orElse(0))
-                            .sum();
+            return 2 + Math.max(0, lines.size() - 1) + lines.stream().mapToInt(line -> ComponentSerialization.CODEC
+                    .encodeStart(JsonOps.INSTANCE, TextComponentCompactor.compact(line)).result().map(value -> value.toString().length()).orElse(0)).sum();
         }
     }
 
-    public record Options(
-            ColorMode colorMode,
-            int backgroundColor,
-            int textColor,
-            double threshold,
-            double bilevelDither,
-            boolean invert,
-            MaskMode maskMode,
-            double compression,
-            FullColorDither fullColorDither) {}
+    public record Options(ColorMode colorMode, int backgroundColor, int textColor, double threshold, double bilevelDither, boolean invert, MaskMode maskMode,
+            double compression, FullColorDither fullColorDither) {}
 
     public enum ColorMode {
-        FULL_COLOR,
-        BILEVEL
+        FULL_COLOR, BILEVEL
     }
 
     public enum MaskMode {
-        OPTIMAL,
-        SPARSE,
-        DENSE
+        OPTIMAL, SPARSE, DENSE
     }
 
     public enum FullColorDither {
-        DISABLED,
-        SERPENTINE,
-        LIGHT_TO_DARK
+        DISABLED, SERPENTINE, LIGHT_TO_DARK
     }
 
     private record Rgb(int r, int g, int b) {}

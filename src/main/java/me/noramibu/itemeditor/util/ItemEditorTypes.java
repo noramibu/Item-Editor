@@ -29,8 +29,7 @@ public final class ItemEditorTypes {
     public static final BlockEntityType<?> MOB_SPAWNER = blockEntity("mob_spawner");
     public static final BlockEntityType<?> SIGN = blockEntity("sign");
 
-    public static final Item WHITE_BANNER =
-            BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("white_banner"));
+    public static final Item WHITE_BANNER = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("white_banner"));
 
     private ItemEditorTypes() {}
 

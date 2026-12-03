@@ -5,19 +5,8 @@ import java.util.Arrays;
 import java.util.List;
 
 public final class RawEditorLayout {
-    private static final RawEditorLayout EMPTY = new RawEditorLayout(
-            "",
-            new int[] {0},
-            List.of(new VisualRow(0, 0, 0, false)),
-            new int[] {0},
-            new int[] {0},
-            new boolean[] {false},
-            new int[] {0},
-            1,
-            0,
-            false,
-            1,
-            1);
+    private static final RawEditorLayout EMPTY = new RawEditorLayout("", new int[]{0}, List.of(new VisualRow(0, 0, 0, false)), new int[]{0}, new int[]{0},
+            new boolean[]{false}, new int[]{0}, 1, 0, false, 1, 1);
 
     private final String text;
     private final int[] lineStarts;
@@ -32,19 +21,8 @@ public final class RawEditorLayout {
     private final int wrapWidth;
     private final int lineHeight;
 
-    private RawEditorLayout(
-            String text,
-            int[] lineStarts,
-            List<VisualRow> rows,
-            int[] firstRowByLine,
-            int[] lastRowByLine,
-            boolean[] hiddenLines,
-            int[] lineWidths,
-            int contentHeight,
-            int maxVisibleLineWidth,
-            boolean wordWrap,
-            int wrapWidth,
-            int lineHeight) {
+    private RawEditorLayout(String text, int[] lineStarts, List<VisualRow> rows, int[] firstRowByLine, int[] lastRowByLine, boolean[] hiddenLines,
+            int[] lineWidths, int contentHeight, int maxVisibleLineWidth, boolean wordWrap, int wrapWidth, int lineHeight) {
         this.text = text;
         this.lineStarts = lineStarts;
         this.rows = rows;
@@ -63,16 +41,10 @@ public final class RawEditorLayout {
         return EMPTY;
     }
 
-    public static RawEditorLayout build(
-            String text,
-            int[] lineStarts,
-            RawEditorTextMeasurer measurer,
-            int contentWidth,
-            int lineHeight,
-            boolean wordWrap,
+    public static RawEditorLayout build(String text, int[] lineStarts, RawEditorTextMeasurer measurer, int contentWidth, int lineHeight, boolean wordWrap,
             List<FoldSpan> folds) {
         String safeText = text == null ? "" : text;
-        int[] starts = lineStarts == null || lineStarts.length == 0 ? new int[] {0} : lineStarts;
+        int[] starts = lineStarts == null || lineStarts.length == 0 ? new int[]{0} : lineStarts;
         int lineCount = starts.length;
         int wrapWidth = Math.max(1, contentWidth);
         int rowHeight = Math.max(1, lineHeight);
@@ -107,37 +79,17 @@ public final class RawEditorLayout {
             lastRows[0] = 0;
         }
 
-        return new RawEditorLayout(
-                safeText,
-                starts,
-                rows,
-                firstRows,
-                lastRows,
-                hidden,
-                lineWidths,
-                rows.size() * rowHeight,
-                maxWidth,
-                wordWrap,
-                wrapWidth,
+        return new RawEditorLayout(safeText, starts, rows, firstRows, lastRows, hidden, lineWidths, rows.size() * rowHeight, maxWidth, wordWrap, wrapWidth,
                 rowHeight);
     }
 
-    public RawEditorLayout updateLine(
-            String text,
-            int[] lineStarts,
-            int lineIndex,
-            RawEditorTextMeasurer measurer,
-            int contentWidth,
-            int lineHeight) {
+    public RawEditorLayout updateLine(String text, int[] lineStarts, int lineIndex, RawEditorTextMeasurer measurer, int contentWidth, int lineHeight) {
         String safeText = text == null ? "" : text;
         int[] starts = lineStarts == null ? new int[0] : lineStarts;
         int line = Math.clamp(lineIndex, 0, Math.max(0, starts.length - 1));
         int requestedWrapWidth = Math.max(1, contentWidth);
         int requestedLineHeight = Math.max(1, lineHeight);
-        if (starts.length != this.lineStarts.length
-                || starts.length == 0
-                || requestedWrapWidth != this.wrapWidth
-                || requestedLineHeight != this.lineHeight
+        if (starts.length != this.lineStarts.length || starts.length == 0 || requestedWrapWidth != this.wrapWidth || requestedLineHeight != this.lineHeight
                 || this.hiddenLine(line)) {
             return null;
         }
@@ -150,14 +102,7 @@ public final class RawEditorLayout {
 
         String lineText = safeText.substring(starts[line], lineEnd(safeText, starts, line));
         List<VisualRow> replacement = new ArrayList<>();
-        appendRows(
-                replacement,
-                line,
-                lineText,
-                measurer,
-                requestedWrapWidth,
-                this.wordWrap,
-                this.rows.get(first).folded());
+        appendRows(replacement, line, lineText, measurer, requestedWrapWidth, this.wordWrap, this.rows.get(first).folded());
 
         List<VisualRow> updatedRows = new ArrayList<>(this.rows.size() - (last - first + 1) + replacement.size());
         updatedRows.addAll(this.rows.subList(0, first));
@@ -185,19 +130,8 @@ public final class RawEditorLayout {
             maxWidth = Math.max(maxWidth, width);
         }
 
-        return new RawEditorLayout(
-                safeText,
-                starts,
-                updatedRows,
-                firstRows,
-                lastRows,
-                this.hiddenLines,
-                lineWidths,
-                updatedRows.size() * requestedLineHeight,
-                maxWidth,
-                this.wordWrap,
-                requestedWrapWidth,
-                requestedLineHeight);
+        return new RawEditorLayout(safeText, starts, updatedRows, firstRows, lastRows, this.hiddenLines, lineWidths, updatedRows.size() * requestedLineHeight,
+                maxWidth, this.wordWrap, requestedWrapWidth, requestedLineHeight);
     }
 
     public int rowCount() {
@@ -286,18 +220,8 @@ public final class RawEditorLayout {
         return first;
     }
 
-    public int offsetAt(
-            double mouseX,
-            double mouseY,
-            RawEditorTextMeasurer measurer,
-            int innerTop,
-            int scrollbarBottom,
-            int contentLeft,
-            int renderedScroll,
-            int horizontalOffset,
-            int lineHeight,
-            int endOfLineTolerance,
-            boolean expandWrappedLineEnd) {
+    public int offsetAt(double mouseX, double mouseY, RawEditorTextMeasurer measurer, int innerTop, int scrollbarBottom, int contentLeft, int renderedScroll,
+            int horizontalOffset, int lineHeight, int endOfLineTolerance, boolean expandWrappedLineEnd) {
         if (this.rows.isEmpty()) {
             return 0;
         }
@@ -313,17 +237,10 @@ public final class RawEditorLayout {
             int nearestRow = (int) Math.floor((localY + (lineHeight / 2.0d)) / lineHeight);
             rowIndex = Math.clamp(nearestRow, 0, this.rows.size() - 1);
         }
-        return this.offsetAtRow(
-                mouseX, rowIndex, measurer, contentLeft, horizontalOffset, endOfLineTolerance, expandWrappedLineEnd);
+        return this.offsetAtRow(mouseX, rowIndex, measurer, contentLeft, horizontalOffset, endOfLineTolerance, expandWrappedLineEnd);
     }
 
-    public int offsetAtRow(
-            double mouseX,
-            int rowIndex,
-            RawEditorTextMeasurer measurer,
-            int contentLeft,
-            int horizontalOffset,
-            int endOfLineTolerance,
+    public int offsetAtRow(double mouseX, int rowIndex, RawEditorTextMeasurer measurer, int contentLeft, int horizontalOffset, int endOfLineTolerance,
             boolean expandWrappedLineEnd) {
         VisualRow row = this.row(rowIndex);
         String segment = this.segmentText(row);
@@ -444,13 +361,7 @@ public final class RawEditorLayout {
         return collapsed;
     }
 
-    private static void appendRows(
-            List<VisualRow> rows,
-            int line,
-            String lineText,
-            RawEditorTextMeasurer measurer,
-            int wrapWidth,
-            boolean wordWrap,
+    private static void appendRows(List<VisualRow> rows, int line, String lineText, RawEditorTextMeasurer measurer, int wrapWidth, boolean wordWrap,
             boolean folded) {
         if (folded || !wordWrap || lineText.isEmpty()) {
             rows.add(new VisualRow(line, 0, lineText.length(), folded));
@@ -468,8 +379,7 @@ public final class RawEditorLayout {
         }
     }
 
-    private static int wrapSegmentEnd(
-            String lineText, int segmentStart, int wrapWidth, RawEditorTextMeasurer measurer) {
+    private static int wrapSegmentEnd(String lineText, int segmentStart, int wrapWidth, RawEditorTextMeasurer measurer) {
         if (segmentStart >= lineText.length()) {
             return segmentStart;
         }
@@ -488,13 +398,7 @@ public final class RawEditorLayout {
             }
             width += advance;
             char symbol = (char) codePoint;
-            if (Character.isWhitespace(symbol)
-                    || symbol == ','
-                    || symbol == ';'
-                    || symbol == ':'
-                    || symbol == ']'
-                    || symbol == '}'
-                    || symbol == ')') {
+            if (Character.isWhitespace(symbol) || symbol == ',' || symbol == ';' || symbol == ':' || symbol == ']' || symbol == '}' || symbol == ')') {
                 lastBreak = next;
             }
             index = next;

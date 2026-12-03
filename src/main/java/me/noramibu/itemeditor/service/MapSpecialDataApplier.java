@@ -11,8 +11,7 @@ final class MapSpecialDataApplier extends AbstractPreviewApplierSupport implemen
     @Override
     public void apply(SpecialDataApplyContext context) {
         if (Objects.equals(context.special().mapPostProcessing, context.baselineSpecial().mapPostProcessing)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.MAP_POST_PROCESSING);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.MAP_POST_PROCESSING);
             return;
         }
 
@@ -20,16 +19,10 @@ final class MapSpecialDataApplier extends AbstractPreviewApplierSupport implemen
             this.clearToPrototype(context.previewStack(), DataComponents.MAP_POST_PROCESSING);
         } else {
             try {
-                context.previewStack()
-                        .set(
-                                DataComponents.MAP_POST_PROCESSING,
-                                MapPostProcessing.valueOf(context.special().mapPostProcessing));
+                context.previewStack().set(DataComponents.MAP_POST_PROCESSING, MapPostProcessing.valueOf(context.special().mapPostProcessing));
             } catch (IllegalArgumentException exception) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing",
-                                ItemEditorText.str("special.misc.map.post"),
-                                context.special().mapPostProcessing)));
+                context.messages().add(ValidationMessage.error(
+                        ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.misc.map.post"), context.special().mapPostProcessing)));
             }
         }
     }

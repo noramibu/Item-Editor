@@ -67,26 +67,19 @@ public final class DisplayEditorPanel implements EditorPanel {
     public List<EditorSearchDialog.Target> searchTargets() {
         List<EditorSearchDialog.Target> targets = new ArrayList<>();
         for (LoreField field : LoreField.values()) {
-            targets.add(field.target(
-                    this.screen,
-                    EditorCategory.DISPLAY,
-                    "display-lore",
+            targets.add(field.target(this.screen, EditorCategory.DISPLAY, "display-lore",
                     field == LoreField.TITLE
                             ? PanelSearchDeclaration.parents(EditorCategory.DISPLAY)
                             : PanelSearchDeclaration.parents(EditorCategory.DISPLAY, LoreField.TITLE.label()),
-                    EditorSearchDialog.english(LoreField.TITLE.path()),
-                    () -> {}));
+                    EditorSearchDialog.english(LoreField.TITLE.path()), () -> {}));
         }
         SpecialDataPanelContext context = new SpecialDataPanelContext(this.screen);
-        this.addVisualSearchTargets(
-                targets, MiscSpecialDataSections.searchDyedColorTargets(context, EditorCategory.DISPLAY));
-        this.addVisualSearchTargets(
-                targets, MiscSpecialDataSections.searchTrimTargets(context, EditorCategory.DISPLAY));
+        this.addVisualSearchTargets(targets, MiscSpecialDataSections.searchDyedColorTargets(context, EditorCategory.DISPLAY));
+        this.addVisualSearchTargets(targets, MiscSpecialDataSections.searchTrimTargets(context, EditorCategory.DISPLAY));
         return List.copyOf(targets);
     }
 
-    private void addVisualSearchTargets(
-            List<EditorSearchDialog.Target> targets, List<EditorSearchDialog.Target> visualTargets) {
+    private void addVisualSearchTargets(List<EditorSearchDialog.Target> targets, List<EditorSearchDialog.Target> visualTargets) {
         String category = EditorCategory.DISPLAY.title().getString();
         for (EditorSearchDialog.Target target : visualTargets) {
             List<String> path = new ArrayList<>();
@@ -116,34 +109,20 @@ public final class DisplayEditorPanel implements EditorPanel {
             lineCount.text(Component.literal(this.lineCountText(document.logicalLineCount())));
         });
 
-        StyledTextFieldSection.BoundEditor loreSection = StyledTextFieldSection.create(
-                this.screen,
-                initialDocument,
-                Sizing.fill(100),
-                UiFactory.fixed(loreEditorHeight),
-                ItemEditorText.str("display.lore.placeholder"),
-                StyledTextFieldSection.StylePreset.lore(loreBaseColor, defaultLoreStyle),
-                ItemEditorText.str("display.lore.color_title"),
-                ItemEditorText.str("display.lore.gradient_title"),
-                "",
-                "",
-                null,
-                document -> document.logicalLineCount() > ItemLore.MAX_LINES
-                        ? ItemEditorText.str("display.lore.max_lines", ItemLore.MAX_LINES)
-                        : null,
-                commitDocument,
-                true);
+        StyledTextFieldSection.BoundEditor loreSection = StyledTextFieldSection.create(this.screen, initialDocument, Sizing.fill(100),
+                UiFactory.fixed(loreEditorHeight), ItemEditorText.str("display.lore.placeholder"),
+                StyledTextFieldSection.StylePreset.lore(loreBaseColor, defaultLoreStyle), ItemEditorText.str("display.lore.color_title"),
+                ItemEditorText.str("display.lore.gradient_title"), "", "", null,
+                document -> document.logicalLineCount() > ItemLore.MAX_LINES ? ItemEditorText.str("display.lore.max_lines", ItemLore.MAX_LINES) : null,
+                commitDocument, true);
         this.applyRichEditorRenderMode(loreSection.editor(), state.uiRenderObjectsInLore);
 
         FlowLayout editorFrame = UiFactory.subCard();
         editorFrame.padding(Insets.of(EDITOR_FRAME_PADDING));
         editorFrame.surface(Surface.flat(EDITOR_FRAME_FILL_COLOR).and(Surface.outline(EDITOR_FRAME_OUTLINE_COLOR)));
         editorFrame.child(loreSection.toolbar());
-        ButtonComponent imageArtButton = UiFactory.button(
-                LoreField.IMAGE.label(),
-                UiFactory.ButtonTextPreset.STANDARD,
-                ignored ->
-                        this.screen.openLoreImageArtDialog((lines, append) -> this.applyLoreArt(state, lines, append)));
+        ButtonComponent imageArtButton = UiFactory.button(LoreField.IMAGE.label(), UiFactory.ButtonTextPreset.STANDARD,
+                ignored -> this.screen.openLoreImageArtDialog((lines, append) -> this.applyLoreArt(state, lines, append)));
         imageArtButton.horizontalSizing(Sizing.fill(100));
         imageArtButton.tooltip(List.of(ItemEditorText.tr("display.lore.image_art.tooltip")));
         editorFrame.child(imageArtButton);
@@ -178,8 +157,7 @@ public final class DisplayEditorPanel implements EditorPanel {
         }
     }
 
-    private FlowLayout buildFooter(
-            RichTextAreaComponent editor, Consumer<RichTextDocument> commitDocument, LabelComponent lineCount) {
+    private FlowLayout buildFooter(RichTextAreaComponent editor, Consumer<RichTextDocument> commitDocument, LabelComponent lineCount) {
         int contentWidth = this.screen.editorContentWidthHint();
         boolean compactLayout = LayoutModeUtil.isCompactWidth(contentWidth, COMPACT_LAYOUT_CONTENT_WIDTH_THRESHOLD);
         FlowLayout row = compactLayout ? UiFactory.column() : UiFactory.row();
@@ -187,12 +165,8 @@ public final class DisplayEditorPanel implements EditorPanel {
 
         Component fullCount = Component.literal(lineCount.text().getString());
         int preferredCountWidth = compactLayout
-                ? Math.max(
-                        FOOTER_COUNT_WIDTH_MIN,
-                        contentWidth - UiFactory.scaledPixels(FOOTER_COUNT_WIDTH_COMPACT_RESERVE))
-                : Math.max(
-                        FOOTER_COUNT_WIDTH_MIN,
-                        contentWidth - UiFactory.scaledPixels(FOOTER_COUNT_WIDTH_REGULAR_RESERVE));
+                ? Math.max(FOOTER_COUNT_WIDTH_MIN, contentWidth - UiFactory.scaledPixels(FOOTER_COUNT_WIDTH_COMPACT_RESERVE))
+                : Math.max(FOOTER_COUNT_WIDTH_MIN, contentWidth - UiFactory.scaledPixels(FOOTER_COUNT_WIDTH_REGULAR_RESERVE));
         int countWidth = Math.min(contentWidth, preferredCountWidth);
         Component fittedCount = UiFactory.fitToWidth(fullCount, countWidth);
         lineCount.text(fittedCount);
@@ -208,12 +182,9 @@ public final class DisplayEditorPanel implements EditorPanel {
             editor.document(empty);
             commitDocument.accept(empty);
         });
-        int preferredClearWidth = Math.clamp(
-                UiFactory.scaledPixels(CLEAR_BUTTON_WIDTH_BASE), CLEAR_BUTTON_WIDTH_MIN, CLEAR_BUTTON_WIDTH_MAX);
+        int preferredClearWidth = Math.clamp(UiFactory.scaledPixels(CLEAR_BUTTON_WIDTH_BASE), CLEAR_BUTTON_WIDTH_MIN, CLEAR_BUTTON_WIDTH_MAX);
         int clearWidth = Math.min(contentWidth, preferredClearWidth);
-        ButtonComponent optimize = UiFactory.button(
-                ItemEditorText.tr("display.lore.optimize"),
-                UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent optimize = UiFactory.button(ItemEditorText.tr("display.lore.optimize"), UiFactory.ButtonTextPreset.STANDARD,
                 button -> this.optimizeLore());
         optimize.tooltip(List.of(ItemEditorText.tr("display.lore.optimize.tooltip")));
         optimize.horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(clearWidth));
@@ -228,14 +199,11 @@ public final class DisplayEditorPanel implements EditorPanel {
 
     private void optimizeLore() {
         var session = this.screen.session();
-        List<Component> lines = session.previewStack()
-                .getOrDefault(DataComponents.LORE, ItemLore.EMPTY)
-                .lines();
+        List<Component> lines = session.previewStack().getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines();
         if (lines.size() != session.state().loreLines.size()) return;
         PanelBindings.mutate(this.screen, () -> {
             for (int index = 0; index < lines.size(); index++) {
-                session.state().loreLines.get(index).originalComponent =
-                        TextComponentCompactor.compactIfSmaller(lines.get(index));
+                session.state().loreLines.get(index).originalComponent = TextComponentCompactor.compactIfSmaller(lines.get(index));
             }
         });
     }
@@ -286,8 +254,7 @@ public final class DisplayEditorPanel implements EditorPanel {
         });
     }
 
-    private void preserveOriginalLoreComponent(
-            ItemEditorState.LoreLineDraft draft, List<ItemEditorState.LoreLineDraft> previousLines, int index) {
+    private void preserveOriginalLoreComponent(ItemEditorState.LoreLineDraft draft, List<ItemEditorState.LoreLineDraft> previousLines, int index) {
         if (index >= previousLines.size()) {
             return;
         }
@@ -306,14 +273,11 @@ public final class DisplayEditorPanel implements EditorPanel {
         if (lineCount == 0) {
             return ItemEditorText.str("display.lore.line_count.none");
         }
-        return lineCount == 1
-                ? ItemEditorText.str("display.lore.line_count.one")
-                : ItemEditorText.str("display.lore.line_count.many", lineCount);
+        return lineCount == 1 ? ItemEditorText.str("display.lore.line_count.one") : ItemEditorText.str("display.lore.line_count.many", lineCount);
     }
 
     private RichTextStyle defaultLoreStyle() {
-        return RichTextStyle.fromStyle(
-                Component.empty().withStyle(ChatFormatting.DARK_PURPLE).getStyle());
+        return RichTextStyle.fromStyle(Component.empty().withStyle(ChatFormatting.DARK_PURPLE).getStyle());
     }
 
     private int resolveLoreEditorHeight() {
@@ -329,9 +293,7 @@ public final class DisplayEditorPanel implements EditorPanel {
     private double resolveLoreHeightRatio(int contentHeight, int contentWidth) {
         double ratio = contentHeight >= LORE_HEIGHT_RATIO_THRESHOLD_LARGE
                 ? LORE_HEIGHT_RATIO_LARGE
-                : (contentHeight >= LORE_HEIGHT_RATIO_THRESHOLD_MEDIUM
-                        ? LORE_HEIGHT_RATIO_MEDIUM
-                        : LORE_HEIGHT_RATIO_SMALL);
+                : (contentHeight >= LORE_HEIGHT_RATIO_THRESHOLD_MEDIUM ? LORE_HEIGHT_RATIO_MEDIUM : LORE_HEIGHT_RATIO_SMALL);
         if (contentWidth < LORE_WIDTH_RATIO_PENALTY_THRESHOLD) {
             ratio -= LORE_WIDTH_RATIO_PENALTY;
         }
@@ -343,10 +305,7 @@ public final class DisplayEditorPanel implements EditorPanel {
     }
 
     private enum LoreField implements PanelSearchDeclaration {
-        TITLE("display.lore.title"),
-        IMAGE("display.lore.image_art.button"),
-        RENDER("common.render_objects"),
-        CLEAR("display.lore.clear");
+        TITLE("display.lore.title"), IMAGE("display.lore.image_art.button"), RENDER("common.render_objects"), CLEAR("display.lore.clear");
 
         private final String path;
 

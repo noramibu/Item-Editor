@@ -21,9 +21,7 @@ public final class StorageSizeText {
         if (unitIndex == 0) {
             return ItemEditorText.str("storage.size.bytes", bytes);
         }
-        String display = Math.rint(value) == value
-                ? Long.toString(Math.round(value))
-                : String.format(Locale.ROOT, "%.1f", value);
+        String display = Math.rint(value) == value ? Long.toString(Math.round(value)) : String.format(Locale.ROOT, "%.1f", value);
         return ItemEditorText.str("storage.size.scaled", display, UNIT_NAMES[unitIndex], bytes);
     }
 }

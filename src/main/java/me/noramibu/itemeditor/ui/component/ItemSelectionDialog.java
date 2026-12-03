@@ -17,10 +17,7 @@ public final class ItemSelectionDialog {
         String[] labels = {"common.pick_item_list", "common.pick_storage", "common.cancel"};
         Runnable[] actions = {itemList, storage, cancel};
         for (int i = 0; i < labels.length; i++) {
-            Runnable action = actions[i];
-            dialog.child(UiFactory.button(
-                            ItemEditorText.tr(labels[i]), UiFactory.ButtonTextPreset.STANDARD, button -> action.run())
-                    .horizontalSizing(Sizing.fill(100)));
+            dialog.child(DialogUiUtil.fullWidthButton(labels[i], actions[i]));
         }
         overlay.child(dialog);
         return overlay;
@@ -30,19 +27,12 @@ public final class ItemSelectionDialog {
         int width = DialogUiUtil.dialogWidth(360);
         FlowLayout overlay = DialogUiUtil.overlay();
         FlowLayout dialog = UiFactory.centeredCard(width);
-        dialog.child(
-                UiFactory.title(ItemEditorText.tr("dialog.picked_item.title")).horizontalSizing(Sizing.fill(100)));
+        dialog.child(UiFactory.title(ItemEditorText.tr("dialog.picked_item.title")).horizontalSizing(Sizing.fill(100)));
         dialog.child(UIComponents.item(stack).showOverlay(true).setTooltipFromStack(true));
         dialog.child(UiFactory.muted(stack.getHoverName()).horizontalSizing(Sizing.fill(100)));
-        dialog.child(DialogUiUtil.footerRowByDivisor(
-                width,
-                DialogUiUtil.compactButtons(width, 320),
-                72,
-                120,
-                3,
+        dialog.child(DialogUiUtil.footerRowByDivisor(width, DialogUiUtil.compactButtons(width, 320), 72, 120, 3,
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("common.cancel"), button -> cancel.run()),
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("common.edit").copy().withStyle(ChatFormatting.YELLOW), button -> edit.run()),
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("common.edit").copy().withStyle(ChatFormatting.YELLOW), button -> edit.run()),
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.picked_item.use"), button -> use.run())));
         overlay.child(dialog);
         return overlay;

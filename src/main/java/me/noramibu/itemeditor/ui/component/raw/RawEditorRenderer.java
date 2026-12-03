@@ -4,18 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class RawEditorRenderer {
-    public List<RenderRect> selectionRectangles(
-            RawEditorLayout layout,
-            RawTextDocument.Selection selection,
-            RawEditorTextMeasurer measurer,
-            int contentLeft,
-            int contentWidth,
-            int top,
-            int visibleHeight,
-            int renderedScroll,
-            int horizontalOffset,
-            int lineHeight,
-            int textLineHeight) {
+    public List<RenderRect> selectionRectangles(RawEditorLayout layout, RawTextDocument.Selection selection, RawEditorTextMeasurer measurer, int contentLeft,
+            int contentWidth, int top, int visibleHeight, int renderedScroll, int horizontalOffset, int lineHeight, int textLineHeight) {
         if (selection.empty()) {
             return List.of();
         }
@@ -54,22 +44,9 @@ public final class RawEditorRenderer {
         return rectangles;
     }
 
-    public List<RenderRect> errorUnderlineRectangles(
-            RawEditorLayout layout,
-            RawTextDocument document,
-            RawEditorTextMeasurer measurer,
-            int lineIndex,
-            int columnOneBased,
-            int lengthChars,
-            int contentLeft,
-            int contentWidth,
-            int top,
-            int visibleHeight,
-            int renderedScroll,
-            int horizontalOffset,
-            int lineHeight,
-            int textLineHeight,
-            int underlineHeight) {
+    public List<RenderRect> errorUnderlineRectangles(RawEditorLayout layout, RawTextDocument document, RawEditorTextMeasurer measurer, int lineIndex,
+            int columnOneBased, int lengthChars, int contentLeft, int contentWidth, int top, int visibleHeight, int renderedScroll, int horizontalOffset,
+            int lineHeight, int textLineHeight, int underlineHeight) {
         if (lineIndex < 0 || lineIndex >= document.lineCount() || layout.hiddenLine(lineIndex)) {
             return List.of();
         }

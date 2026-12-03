@@ -10,6 +10,7 @@ import java.util.List;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
+import me.noramibu.itemeditor.ui.component.FieldActionLayout;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
@@ -25,24 +26,13 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 public final class DebugStickSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context,
-                EditorCategory.SPECIAL_DATA,
-                "special.debug_stick.title",
-                "debug-stick",
-                () -> {},
-                Field.values()));
+        var result = new ArrayList<>(
+                SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.debug_stick.title", "debug-stick", () -> {}, Field.values()));
         for (int index = 0; index < context.special().debugStickStates.size(); index++) {
             var draft = context.special().debugStickStates.get(index);
-            result.addAll(SpecialDataSearch.targets(
-                    context,
-                    EditorCategory.SPECIAL_DATA,
-                    List.of(
-                            ItemEditorText.str("special.debug_stick.title"),
-                            ItemEditorText.str("special.debug_stick.entry", index + 1)),
-                    SpecialDataSearch.scope("debug-stick-entry", draft),
-                    () -> {},
-                    EntryField.values()));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA,
+                    List.of(ItemEditorText.str("special.debug_stick.title"), ItemEditorText.str("special.debug_stick.entry", index + 1)),
+                    SpecialDataSearch.scope("debug-stick-entry", draft), () -> {}, EntryField.values()));
         }
         return result;
     }
@@ -63,14 +53,9 @@ public final class DebugStickSpecialDataSection {
         card.id("debug-stick");
         card.child(UiFactory.title(ItemEditorText.tr("special.debug_stick.title")));
 
-        ButtonComponent add = UiFactory.positiveButton(
-                Field.ADD.text(),
-                UiFactory.ButtonTextPreset.STANDARD,
-                button -> context.mutateRefresh(
-                        () -> special.debugStickStates.add(new ItemEditorState.DebugStickStateDraft())));
-        ButtonComponent clear = UiFactory.negativeButton(
-                Field.CLEAR_ALL.text(),
-                UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent add = UiFactory.positiveButton(Field.ADD.text(), UiFactory.ButtonTextPreset.STANDARD,
+                button -> context.mutateRefresh(() -> special.debugStickStates.add(new ItemEditorState.DebugStickStateDraft())));
+        ButtonComponent clear = UiFactory.negativeButton(Field.CLEAR_ALL.text(), UiFactory.ButtonTextPreset.STANDARD,
                 button -> context.mutateRefresh(special.debugStickStates::clear));
         card.child(UiFactory.actionButtonRow(add, clear));
 
@@ -86,17 +71,14 @@ public final class DebugStickSpecialDataSection {
         return card;
     }
 
-    private static FlowLayout buildEntry(
-            SpecialDataPanelContext context, ItemEditorState.SpecialData special, int index, List<String> blockIds) {
+    private static FlowLayout buildEntry(SpecialDataPanelContext context, ItemEditorState.SpecialData special, int index, List<String> blockIds) {
         ItemEditorState.DebugStickStateDraft draft = special.debugStickStates.get(index);
         FlowLayout entry = UiFactory.subCard();
         entry.id(SpecialDataSearch.scope("debug-stick-entry", draft));
-        entry.child(UiFactory.title(ItemEditorText.str("special.debug_stick.entry", index + 1))
-                .shadow(false));
+        entry.child(UiFactory.title(ItemEditorText.str("special.debug_stick.entry", index + 1)).shadow(false));
         entry.child(UiFactory.muted(summary(draft), SUMMARY_WIDTH));
 
-        entry.child(OrderedListControls.actionRow(
-                context, special.debugStickStates, index, ItemEditorState.DebugStickStateDraft::copy));
+        entry.child(OrderedListControls.actionRow(context, special.debugStickStates, index, ItemEditorState.DebugStickStateDraft::copy));
 
         FlowLayout row = usesStackedRows(context) ? UiFactory.column() : UiFactory.row();
         row.gap(ROW_GAP);
@@ -113,59 +95,33 @@ public final class DebugStickSpecialDataSection {
         return entry;
     }
 
-    private static UIComponent blockField(
-            SpecialDataPanelContext context, ItemEditorState.DebugStickStateDraft draft, List<String> blockIds) {
-        FlowLayout row = UiFactory.row();
-        row.gap(ROW_GAP);
-        row.child(UiFactory.textBox(
-                        draft.blockId,
-                        text -> context.mutate(() -> {
-                            draft.blockId = IdFieldNormalizer.normalize(text);
-                            if (!propertyNames(context, draft.blockId).contains(draft.propertyName)) {
-                                draft.propertyName = "";
-                            }
-                        }))
-                .horizontalSizing(Sizing.expand(100)));
-        ButtonComponent button = UiFactory.button(
-                ItemEditorText.tr("common.pick"),
-                UiFactory.ButtonTextPreset.STANDARD,
-                anchor -> context.openSearchablePicker(
-                        EntryField.BLOCK.text().getString(),
-                        "",
-                        blockIds,
-                        id -> id,
-                        id -> context.mutateRefresh(() -> {
-                            draft.blockId = id;
-                            if (!propertyNames(context, id).contains(draft.propertyName)) {
-                                draft.propertyName = "";
-                            }
-                        })));
+    private static UIComponent blockField(SpecialDataPanelContext context, ItemEditorState.DebugStickStateDraft draft, List<String> blockIds) {
+        var input = UiFactory.textBox(draft.blockId, text -> context.mutate(() -> {
+            draft.blockId = IdFieldNormalizer.normalize(text);
+            if (!propertyNames(context, draft.blockId).contains(draft.propertyName)) {
+                draft.propertyName = "";
+            }
+        }));
+        ButtonComponent button = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD,
+                anchor -> context.openSearchablePicker(EntryField.BLOCK.text().getString(), "", blockIds, id -> id, id -> context.mutateRefresh(() -> {
+                    draft.blockId = id;
+                    if (!propertyNames(context, id).contains(draft.propertyName)) {
+                        draft.propertyName = "";
+                    }
+                })));
         button.horizontalSizing(Sizing.fixed(buttonWidth(context)));
-        row.child(button);
+        FlowLayout row = new FieldActionLayout(input, button, 100, buttonWidth(context));
         return UiFactory.field(EntryField.BLOCK.text(), Component.empty(), row);
     }
 
-    private static UIComponent propertyField(
-            SpecialDataPanelContext context, ItemEditorState.DebugStickStateDraft draft) {
-        FlowLayout row = UiFactory.row();
-        row.gap(ROW_GAP);
-        row.child(UiFactory.textBox(
-                        draft.propertyName,
-                        context.bindText(value -> draft.propertyName = value == null ? "" : value.trim()))
-                .horizontalSizing(Sizing.expand(100)));
-        ButtonComponent button = UiFactory.button(
-                ItemEditorText.tr("common.pick"),
-                UiFactory.ButtonTextPreset.STANDARD,
-                anchor -> context.openClearableDropdown(
-                        anchor,
-                        ItemEditorText.tr("common.none"),
-                        () -> context.mutateRefresh(() -> draft.propertyName = ""),
-                        propertyNames(context, draft.blockId),
-                        value -> value,
-                        value -> context.mutateRefresh(() -> draft.propertyName = value)));
+    private static UIComponent propertyField(SpecialDataPanelContext context, ItemEditorState.DebugStickStateDraft draft) {
+        var input = UiFactory.textBox(draft.propertyName, context.bindText(value -> draft.propertyName = value == null ? "" : value.trim()));
+        ButtonComponent button = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD,
+                anchor -> context.openClearableDropdown(anchor, ItemEditorText.tr("common.none"), () -> context.mutateRefresh(() -> draft.propertyName = ""),
+                        propertyNames(context, draft.blockId), value -> value, value -> context.mutateRefresh(() -> draft.propertyName = value)));
         button.active(draft.blockId != null && !draft.blockId.isBlank());
         button.horizontalSizing(Sizing.fixed(buttonWidth(context)));
-        row.child(button);
+        FlowLayout row = new FieldActionLayout(input, button, 100, buttonWidth(context));
         return UiFactory.field(EntryField.PROPERTY.text(), Component.empty(), row);
     }
 
@@ -180,9 +136,7 @@ public final class DebugStickSpecialDataSection {
     }
 
     private static List<String> blockIdsWithProperties(SpecialDataPanelContext context) {
-        return context.registryIds(Registries.BLOCK).stream()
-                .filter(id -> !propertyNames(context, id).isEmpty())
-                .toList();
+        return context.registryIds(Registries.BLOCK).stream().filter(id -> !propertyNames(context, id).isEmpty()).toList();
     }
 
     private static List<String> propertyNames(SpecialDataPanelContext context, String blockId) {
@@ -194,10 +148,7 @@ public final class DebugStickSpecialDataSection {
         if (block == null) {
             return List.of();
         }
-        return block.value().defaultBlockState().getProperties().stream()
-                .map(Property::getName)
-                .sorted(Comparator.naturalOrder())
-                .toList();
+        return block.value().defaultBlockState().getProperties().stream().map(Property::getName).sorted(Comparator.naturalOrder()).toList();
     }
 
     private static int buttonWidth(SpecialDataPanelContext context) {
@@ -209,8 +160,7 @@ public final class DebugStickSpecialDataSection {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        ADD("special.debug_stick.add"),
-        CLEAR_ALL("common.clear_all");
+        ADD("special.debug_stick.add"), CLEAR_ALL("common.clear_all");
 
         private final String key;
 
@@ -224,8 +174,7 @@ public final class DebugStickSpecialDataSection {
     }
 
     private enum EntryField implements SpecialDataSearch.Field {
-        BLOCK("special.debug_stick.block"),
-        PROPERTY("special.debug_stick.property");
+        BLOCK("special.debug_stick.block"), PROPERTY("special.debug_stick.property");
 
         private final String key;
 

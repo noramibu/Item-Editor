@@ -9,8 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 public final class ImageArtGenerationService implements AutoCloseable {
-    private static final ScheduledThreadPoolExecutor WORKER =
-            new ScheduledThreadPoolExecutor(1, AsyncDispatchUtil.daemonThreadFactory("itemeditor-image-art"));
+    private static final ScheduledThreadPoolExecutor WORKER = new ScheduledThreadPoolExecutor(1, AsyncDispatchUtil.daemonThreadFactory("itemeditor-image-art"));
 
     static {
         WORKER.setRemoveOnCancelPolicy(true);
@@ -31,36 +30,28 @@ public final class ImageArtGenerationService implements AutoCloseable {
         pending = null;
     }
 
-    public void request(
-            LoreImageArtUtil.Generator generator,
-            int width,
-            LoreImageArtUtil.Options options,
-            boolean textDisplay,
-            Consumer<Result> onResult,
+    public void request(LoreImageArtUtil.Generator generator, int width, LoreImageArtUtil.Options options, boolean textDisplay, Consumer<Result> onResult,
             Consumer<RuntimeException> onError) {
         cancel();
         if (closed) return;
         long request = version.get();
-        pending = WORKER.schedule(
-                () -> {
-                    try {
-                        var art = generator.generate(width, options);
-                        if (request != version.get()) return;
-                        int length = art.serializedLength();
-                        if (request != version.get()) return;
-                        long nbtUsage = textDisplay ? art.textDisplayNbtUsage() : 0;
-                        delivery.execute(() -> {
-                            if (request == version.get()) onResult.accept(new Result(art, length, nbtUsage));
-                        });
-                    } catch (CancellationException ignored) {
-                    } catch (RuntimeException failure) {
-                        delivery.execute(() -> {
-                            if (request == version.get()) onError.accept(failure);
-                        });
-                    }
-                },
-                200,
-                TimeUnit.MILLISECONDS);
+        pending = WORKER.schedule(() -> {
+            try {
+                var art = generator.generate(width, options);
+                if (request != version.get()) return;
+                int length = art.serializedLength();
+                if (request != version.get()) return;
+                long nbtUsage = textDisplay ? art.textDisplayNbtUsage() : 0;
+                delivery.execute(() -> {
+                    if (request == version.get()) onResult.accept(new Result(art, length, nbtUsage));
+                });
+            } catch (CancellationException ignored) {
+            } catch (RuntimeException failure) {
+                delivery.execute(() -> {
+                    if (request == version.get()) onError.accept(failure);
+                });
+            }
+        }, 200, TimeUnit.MILLISECONDS);
     }
 
     @Override

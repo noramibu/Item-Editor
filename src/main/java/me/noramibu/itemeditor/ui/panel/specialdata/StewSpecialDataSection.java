@@ -23,20 +23,12 @@ public final class StewSpecialDataSection {
     private static final SpecialDataSearch.Field ADD_EFFECT = () -> "special.stew.add_effect";
 
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, "special.stew.title", "stew", () -> {}, ADD_EFFECT));
+        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.stew.title", "stew", () -> {}, ADD_EFFECT));
         for (int index = 0; index < context.special().stewEffects.size(); index++) {
             var draft = context.special().stewEffects.get(index);
-            result.addAll(SpecialDataSearch.targets(
-                    context,
-                    EditorCategory.SPECIAL_DATA,
-                    List.of(
-                            ItemEditorText.str("special.stew.title"),
-                            ItemEditorText.str("special.stew.effect", index + 1)),
-                    SpecialDataSearch.scope("stew-effect", draft),
-                    () -> {},
-                    EffectFieldLayoutUtil.Field.EFFECT_ID,
-                    EffectFieldLayoutUtil.Field.DURATION));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA,
+                    List.of(ItemEditorText.str("special.stew.title"), ItemEditorText.str("special.stew.effect", index + 1)),
+                    SpecialDataSearch.scope("stew-effect", draft), () -> {}, EffectFieldLayoutUtil.Field.EFFECT_ID, EffectFieldLayoutUtil.Field.DURATION));
         }
         return result;
     }
@@ -49,8 +41,7 @@ public final class StewSpecialDataSection {
 
     public static FlowLayout build(SpecialDataPanelContext context) {
         ItemEditorState.SpecialData special = context.special();
-        Registry<MobEffect> effectRegistry =
-                context.screen().session().registryAccess().lookupOrThrow(Registries.MOB_EFFECT);
+        Registry<MobEffect> effectRegistry = context.screen().session().registryAccess().lookupOrThrow(Registries.MOB_EFFECT);
         List<String> effectIds = RegistryUtil.ids(effectRegistry);
 
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.stew.title"), Component.empty());
@@ -60,33 +51,20 @@ public final class StewSpecialDataSection {
         for (int index = 0; index < special.stewEffects.size(); index++) {
             int currentIndex = index;
             ItemEditorState.SuspiciousStewEffectDraft draft = special.stewEffects.get(currentIndex);
-            FlowLayout row = context.createRemovableCard(
-                    ItemEditorText.tr("special.stew.effect", index + 1),
-                    () -> special.stewEffects.remove(currentIndex));
+            FlowLayout row = context.createRemovableCard(ItemEditorText.tr("special.stew.effect", index + 1), () -> special.stewEffects.remove(currentIndex));
 
             row.id(SpecialDataSearch.scope("stew-effect", draft));
-            row.child(EffectFieldLayoutUtil.buildEffectFields(
-                    context,
-                    effectIds,
-                    draft.effectId,
-                    id -> context.mutateRefresh(() -> draft.effectId = id),
-                    draft.duration,
-                    context.bindText(value -> draft.duration = value),
-                    null,
-                    null));
+            row.child(EffectFieldLayoutUtil.buildEffectFields(context, effectIds, draft.effectId, id -> context.mutateRefresh(() -> draft.effectId = id),
+                    draft.duration, context.bindText(value -> draft.duration = value), null, null));
             section.child(row);
         }
         return section;
     }
 
-    private static ButtonComponent addStewEffectButton(
-            SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
+    private static ButtonComponent addStewEffectButton(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
         Component label = ADD_EFFECT.text();
-        ButtonComponent button = UiFactory.positiveButton(
-                label,
-                UiFactory.ButtonTextPreset.STANDARD,
-                ignored -> context.mutateRefresh(
-                        () -> special.stewEffects.add(new ItemEditorState.SuspiciousStewEffectDraft())));
+        ButtonComponent button = UiFactory.positiveButton(label, UiFactory.ButtonTextPreset.STANDARD,
+                ignored -> context.mutateRefresh(() -> special.stewEffects.add(new ItemEditorState.SuspiciousStewEffectDraft())));
         button.tooltip(List.of(label));
         button.horizontalSizing(Sizing.fill(100));
         return button;

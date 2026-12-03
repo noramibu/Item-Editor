@@ -27,51 +27,27 @@ public final class ColorTokenListEditor {
 
     private ColorTokenListEditor() {}
 
-    public static FlowLayout buildField(
-            Component label,
-            Component helpText,
-            String historyKey,
-            Supplier<String> currentValueSupplier,
-            Consumer<String> setter,
-            int fallbackColor,
-            int availableWidth,
-            Consumer<Runnable> mutateRefresh,
-            BiConsumer<Integer, IntConsumer> openColorPicker,
+    public static FlowLayout buildField(Component label, Component helpText, String historyKey, Supplier<String> currentValueSupplier, Consumer<String> setter,
+            int fallbackColor, int availableWidth, Consumer<Runnable> mutateRefresh, BiConsumer<Integer, IntConsumer> openColorPicker,
             Function<Integer, Component> chipTooltip) {
         int rowGap = Math.max(1, UiFactory.scaleProfile().spacing());
-        int requiredInlineWidth = INPUT_FIELD_WIDTH + PICK_BUTTON_WIDTH + REMOVE_BUTTON_WIDTH + (rowGap * 2);
-        boolean compactLayout = availableWidth < UiFactory.scaledPixels(requiredInlineWidth);
-        FlowLayout field = UiFactory.field(label, helpText, UiFactory.column());
-        FlowLayout content = (FlowLayout) field.children().getLast();
-        content.clearChildren();
+        FlowLayout content = UiFactory.column();
 
         String currentRaw = currentValueSupplier.get();
-        FlowLayout inputRow = compactLayout ? UiFactory.column() : UiFactory.row();
-        inputRow.child(UiFactory.persistTextHistory(
-                historyKey,
-                UiFactory.textBox(currentRaw, value -> mutateRefresh.accept(() -> setter.accept(value)))
-                        .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(INPUT_FIELD_WIDTH))));
+        var input = UiFactory.persistTextHistory(historyKey, UiFactory.textBox(currentRaw, value -> mutateRefresh.accept(() -> setter.accept(value))));
 
         int selectedColor = firstColorOrDefault(currentRaw, fallbackColor);
-        ButtonComponent pickButton = UiFactory.button(
-                ItemEditorText.tr("common.pick").copy().withColor(selectedColor),
-                UiFactory.ButtonTextPreset.STANDARD,
-                button -> openColorPicker.accept(
-                        firstColorOrDefault(currentValueSupplier.get(), fallbackColor),
-                        color -> mutateRefresh.accept(() ->
-                                setter.accept(appendColor(currentValueSupplier.get(), ValidationUtil.toHex(color))))));
-        pickButton.horizontalSizing(compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(PICK_BUTTON_WIDTH));
-        inputRow.child(pickButton);
+        ButtonComponent pickButton = UiFactory.button(ItemEditorText.tr("common.pick").copy().withColor(selectedColor), UiFactory.ButtonTextPreset.STANDARD,
+                button -> openColorPicker.accept(firstColorOrDefault(currentValueSupplier.get(), fallbackColor),
+                        color -> mutateRefresh.accept(() -> setter.accept(appendColor(currentValueSupplier.get(), ValidationUtil.toHex(color))))));
+        pickButton.horizontalSizing(resolveBoundedButtonSizing(PICK_BUTTON_WIDTH));
 
-        ButtonComponent removeButton = UiFactory.button(
-                ItemEditorText.tr("common.remove"),
-                UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent removeButton = UiFactory.button(ItemEditorText.tr("common.remove"), UiFactory.ButtonTextPreset.STANDARD,
                 button -> mutateRefresh.accept(() -> setter.accept(removeLastColor(currentValueSupplier.get()))));
-        removeButton.horizontalSizing(
-                compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(REMOVE_BUTTON_WIDTH));
-        inputRow.child(removeButton);
+        removeButton.horizontalSizing(resolveBoundedButtonSizing(REMOVE_BUTTON_WIDTH));
 
-        content.child(inputRow);
+        content.child(new FieldActionLayout(input, UiFactory.packedActionButtonRow(pickButton, removeButton), INPUT_FIELD_WIDTH,
+                PICK_BUTTON_WIDTH + REMOVE_BUTTON_WIDTH + rowGap));
 
         List<String> colorTokens = splitColorTokens(currentRaw);
         if (!colorTokens.isEmpty()) {
@@ -83,61 +59,36 @@ public final class ColorTokenListEditor {
                 Integer parsed = ValidationUtil.tryParseHexColor(token);
                 int displayColor = parsed == null ? fallbackColor : parsed;
 
-                FlowLayout chipRow = compactLayout ? UiFactory.column() : UiFactory.row();
-                ButtonComponent handle = UiFactory.button(
-                        ItemEditorText.tr("special.firework.color_handle"),
-                        UiFactory.ButtonTextPreset.STANDARD,
+                ButtonComponent handle = UiFactory.button(ItemEditorText.tr("special.firework.color_handle"), UiFactory.ButtonTextPreset.STANDARD,
                         button -> {});
-                handle.horizontalSizing(
-                        compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(HANDLE_BUTTON_WIDTH));
+                handle.horizontalSizing(resolveBoundedButtonSizing(HANDLE_BUTTON_WIDTH));
                 handle.active(false);
-                chipRow.child(handle);
 
-                ButtonComponent moveLeft = UiFactory.button(
-                        ItemEditorText.tr("special.firework.color_move_left"),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        button -> mutateRefresh.accept(() -> setter.accept(
-                                moveColorToken(currentValueSupplier.get(), currentIndex, currentIndex - 1))));
-                moveLeft.horizontalSizing(
-                        compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(MOVE_BUTTON_WIDTH));
+                ButtonComponent moveLeft = UiFactory.button(ItemEditorText.tr("special.firework.color_move_left"), UiFactory.ButtonTextPreset.STANDARD,
+                        button -> mutateRefresh.accept(() -> setter.accept(moveColorToken(currentValueSupplier.get(), currentIndex, currentIndex - 1))));
+                moveLeft.horizontalSizing(resolveBoundedButtonSizing(MOVE_BUTTON_WIDTH));
                 moveLeft.active(currentIndex > 0);
-                chipRow.child(moveLeft);
 
-                ButtonComponent moveRight = UiFactory.button(
-                        ItemEditorText.tr("special.firework.color_move_right"),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        button -> mutateRefresh.accept(() -> setter.accept(
-                                moveColorToken(currentValueSupplier.get(), currentIndex, currentIndex + 1))));
-                moveRight.horizontalSizing(
-                        compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(MOVE_BUTTON_WIDTH));
+                ButtonComponent moveRight = UiFactory.button(ItemEditorText.tr("special.firework.color_move_right"), UiFactory.ButtonTextPreset.STANDARD,
+                        button -> mutateRefresh.accept(() -> setter.accept(moveColorToken(currentValueSupplier.get(), currentIndex, currentIndex + 1))));
+                moveRight.horizontalSizing(resolveBoundedButtonSizing(MOVE_BUTTON_WIDTH));
                 moveRight.active(currentIndex < colorTokens.size() - 1);
-                chipRow.child(moveRight);
 
-                ButtonComponent chip = UiFactory.button(
-                        Component.literal(ValidationUtil.toHex(displayColor)).withColor(displayColor),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        button -> openColorPicker.accept(
-                                displayColor,
-                                color -> mutateRefresh.accept(() -> setter.accept(replaceColorAt(
-                                        currentValueSupplier.get(), currentIndex, ValidationUtil.toHex(color))))));
-                chip.horizontalSizing(compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(CHIP_BUTTON_WIDTH));
+                ButtonComponent chip = UiFactory.button(Component.literal(ValidationUtil.toHex(displayColor)).withColor(displayColor),
+                        UiFactory.ButtonTextPreset.STANDARD, button -> openColorPicker.accept(displayColor, color -> mutateRefresh
+                                .accept(() -> setter.accept(replaceColorAt(currentValueSupplier.get(), currentIndex, ValidationUtil.toHex(color))))));
+                chip.horizontalSizing(resolveBoundedButtonSizing(CHIP_BUTTON_WIDTH));
                 chip.tooltip(List.of(chipTooltip.apply(currentIndex)));
-                chipRow.child(chip);
 
-                ButtonComponent removeChip = UiFactory.button(
-                        ItemEditorText.tr("common.remove"),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        button -> mutateRefresh.accept(
-                                () -> setter.accept(removeColorAt(currentValueSupplier.get(), currentIndex))));
-                removeChip.horizontalSizing(
-                        compactLayout ? Sizing.fill(100) : resolveBoundedButtonSizing(REMOVE_CHIP_BUTTON_WIDTH));
-                chipRow.child(removeChip);
-                chips.child(chipRow);
+                ButtonComponent removeChip = UiFactory.button(ItemEditorText.tr("common.remove"), UiFactory.ButtonTextPreset.STANDARD,
+                        button -> mutateRefresh.accept(() -> setter.accept(removeColorAt(currentValueSupplier.get(), currentIndex))));
+                removeChip.horizontalSizing(resolveBoundedButtonSizing(REMOVE_CHIP_BUTTON_WIDTH));
+                chips.child(UiFactory.packedActionButtonRow(handle, moveLeft, moveRight, chip, removeChip));
             }
             content.child(chips);
         }
 
-        return field;
+        return UiFactory.field(label, helpText, content);
     }
 
     public static int firstColorOrDefault(String raw, int fallbackColor) {

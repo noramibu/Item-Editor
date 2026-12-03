@@ -9,7 +9,7 @@ public record RawEditorPreparedText(String text, int[] lineStarts, List<Fold> fo
 
     public RawEditorPreparedText {
         text = text == null ? "" : text;
-        lineStarts = lineStarts == null || lineStarts.length == 0 ? new int[] {0} : lineStarts;
+        lineStarts = lineStarts == null || lineStarts.length == 0 ? new int[]{0} : lineStarts;
         folds = folds == null ? List.of() : List.copyOf(folds);
     }
 

@@ -48,8 +48,7 @@ import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
 
 public final class EntityTagValues {
     private static final Set<String> ITEM_FIELDS = Set.of("Item", "item", "weapon", "FireworksItem");
-    private static final Set<String> BLOCK_FIELDS =
-            Set.of("inBlockState", "carriedBlockState", "DisplayState", "BlockState", "block_state");
+    private static final Set<String> BLOCK_FIELDS = Set.of("inBlockState", "carriedBlockState", "DisplayState", "BlockState", "block_state");
 
     public record Choice(String value, String label) {}
 
@@ -69,8 +68,7 @@ public final class EntityTagValues {
     }
 
     public static boolean isPackInventory(String entityId) {
-        return Set.of("minecraft:donkey", "minecraft:mule", "minecraft:llama", "minecraft:trader_llama")
-                .contains(entityId);
+        return Set.of("minecraft:donkey", "minecraft:mule", "minecraft:llama", "minecraft:trader_llama").contains(entityId);
     }
 
     public static int inventorySize(String entityId, CompoundTag entity) {
@@ -101,41 +99,34 @@ public final class EntityTagValues {
     }
 
     static void validate(String entityId, String key, Tag value, CompoundTag original, RegistryAccess registries) {
-        Codec<?> codec =
-                switch (key) {
-                    case "Item", "item", "weapon", "FireworksItem" -> ItemStack.CODEC;
-                    case "Items", "Inventory" -> ItemStack.CODEC.listOf();
-                    case "inBlockState", "carriedBlockState", "DisplayState", "BlockState", "block_state" ->
-                        BlockState.CODEC;
-                    case "profile" -> ResolvableProfile.CODEC;
-                    case "potion_contents" -> PotionContents.CODEC;
-                    case "stew_effects" -> SuspiciousStewEffects.CODEC;
-                    case "Gossips" -> GossipContainer.CODEC;
-                    case "Offers" -> MerchantOffers.CODEC;
-                    case "listener" -> VibrationSystem.Data.CODEC;
-                    case "anger" -> AngerManagement.codec(entity -> true);
-                    case "description", "LastOutput" -> ComponentSerialization.CODEC;
-                    default -> null;
-                };
+        Codec<?> codec = switch (key) {
+            case "Item", "item", "weapon", "FireworksItem" -> ItemStack.CODEC;
+            case "Items", "Inventory" -> ItemStack.CODEC.listOf();
+            case "inBlockState", "carriedBlockState", "DisplayState", "BlockState", "block_state" -> BlockState.CODEC;
+            case "profile" -> ResolvableProfile.CODEC;
+            case "potion_contents" -> PotionContents.CODEC;
+            case "stew_effects" -> SuspiciousStewEffects.CODEC;
+            case "Gossips" -> GossipContainer.CODEC;
+            case "Offers" -> MerchantOffers.CODEC;
+            case "listener" -> VibrationSystem.Data.CODEC;
+            case "anger" -> AngerManagement.codec(entity -> true);
+            case "description", "LastOutput" -> ComponentSerialization.CODEC;
+            default -> null;
+        };
         var ops = registries.createSerializationContext(NbtOps.INSTANCE);
         if (codec != null) codec.parse(ops, value).getOrThrow();
         if (key.equals("Brain")) {
             CompoundTag brain = (CompoundTag) value;
-            if (brain.contains("memories") && !(brain.get("memories") instanceof CompoundTag))
-                throw new IllegalArgumentException();
+            if (brain.contains("memories") && !(brain.get("memories") instanceof CompoundTag)) throw new IllegalArgumentException();
             validate(entityId, "Brain.memories", brain.getCompoundOrEmpty("memories"), original, registries);
         }
         if (isBlock(key)) {
             CompoundTag tag = (CompoundTag) value;
-            var block = BuiltInRegistries.BLOCK
-                    .getOptional(Identifier.parse(tag.getStringOr("Name", "")))
-                    .orElseThrow();
+            var block = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(tag.getStringOr("Name", ""))).orElseThrow();
             CompoundTag properties = tag.getCompoundOrEmpty("Properties");
             for (String name : properties.keySet()) {
                 var property = block.getStateDefinition().getProperty(name);
-                if (property == null
-                        || property.getValue(properties.getStringOr(name, "")).isEmpty())
-                    throw new IllegalArgumentException();
+                if (property == null || property.getValue(properties.getStringOr(name, "")).isEmpty()) throw new IllegalArgumentException();
             }
         }
         if (key.equals("attack") || key.equals("interaction")) {
@@ -150,24 +141,15 @@ public final class EntityTagValues {
         }
         if (key.equals("hidden_layers")) {
             if (!(value instanceof ListTag layers)) throw new IllegalArgumentException();
-            Set<String> parts = Arrays.stream(PlayerModelPart.values())
-                    .map(PlayerModelPart::getSerializedName)
-                    .collect(Collectors.toSet());
+            Set<String> parts = Arrays.stream(PlayerModelPart.values()).map(PlayerModelPart::getSerializedName).collect(Collectors.toSet());
             for (Tag part : layers)
-                if (!(part instanceof StringTag(String name)) || !parts.contains(name))
-                    throw new IllegalArgumentException();
+                if (!(part instanceof StringTag(String name)) || !parts.contains(name)) throw new IllegalArgumentException();
         }
         if (key.equals("Brain.memories")) {
             CompoundTag memories = (CompoundTag) value;
             for (String name : memories.keySet()) {
-                if (Objects.equals(
-                        memories.get(name),
-                        original.getCompoundOrEmpty("Brain")
-                                .getCompoundOrEmpty("memories")
-                                .get(name))) continue;
-                var module = BuiltInRegistries.MEMORY_MODULE_TYPE
-                        .getOptional(Identifier.parse(name))
-                        .orElseThrow();
+                if (Objects.equals(memories.get(name), original.getCompoundOrEmpty("Brain").getCompoundOrEmpty("memories").get(name))) continue;
+                var module = BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(Identifier.parse(name)).orElseThrow();
                 module.getCodec().orElseThrow().parse(ops, memories.get(name)).getOrThrow();
             }
         }
@@ -180,41 +162,29 @@ public final class EntityTagValues {
         }
         if (key.equals("LootTable") || key.equals("DeathLootTable")) Identifier.parse(((StringTag) value).value());
         if (value instanceof NumericTag number) {
-            double min =
-                    switch (key) {
-                        case "Strength", "Count" -> 1;
-                        case "Temper",
-                                "PuffState",
-                                "Peek",
-                                "AttachFace",
-                                "facing",
-                                "size",
-                                "Size",
-                                "explosion_power",
-                                "Radius",
-                                "potion_duration_scale" -> 0;
-                        case "DrownedConversionTime", "InWaterTime", "StrayConversionTime", "ConversionTime" -> -1;
-                        default -> -Double.MAX_VALUE;
-                    };
-            double max =
-                    switch (key) {
-                        case "Strength", "AttachFace" -> 5;
-                        case "PuffState" -> 2;
-                        case "facing" -> 3;
-                        case "Temper" ->
-                            Set.of("minecraft:llama", "minecraft:trader_llama").contains(entityId) ? 30 : 100;
-                        case "Peek" -> 100;
-                        case "size" -> 64;
-                        case "explosion_power" -> 128;
-                        default -> Double.MAX_VALUE;
-                    };
+            double min = switch (key) {
+                case "Strength", "Count" -> 1;
+                case "current_impulse_context_reset_grace_time" -> 0;
+                case "Temper", "PuffState", "Peek", "AttachFace", "facing", "size", "Size", "explosion_power", "Radius", "potion_duration_scale" -> 0;
+                case "DrownedConversionTime", "InWaterTime", "StrayConversionTime", "ConversionTime" -> -1;
+                default -> -Double.MAX_VALUE;
+            };
+            double max = switch (key) {
+                case "Strength", "AttachFace" -> 5;
+                case "PuffState" -> 2;
+                case "facing" -> 3;
+                case "Temper" -> Set.of("minecraft:llama", "minecraft:trader_llama").contains(entityId) ? 30 : 100;
+                case "Peek" -> 100;
+                case "size" -> 64;
+                case "explosion_power" -> 128;
+                default -> Double.MAX_VALUE;
+            };
             if (number.doubleValue() < min || number.doubleValue() > max) throw new IllegalArgumentException();
         }
         if (key.equals("Motion")) {
             if (!(value instanceof ListTag motion)) throw new IllegalArgumentException();
             for (Tag entry : motion)
-                if (!(entry instanceof NumericTag number) || Math.abs(number.doubleValue()) > 10)
-                    throw new IllegalArgumentException();
+                if (!(entry instanceof NumericTag number) || Math.abs(number.doubleValue()) > 10) throw new IllegalArgumentException();
         }
     }
 
@@ -224,47 +194,25 @@ public final class EntityTagValues {
             case "MainGene", "HiddenGene" -> named(Panda.Gene.values());
             case "weather_state" -> named(WeatheringCopper.WeatherState.values());
             case "main_hand" -> named(HumanoidArm.values());
-            case "pose" ->
-                named(Arrays.stream(Pose.values())
-                        .filter(pose -> Mannequin.POSE_CODEC
-                                .parse(NbtOps.INSTANCE, StringTag.valueOf(pose.getSerializedName()))
-                                .result()
-                                .isPresent())
-                        .toArray(Pose[]::new));
-            case "pickup" ->
-                Arrays.stream(AbstractArrow.Pickup.values())
-                        .map(value -> new Choice(Integer.toString(value.ordinal()), value.name()))
-                        .toList();
-            case "DragonPhase" ->
-                IntStream.range(0, EnderDragonPhase.getCount())
-                        .mapToObj(EnderDragonPhase::getById)
-                        .map(value -> new Choice(Integer.toString(value.getId()), value.toString()))
-                        .toList();
-            case "facing" ->
-                Arrays.stream(Direction.values())
-                        .filter(direction -> direction.getAxis().isHorizontal())
-                        .map(direction ->
-                                new Choice(Integer.toString(direction.get2DDataValue()), direction.getSerializedName()))
-                        .toList();
-            case "AttachFace" ->
-                Arrays.stream(Direction.values())
-                        .map(direction ->
-                                new Choice(Integer.toString(direction.get3DDataValue()), direction.getSerializedName()))
-                        .toList();
-            case "Variant" ->
-                Arrays.stream(Variant.values())
-                        .flatMap(color -> Arrays.stream(Markings.values())
-                                .map(marking -> new Choice(
-                                        Integer.toString(color.getId() | marking.getId() << 8),
-                                        color.getSerializedName() + " / " + marking.name())))
-                        .toList();
+            case "pose" -> named(Arrays.stream(Pose.values())
+                    .filter(pose -> Mannequin.POSE_CODEC.parse(NbtOps.INSTANCE, StringTag.valueOf(pose.getSerializedName())).result().isPresent())
+                    .toArray(Pose[]::new));
+            case "pickup" -> Arrays.stream(AbstractArrow.Pickup.values()).map(value -> new Choice(Integer.toString(value.ordinal()), value.name())).toList();
+            case "DragonPhase" -> IntStream.range(0, EnderDragonPhase.getCount()).mapToObj(EnderDragonPhase::getById)
+                    .map(value -> new Choice(Integer.toString(value.getId()), value.toString())).toList();
+            case "facing" -> Arrays.stream(Direction.values()).filter(direction -> direction.getAxis().isHorizontal())
+                    .map(direction -> new Choice(Integer.toString(direction.get2DDataValue()), direction.getSerializedName())).toList();
+            case "AttachFace" -> Arrays.stream(Direction.values())
+                    .map(direction -> new Choice(Integer.toString(direction.get3DDataValue()), direction.getSerializedName())).toList();
+            case "Variant" -> Arrays.stream(Variant.values())
+                    .flatMap(color -> Arrays.stream(Markings.values()).map(
+                            marking -> new Choice(Integer.toString(color.getId() | marking.getId() << 8), color.getSerializedName() + " / " + marking.name())))
+                    .toList();
             default -> List.of();
         };
     }
 
     private static List<Choice> named(StringRepresentable[] values) {
-        return Arrays.stream(values)
-                .map(value -> new Choice(value.getSerializedName(), value.getSerializedName()))
-                .toList();
+        return Arrays.stream(values).map(value -> new Choice(value.getSerializedName(), value.getSerializedName())).toList();
     }
 }

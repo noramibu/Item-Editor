@@ -10,21 +10,13 @@ import net.minecraft.world.item.ItemStack;
 
 public final class RawValidationAsyncService {
 
-    private static final ExecutorService PARSE_EXECUTOR =
-            AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-validate-parse");
-    private static final ExecutorService HEAVY_EXECUTOR =
-            AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-validate-heavy");
+    private static final ExecutorService PARSE_EXECUTOR = AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-validate-parse");
+    private static final ExecutorService HEAVY_EXECUTOR = AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-validate-heavy");
 
     private final AtomicLong requestVersion = new AtomicLong();
 
-    public void requestTwoPhase(
-            String rawText,
-            ItemStack originalStack,
-            RegistryAccess registryAccess,
-            long parseIdleDelayMs,
-            long heavyIdleDelayMs,
-            Consumer<ParsePhaseResult> onParseResult,
-            Consumer<Result> onHeavyResult) {
+    public void requestTwoPhase(String rawText, ItemStack originalStack, RegistryAccess registryAccess, long parseIdleDelayMs, long heavyIdleDelayMs,
+            Consumer<ParsePhaseResult> onParseResult, Consumer<Result> onHeavyResult) {
         String safeText = rawText == null ? "" : rawText;
         long parseIdleDelay = Math.max(0L, parseIdleDelayMs);
         long idleDelay = Math.max(0L, heavyIdleDelayMs);
@@ -33,17 +25,16 @@ public final class RawValidationAsyncService {
 
         long requestId = this.requestVersion.incrementAndGet();
 
-        CompletableFuture<ParsePhaseResult> parseFuture = CompletableFuture.supplyAsync(
-                () -> this.computeParseWithIdle(requestId, safeText, registryAccess, parseIdleDelay), PARSE_EXECUTOR);
+        CompletableFuture<ParsePhaseResult> parseFuture = CompletableFuture
+                .supplyAsync(() -> this.computeParseWithIdle(requestId, safeText, registryAccess, parseIdleDelay), PARSE_EXECUTOR);
         AsyncDispatchUtil.deliverIfLatest(parseFuture, this.requestVersion, requestId, result -> {
             if (result != null) {
                 parseConsumer.accept(result);
             }
         });
 
-        CompletableFuture<Result> heavyFuture = CompletableFuture.supplyAsync(
-                () -> this.computeHeavyWithIdle(requestId, originalStack, registryAccess, idleDelay, parseFuture),
-                HEAVY_EXECUTOR);
+        CompletableFuture<Result> heavyFuture = CompletableFuture
+                .supplyAsync(() -> this.computeHeavyWithIdle(requestId, originalStack, registryAccess, idleDelay, parseFuture), HEAVY_EXECUTOR);
         AsyncDispatchUtil.deliverIfLatest(heavyFuture, this.requestVersion, requestId, result -> {
             if (result != null) {
                 heavyConsumer.accept(result);
@@ -51,8 +42,7 @@ public final class RawValidationAsyncService {
         });
     }
 
-    private ParsePhaseResult computeParseWithIdle(
-            long requestId, String rawText, RegistryAccess registryAccess, long idleDelayMs) {
+    private ParsePhaseResult computeParseWithIdle(long requestId, String rawText, RegistryAccess registryAccess, long idleDelayMs) {
         if (this.cancelledBeforeIdle(requestId, idleDelayMs, 40L)) {
             return null;
         }
@@ -61,19 +51,10 @@ public final class RawValidationAsyncService {
         if (!parsed.success()) {
             return new ParsePhaseResult(false, parsed.error(), parsed.line(), parsed.column(), null);
         }
-        return new ParsePhaseResult(
-                true,
-                null,
-                -1,
-                -1,
-                parsed.stack() == null ? null : parsed.stack().copy());
+        return new ParsePhaseResult(true, null, -1, -1, parsed.stack() == null ? null : parsed.stack().copy());
     }
 
-    private Result computeHeavyWithIdle(
-            long requestId,
-            ItemStack originalStack,
-            RegistryAccess registryAccess,
-            long idleDelayMs,
+    private Result computeHeavyWithIdle(long requestId, ItemStack originalStack, RegistryAccess registryAccess, long idleDelayMs,
             CompletableFuture<ParsePhaseResult> parseFuture) {
         if (this.cancelledBeforeIdle(requestId, idleDelayMs, 50L)) {
             return null;
@@ -100,13 +81,7 @@ public final class RawValidationAsyncService {
 
         ItemStack safeOriginal = originalStack == null ? ItemStack.EMPTY : originalStack.copy();
         ItemComponentDiffUtil.Result diff = ItemComponentDiffUtil.diff(safeOriginal, parsedStack, registryAccess);
-        return new Result(
-                true,
-                null,
-                -1,
-                -1,
-                diff.error(),
-                diff.error() == null ? diff.entries().size() : 0);
+        return new Result(true, null, -1, -1, diff.error(), diff.error() == null ? diff.entries().size() : 0);
     }
 
     private boolean cancelledBeforeIdle(long requestId, long idleDelayMs, long maxSleepMs) {

@@ -15,22 +15,28 @@ final class TrimSpecialDataApplier extends AbstractPreviewApplierSupport impleme
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (Objects.equals(context.special().trimMaterialId, context.baselineSpecial().trimMaterialId)
-                && Objects.equals(context.special().trimPatternId, context.baselineSpecial().trimPatternId)) {
+        boolean materialUnchanged = Objects.equals(context.special().trimMaterialId, context.baselineSpecial().trimMaterialId);
+        boolean patternUnchanged = Objects.equals(context.special().trimPatternId, context.baselineSpecial().trimPatternId);
+        if (materialUnchanged && patternUnchanged) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.TRIM);
             return;
         }
 
-        if (context.special().trimMaterialId.isBlank()
-                || context.special().trimPatternId.isBlank()) {
+        ArmorTrim original = context.originalStack().get(DataComponents.TRIM);
+        if (context.special().trimMaterialId.isBlank() && (original == null || !materialUnchanged)
+                || context.special().trimPatternId.isBlank() && (original == null || !patternUnchanged)) {
             this.clearToPrototype(context.previewStack(), DataComponents.TRIM);
             return;
         }
 
         var materialRegistry = context.registryAccess().lookupOrThrow(Registries.TRIM_MATERIAL);
         var patternRegistry = context.registryAccess().lookupOrThrow(Registries.TRIM_PATTERN);
-        Holder<TrimMaterial> material = RegistryUtil.resolveHolder(materialRegistry, context.special().trimMaterialId);
-        Holder<TrimPattern> pattern = RegistryUtil.resolveHolder(patternRegistry, context.special().trimPatternId);
+        Holder<TrimMaterial> material = original != null && materialUnchanged
+                ? original.material()
+                : RegistryUtil.resolveHolder(materialRegistry, context.special().trimMaterialId);
+        Holder<TrimPattern> pattern = original != null && patternUnchanged
+                ? original.pattern()
+                : RegistryUtil.resolveHolder(patternRegistry, context.special().trimPatternId);
         if (material == null || pattern == null) {
             context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.trim")));
             return;

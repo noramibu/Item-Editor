@@ -1,103 +1,50 @@
 package me.noramibu.itemeditor.storage;
 
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
-import net.minecraft.world.item.ItemStack;
 
 final class SavedItemRuntimeCaches {
 
-    private final Map<Integer, Map<String, ItemStack>> decodedTagMemoCache;
-    private final Map<Object, CachedPage> hotPageCache;
-    private final ReentrantReadWriteLock decodeMemoLock = new ReentrantReadWriteLock();
-    private final Object hotPageCacheLock = new Object();
+    private final StorageMemoryCache<SavedChunkCodec.DecodeKey, StoredItem> decodedTagMemoCache;
+    private final StorageMemoryCache<Object, CachedPage> hotPageCache;
 
     SavedItemRuntimeCaches(int decodeMemoSize, int hotPageSize) {
-        this.decodedTagMemoCache = lruCache(decodeMemoSize);
-        this.hotPageCache = lruCache(hotPageSize);
+        this.decodedTagMemoCache = new StorageMemoryCache<>(decodeMemoSize, StorageMemoryCache.budget(16));
+        this.hotPageCache = new StorageMemoryCache<>(hotPageSize, StorageMemoryCache.budget(16));
     }
 
-    ItemStack memoizedDecodedStack(SavedChunkCodec.DecodeKey key) {
-        this.decodeMemoLock.readLock().lock();
-        try {
-            Map<String, ItemStack> byFingerprint = this.decodedTagMemoCache.get(key.tagHash());
-            if (byFingerprint == null) {
-                return null;
-            }
-            ItemStack stack = byFingerprint.get(key.fingerprint());
-            return stack == null ? null : stack.copy();
-        } finally {
-            this.decodeMemoLock.readLock().unlock();
-        }
+    synchronized StoredItem memoizedItem(SavedChunkCodec.DecodeKey key) {
+        StoredItem item = this.decodedTagMemoCache.get(key);
+        return item == null ? null : item.copy();
     }
 
-    void storeMemoizedDecodedStack(SavedChunkCodec.DecodeKey key, ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return;
-        }
-        this.decodeMemoLock.writeLock().lock();
-        try {
-            Map<String, ItemStack> byFingerprint =
-                    this.decodedTagMemoCache.computeIfAbsent(key.tagHash(), ignored -> new HashMap<>());
-            byFingerprint.put(key.fingerprint(), stack.copy());
-        } finally {
-            this.decodeMemoLock.writeLock().unlock();
-        }
+    synchronized void storeMemoizedItem(SavedChunkCodec.DecodeKey key, StoredItem item) {
+        this.decodedTagMemoCache.put(key, item.copy(), StorageMemoryCache.itemBytes(key.itemTag().sizeInBytes()));
     }
 
-    Map<String, ItemStack> hotPageStacks(Object key, long signature) {
-        synchronized (this.hotPageCacheLock) {
-            CachedPage cached = this.hotPageCache.get(key);
-            return cached == null || cached.entriesSignature() != signature
-                    ? null
-                    : copyStacksMap(cached.loadedStacks());
-        }
+    synchronized Map<String, StoredItem> hotPageItems(Object key, long signature) {
+        CachedPage cached = this.hotPageCache.get(key);
+        return cached == null || cached.entriesSignature() != signature ? null : copyItems(cached.items());
     }
 
-    void putHotPage(Object key, long signature, Map<String, ItemStack> stacks) {
-        if (stacks == null) {
-            return;
-        }
-        synchronized (this.hotPageCacheLock) {
-            this.hotPageCache.put(key, new CachedPage(signature, copyStacksMap(stacks)));
-        }
+    synchronized void putHotPage(Object key, long signature, Map<String, StoredItem> items, long estimatedBytes) {
+        this.hotPageCache.put(key, new CachedPage(signature, copyItems(items)), estimatedBytes);
     }
 
-    void invalidateHotPageCache() {
-        synchronized (this.hotPageCacheLock) {
-            this.hotPageCache.clear();
-        }
+    synchronized void invalidateHotPageCache() {
+        this.hotPageCache.clear();
     }
 
-    void invalidateDecodedItems() {
-        this.decodeMemoLock.writeLock().lock();
-        try {
-            this.decodedTagMemoCache.clear();
-        } finally {
-            this.decodeMemoLock.writeLock().unlock();
-        }
-        this.invalidateHotPageCache();
+    synchronized void invalidateDecodedItems() {
+        this.decodedTagMemoCache.clear();
+        this.hotPageCache.clear();
     }
 
-    private static Map<String, ItemStack> copyStacksMap(Map<String, ItemStack> source) {
-        Map<String, ItemStack> copy = new HashMap<>();
-        for (Map.Entry<String, ItemStack> entry : source.entrySet()) {
-            ItemStack stack = entry.getValue();
-            copy.put(entry.getKey(), stack == null ? ItemStack.EMPTY : stack.copy());
-        }
+    private static Map<String, StoredItem> copyItems(Map<String, StoredItem> source) {
+        Map<String, StoredItem> copy = new HashMap<>();
+        source.forEach((id, item) -> copy.put(id, item.copy()));
         return copy;
     }
 
-    private static <K, V> Map<K, V> lruCache(int maxSize) {
-        int safeMax = Math.max(1, maxSize);
-        return new LinkedHashMap<>(32, 0.75f, true) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
-                return size() > safeMax;
-            }
-        };
-    }
-
-    private record CachedPage(long entriesSignature, Map<String, ItemStack> loadedStacks) {}
+    private record CachedPage(long entriesSignature, Map<String, StoredItem> items) {}
 }

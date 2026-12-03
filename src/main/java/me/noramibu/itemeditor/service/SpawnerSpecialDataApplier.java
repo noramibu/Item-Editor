@@ -31,81 +31,32 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
         }
 
         if (this.sameSpawnerData(context.special(), context.baselineSpecial())) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
-            return;
-        }
-
-        if (this.isSpawnerDataDefault(context.special())) {
-            this.clearToPrototype(context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
             return;
         }
 
         CompoundTag blockTag = new CompoundTag();
-        TypedEntityData<BlockEntityType<?>> originalData =
-                context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
+        TypedEntityData<BlockEntityType<?>> originalData = context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
         if (originalData != null && originalData.type() == MOB_SPAWNER) {
             blockTag = originalData.copyTagWithoutId();
         }
 
         this.applyPrimaryEntity(blockTag, context);
         this.applySpawnPotentials(blockTag, context);
-        this.putOptionalIntTag(
-                blockTag,
-                "Delay",
-                context.special().spawnerDelay,
-                ItemEditorText.str("special.spawner.delay"),
-                MIN_DELAY_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "MinSpawnDelay",
-                context.special().spawnerMinSpawnDelay,
-                ItemEditorText.str("special.spawner.min_spawn_delay"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "MaxSpawnDelay",
-                context.special().spawnerMaxSpawnDelay,
-                ItemEditorText.str("special.spawner.max_spawn_delay"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "SpawnCount",
-                context.special().spawnerSpawnCount,
-                ItemEditorText.str("special.spawner.spawn_count"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "MaxNearbyEntities",
-                context.special().spawnerMaxNearbyEntities,
-                ItemEditorText.str("special.spawner.max_nearby_entities"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "RequiredPlayerRange",
-                context.special().spawnerRequiredPlayerRange,
-                ItemEditorText.str("special.spawner.required_player_range"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
-        this.putOptionalIntTag(
-                blockTag,
-                "SpawnRange",
-                context.special().spawnerSpawnRange,
-                ItemEditorText.str("special.spawner.spawn_range"),
-                MIN_SPAWNER_VALUE,
-                MAX_SPAWNER_VALUE,
-                context.messages());
+        this.putOptionalIntTag(blockTag, "Delay", context.special().spawnerDelay, ItemEditorText.str("special.spawner.delay"), MIN_DELAY_VALUE,
+                MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "MinSpawnDelay", context.special().spawnerMinSpawnDelay, ItemEditorText.str("special.spawner.min_spawn_delay"),
+                MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "MaxSpawnDelay", context.special().spawnerMaxSpawnDelay, ItemEditorText.str("special.spawner.max_spawn_delay"),
+                MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "SpawnCount", context.special().spawnerSpawnCount, ItemEditorText.str("special.spawner.spawn_count"),
+                MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "MaxNearbyEntities", context.special().spawnerMaxNearbyEntities,
+                ItemEditorText.str("special.spawner.max_nearby_entities"), MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "RequiredPlayerRange", context.special().spawnerRequiredPlayerRange,
+                ItemEditorText.str("special.spawner.required_player_range"), MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
+        this.putOptionalIntTag(blockTag, "SpawnRange", context.special().spawnerSpawnRange, ItemEditorText.str("special.spawner.spawn_range"),
+                MIN_SPAWNER_VALUE, MAX_SPAWNER_VALUE, context.messages());
 
         if (blockTag.isEmpty()) {
             this.clearToPrototype(context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
@@ -115,8 +66,7 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
     }
 
     private void applyPrimaryEntity(CompoundTag blockTag, SpecialDataApplyContext context) {
-        CompoundTag spawnDataTag = this.applySpawnData(
-                context.special().spawnerSpawnData, context, ItemEditorText.str("special.spawner.spawn_entity"));
+        CompoundTag spawnDataTag = this.applySpawnData(context.special().spawnerSpawnData, context, ItemEditorText.str("special.spawner.spawn_entity"));
         if (spawnDataTag == null) {
             blockTag.remove("SpawnData");
             return;
@@ -138,17 +88,13 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
                 continue;
             }
 
-            Integer weight = ValidationUtil.parseInt(
-                    draft.weight,
-                    ItemEditorText.str("special.spawner.potential_weight"),
-                    1,
-                    MAX_SPAWNER_VALUE,
+            Integer weight = ValidationUtil.parseInt(draft.weight, ItemEditorText.str("special.spawner.potential_weight"), 0, Integer.MAX_VALUE,
                     context.messages());
             if (weight == null) {
                 continue;
             }
 
-            CompoundTag potentialTag = new CompoundTag();
+            CompoundTag potentialTag = draft.originalPotentialTag.copy();
             potentialTag.putInt("weight", weight);
             potentialTag.put("data", dataTag);
             potentialsTag.add(potentialTag);
@@ -161,8 +107,7 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
         }
     }
 
-    private CompoundTag applySpawnData(
-            ItemEditorState.SpawnerSpawnDataDraft draft, SpecialDataApplyContext context, String fieldLabel) {
+    private CompoundTag applySpawnData(ItemEditorState.SpawnerSpawnDataDraft draft, SpecialDataApplyContext context, String fieldLabel) {
         CompoundTag entityTag = EntitySpawnDataUtil.applyEntity(draft.entity, context, fieldLabel);
         if (entityTag == null) {
             return null;
@@ -174,41 +119,20 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
         return spawnDataTag;
     }
 
-    private static boolean blank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private void applyCustomSpawnRules(
-            ItemEditorState.SpawnerSpawnDataDraft draft, CompoundTag spawnDataTag, List<ValidationMessage> messages) {
+    private void applyCustomSpawnRules(ItemEditorState.SpawnerSpawnDataDraft draft, CompoundTag spawnDataTag, List<ValidationMessage> messages) {
         CompoundTag rulesTag = spawnDataTag.getCompoundOrEmpty("custom_spawn_rules");
-        boolean hasBlock = this.putLightLimit(
-                rulesTag,
-                "block_light_limit",
-                draft.blockLightMin,
-                draft.blockLightMax,
-                ItemEditorText.str("special.spawner.block_light_limit"),
-                messages);
-        boolean hasSky = this.putLightLimit(
-                rulesTag,
-                "sky_light_limit",
-                draft.skyLightMin,
-                draft.skyLightMax,
-                ItemEditorText.str("special.spawner.sky_light_limit"),
-                messages);
-        if (hasBlock || hasSky) {
+        boolean hasBlock = this.putLightLimit(rulesTag, "block_light_limit", draft.blockLightMin, draft.blockLightMax,
+                ItemEditorText.str("special.spawner.block_light_limit"), messages);
+        boolean hasSky = this.putLightLimit(rulesTag, "sky_light_limit", draft.skyLightMin, draft.skyLightMax,
+                ItemEditorText.str("special.spawner.sky_light_limit"), messages);
+        if (hasBlock || hasSky || !rulesTag.isEmpty()) {
             spawnDataTag.put("custom_spawn_rules", rulesTag);
             return;
         }
         spawnDataTag.remove("custom_spawn_rules");
     }
 
-    private boolean putLightLimit(
-            CompoundTag rulesTag,
-            String key,
-            String rawMin,
-            String rawMax,
-            String label,
-            List<ValidationMessage> messages) {
+    private boolean putLightLimit(CompoundTag rulesTag, String key, String rawMin, String rawMax, String label, List<ValidationMessage> messages) {
         String minText = rawMin == null ? "" : rawMin.trim();
         String maxText = rawMax == null ? "" : rawMax.trim();
         if (minText.isBlank() && maxText.isBlank()) {
@@ -217,9 +141,7 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
         }
 
         Integer min = ValidationUtil.parseInt(minText, label, MIN_LIGHT_VALUE, MAX_LIGHT_VALUE, messages);
-        Integer max = maxText.isBlank()
-                ? min
-                : ValidationUtil.parseInt(maxText, label, MIN_LIGHT_VALUE, MAX_LIGHT_VALUE, messages);
+        Integer max = maxText.isBlank() ? min : ValidationUtil.parseInt(maxText, label, MIN_LIGHT_VALUE, MAX_LIGHT_VALUE, messages);
         if (min == null || max == null) {
             return false;
         }
@@ -227,12 +149,12 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
             messages.add(ValidationMessage.error(ItemEditorText.str("validation.range", label, min, MAX_LIGHT_VALUE)));
             return false;
         }
-        if (Objects.equals(min, max)) {
+        if (Objects.equals(min, max) && rulesTag.getCompound(key).isEmpty()) {
             rulesTag.putInt(key, min);
             return true;
         }
 
-        CompoundTag rangeTag = new CompoundTag();
+        CompoundTag rangeTag = rulesTag.getCompoundOrEmpty(key).copy();
         rangeTag.putInt("min_inclusive", min);
         rangeTag.putInt("max_inclusive", max);
         rulesTag.put(key, rangeTag);
@@ -240,54 +162,24 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
     }
 
     private BlockEntityType<?> resolveSpawnerType(SpecialDataApplyContext context) {
-        return context.resolveBlockEntityType(
-                MOB_SPAWNER, context.previewStack().is(Items.SPAWNER));
+        return context.resolveBlockEntityType(MOB_SPAWNER, context.previewStack().is(Items.SPAWNER));
     }
 
     private boolean sameSpawnerData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {
-        return sameSpawnData(current.spawnerSpawnData, baseline.spawnerSpawnData)
-                && Objects.equals(current.spawnerDelay, baseline.spawnerDelay)
+        return sameSpawnData(current.spawnerSpawnData, baseline.spawnerSpawnData) && Objects.equals(current.spawnerDelay, baseline.spawnerDelay)
                 && Objects.equals(current.spawnerMinSpawnDelay, baseline.spawnerMinSpawnDelay)
                 && Objects.equals(current.spawnerMaxSpawnDelay, baseline.spawnerMaxSpawnDelay)
                 && Objects.equals(current.spawnerSpawnCount, baseline.spawnerSpawnCount)
                 && Objects.equals(current.spawnerMaxNearbyEntities, baseline.spawnerMaxNearbyEntities)
                 && Objects.equals(current.spawnerRequiredPlayerRange, baseline.spawnerRequiredPlayerRange)
-                && Objects.equals(current.spawnerSpawnRange, baseline.spawnerSpawnRange)
-                && current.spawnerUsePotentials == baseline.spawnerUsePotentials
-                && this.sameList(
-                        current.spawnerPotentials,
-                        baseline.spawnerPotentials,
-                        (left, right) -> sameSpawnData(left.spawnData, right.spawnData)
-                                && Objects.equals(left.weight, right.weight));
+                && Objects.equals(current.spawnerSpawnRange, baseline.spawnerSpawnRange) && current.spawnerUsePotentials == baseline.spawnerUsePotentials
+                && sameList(current.spawnerPotentials, baseline.spawnerPotentials, (left, right) -> sameSpawnData(left.spawnData, right.spawnData)
+                        && Objects.equals(left.originalPotentialTag, right.originalPotentialTag) && Objects.equals(left.weight, right.weight));
     }
 
-    private boolean isSpawnerDataDefault(ItemEditorState.SpecialData special) {
-        return isSpawnDataDefault(special.spawnerSpawnData)
-                && special.spawnerDelay.isBlank()
-                && special.spawnerMinSpawnDelay.isBlank()
-                && special.spawnerMaxSpawnDelay.isBlank()
-                && special.spawnerSpawnCount.isBlank()
-                && special.spawnerMaxNearbyEntities.isBlank()
-                && special.spawnerRequiredPlayerRange.isBlank()
-                && special.spawnerSpawnRange.isBlank()
-                && !special.spawnerUsePotentials
-                && special.spawnerPotentials.isEmpty();
-    }
-
-    private static boolean sameSpawnData(
-            ItemEditorState.SpawnerSpawnDataDraft current, ItemEditorState.SpawnerSpawnDataDraft baseline) {
-        return EntitySpawnDataUtil.sameEntity(current.entity, baseline.entity)
-                && Objects.equals(current.blockLightMin, baseline.blockLightMin)
-                && Objects.equals(current.blockLightMax, baseline.blockLightMax)
-                && Objects.equals(current.skyLightMin, baseline.skyLightMin)
-                && Objects.equals(current.skyLightMax, baseline.skyLightMax);
-    }
-
-    private static boolean isSpawnDataDefault(ItemEditorState.SpawnerSpawnDataDraft draft) {
-        return EntitySpawnDataUtil.isEntityDefault(draft.entity)
-                && blank(draft.blockLightMin)
-                && blank(draft.blockLightMax)
-                && blank(draft.skyLightMin)
-                && blank(draft.skyLightMax);
+    private static boolean sameSpawnData(ItemEditorState.SpawnerSpawnDataDraft current, ItemEditorState.SpawnerSpawnDataDraft baseline) {
+        return EntitySpawnDataUtil.sameEntity(current.entity, baseline.entity) && Objects.equals(current.originalDataTag, baseline.originalDataTag)
+                && Objects.equals(current.blockLightMin, baseline.blockLightMin) && Objects.equals(current.blockLightMax, baseline.blockLightMax)
+                && Objects.equals(current.skyLightMin, baseline.skyLightMin) && Objects.equals(current.skyLightMax, baseline.skyLightMax);
     }
 }

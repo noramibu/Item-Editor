@@ -24,18 +24,12 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (!ItemEditorCapabilities.supportsArmorStandData(
-                context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
+        if (!ItemEditorCapabilities.supportsArmorStandData(context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
             return;
         }
 
         if (this.sameArmorStandData(context.special(), context.baselineSpecial())) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.ENTITY_DATA);
-            return;
-        }
-
-        if (this.isArmorStandDataDefault(context.special())) {
-            this.clearToPrototype(context.previewStack(), DataComponents.ENTITY_DATA);
             return;
         }
 
@@ -54,34 +48,25 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         NbtTagUtil.setBooleanKey(entityTag, "CustomNameVisible", context.special().armorStandCustomNameVisible);
         NbtTagUtil.setBooleanKey(entityTag, "Marker", context.special().armorStandMarker);
         NbtTagUtil.setTextComponentKey(entityTag, "CustomName", context.special().armorStandCustomName);
-        this.putOptionalIntTag(
-                entityTag,
-                "DisabledSlots",
-                context.special().armorStandDisabledSlots,
-                ItemEditorText.str("special.armor_stand.disabled_slots"),
-                0,
-                Integer.MAX_VALUE,
-                context.messages());
+        this.putOptionalIntTag(entityTag, "DisabledSlots", context.special().armorStandDisabledSlots, ItemEditorText.str("special.armor_stand.disabled_slots"),
+                0, Integer.MAX_VALUE, context.messages());
         String scaleAttributeId = scaleAttributeId();
-        if (EntitySpawnDataUtil.failedToApplyAttributes(
-                        entityTag,
-                        context.special().armorStandAttributes,
-                        Set.of(scaleAttributeId),
-                        context,
-                        ItemEditorText.str("special.armor_stand.title"))
-                || EntitySpawnDataUtil.failedToApplyHealth(
-                        entityTag,
-                        context.special().armorStandHealth,
-                        EntityType.getKey(ARMOR_STAND).toString(),
-                        0.0F,
-                        context,
-                        ItemEditorText.str("special.entity.health"))) {
+        if (EntitySpawnDataUtil.failedToApplyAttributes(entityTag, context.special().armorStandAttributes, Set.of(scaleAttributeId), context,
+                ItemEditorText.str("special.armor_stand.title"))
+                || EntitySpawnDataUtil.failedToApplyHealth(entityTag, context.special().armorStandHealth, EntityType.getKey(ARMOR_STAND).toString(), 0.0F,
+                        context, ItemEditorText.str("special.entity.health"))) {
             return;
         }
-        if (EntitySpawnDataUtil.failedToApplyEquipment(
-                entityTag, context.special().armorStandEquipment, context, ItemEditorText.str("common.equipment"))) {
+        if (EntitySpawnDataUtil.failedToApplyEquipment(entityTag, context.special().armorStandEquipment, context, ItemEditorText.str("common.equipment"))) {
             return;
         }
+
+        if (!this.applyRuntimeField(entityTag, context, "current_explosion_impact_pos", EntityTagFields.Kind.MOTION,
+                context.special().armorStandExplosionImpact, context.baselineSpecial().armorStandExplosionImpact))
+            return;
+        if (!this.applyRuntimeField(entityTag, context, "current_impulse_context_reset_grace_time", EntityTagFields.Kind.INT,
+                context.special().armorStandExplosionGraceTime, context.baselineSpecial().armorStandExplosionGraceTime))
+            return;
 
         this.applyPose(entityTag, context);
         this.applyScale(entityTag, context);
@@ -93,39 +78,37 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         context.previewStack().set(DataComponents.ENTITY_DATA, TypedEntityData.of(ARMOR_STAND, entityTag));
     }
 
-    private void applyPose(CompoundTag entityTag, SpecialDataApplyContext context) {
-        PoseValue head = this.parsePosePart(
-                context, "special.armor_stand.part.head", context.special().armorStandPose.head, 0.0F, 0.0F);
-        PoseValue body = this.parsePosePart(
-                context, "special.armor_stand.part.body", context.special().armorStandPose.body, 0.0F, 0.0F);
-        PoseValue leftArm = this.parsePosePart(
-                context, "special.armor_stand.part.left_arm", context.special().armorStandPose.leftArm, -10.0F, -10.0F);
-        PoseValue rightArm = this.parsePosePart(
-                context,
-                "special.armor_stand.part.right_arm",
-                context.special().armorStandPose.rightArm,
-                -15.0F,
-                10.0F);
-        PoseValue leftLeg = this.parsePosePart(
-                context, "special.armor_stand.part.left_leg", context.special().armorStandPose.leftLeg, -1.0F, -1.0F);
-        PoseValue rightLeg = this.parsePosePart(
-                context, "special.armor_stand.part.right_leg", context.special().armorStandPose.rightLeg, 1.0F, 1.0F);
+    private boolean applyRuntimeField(CompoundTag tag, SpecialDataApplyContext context, String key, EntityTagFields.Kind kind, String current, String before) {
+        if (Objects.equals(current, before)) return true;
+        try {
+            if (current.isBlank()) tag.remove(key);
+            else {
+                var value = new EntityTagFields.Field(key, kind).parse(current);
+                if (kind == EntityTagFields.Kind.INT && ((net.minecraft.nbt.NumericTag) value).intValue() < 0) throw new IllegalArgumentException();
+                tag.put(key, value);
+            }
+            return true;
+        } catch (Exception exception) {
+            context.messages().add(ValidationMessage
+                    .error(ItemEditorText.str("special.entity.tags.invalid", key, ItemEditorText.str("special.entity.tags.expected", kind.name()))));
+            return false;
+        }
+    }
 
-        if (head == null
-                || body == null
-                || leftArm == null
-                || rightArm == null
-                || leftLeg == null
-                || rightLeg == null) {
+    private void applyPose(CompoundTag entityTag, SpecialDataApplyContext context) {
+        PoseValue head = this.parsePosePart(context, "special.armor_stand.part.head", context.special().armorStandPose.head, 0.0F, 0.0F);
+        PoseValue body = this.parsePosePart(context, "special.armor_stand.part.body", context.special().armorStandPose.body, 0.0F, 0.0F);
+        PoseValue leftArm = this.parsePosePart(context, "special.armor_stand.part.left_arm", context.special().armorStandPose.leftArm, -10.0F, -10.0F);
+        PoseValue rightArm = this.parsePosePart(context, "special.armor_stand.part.right_arm", context.special().armorStandPose.rightArm, -15.0F, 10.0F);
+        PoseValue leftLeg = this.parsePosePart(context, "special.armor_stand.part.left_leg", context.special().armorStandPose.leftLeg, -1.0F, -1.0F);
+        PoseValue rightLeg = this.parsePosePart(context, "special.armor_stand.part.right_leg", context.special().armorStandPose.rightLeg, 1.0F, 1.0F);
+
+        if (head == null || body == null || leftArm == null || rightArm == null || leftLeg == null || rightLeg == null) {
             return;
         }
 
-        if (head.isDefault(0.0F, 0.0F)
-                && body.isDefault(0.0F, 0.0F)
-                && leftArm.isDefault(-10.0F, -10.0F)
-                && rightArm.isDefault(-15.0F, 10.0F)
-                && leftLeg.isDefault(-1.0F, -1.0F)
-                && rightLeg.isDefault(1.0F, 1.0F)) {
+        if (head.isDefault(0.0F, 0.0F) && body.isDefault(0.0F, 0.0F) && leftArm.isDefault(-10.0F, -10.0F) && rightArm.isDefault(-15.0F, 10.0F)
+                && leftLeg.isDefault(-1.0F, -1.0F) && rightLeg.isDefault(1.0F, 1.0F)) {
             entityTag.remove("Pose");
             return;
         }
@@ -147,18 +130,13 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
             return;
         }
 
-        Float parsed =
-                ValidationUtil.parseFloat(raw, ItemEditorText.str("special.armor_stand.scale"), context.messages());
+        Float parsed = ValidationUtil.parseFloat(raw, ItemEditorText.str("special.armor_stand.scale"), context.messages());
         if (parsed == null) {
             return;
         }
-        if (parsed < MIN_SCALE || parsed > MAX_SCALE) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.range",
-                            ItemEditorText.str("special.armor_stand.scale"),
-                            MIN_SCALE,
-                            MAX_SCALE)));
+        if (!Float.isFinite(parsed) || parsed < MIN_SCALE || parsed > MAX_SCALE) {
+            context.messages().add(
+                    ValidationMessage.error(ItemEditorText.str("validation.range", ItemEditorText.str("special.armor_stand.scale"), MIN_SCALE, MAX_SCALE)));
             return;
         }
         this.setScaleAttribute(entityTag, parsed);
@@ -205,12 +183,7 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         entityTag.put("attributes", attributes);
     }
 
-    private PoseValue parsePosePart(
-            SpecialDataApplyContext context,
-            String fieldPrefix,
-            ItemEditorState.RotationDraft draft,
-            float defaultX,
-            float defaultZ) {
+    private PoseValue parsePosePart(SpecialDataApplyContext context, String fieldPrefix, ItemEditorState.RotationDraft draft, float defaultX, float defaultZ) {
         Float x = this.parseAxis(context, fieldPrefix + ".x", draft.x, defaultX);
         Float y = this.parseAxis(context, fieldPrefix + ".y", draft.y, 0.0F);
         Float z = this.parseAxis(context, fieldPrefix + ".z", draft.z, defaultZ);
@@ -225,22 +198,23 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         if (normalized.isBlank()) {
             return fallback;
         }
-        return ValidationUtil.parseFloat(normalized, ItemEditorText.str(fieldKey), context.messages());
+        String label = ItemEditorText.str(fieldKey);
+        Float value = ValidationUtil.parseFloat(normalized, label, context.messages());
+        if (value == null || Float.isFinite(value)) return value;
+        context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.decimal", label)));
+        return null;
     }
 
     private boolean sameArmorStandData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {
-        return current.armorStandSmall == baseline.armorStandSmall
-                && current.armorStandShowArms == baseline.armorStandShowArms
-                && current.armorStandNoBasePlate == baseline.armorStandNoBasePlate
-                && current.armorStandInvisible == baseline.armorStandInvisible
-                && current.armorStandNoGravity == baseline.armorStandNoGravity
-                && current.armorStandInvulnerable == baseline.armorStandInvulnerable
-                && current.armorStandCustomNameVisible == baseline.armorStandCustomNameVisible
-                && current.armorStandMarker == baseline.armorStandMarker
+        return current.armorStandSmall == baseline.armorStandSmall && current.armorStandShowArms == baseline.armorStandShowArms
+                && current.armorStandNoBasePlate == baseline.armorStandNoBasePlate && current.armorStandInvisible == baseline.armorStandInvisible
+                && current.armorStandNoGravity == baseline.armorStandNoGravity && current.armorStandInvulnerable == baseline.armorStandInvulnerable
+                && current.armorStandCustomNameVisible == baseline.armorStandCustomNameVisible && current.armorStandMarker == baseline.armorStandMarker
                 && Objects.equals(current.armorStandCustomName, baseline.armorStandCustomName)
+                && Objects.equals(current.armorStandExplosionImpact, baseline.armorStandExplosionImpact)
+                && Objects.equals(current.armorStandExplosionGraceTime, baseline.armorStandExplosionGraceTime)
                 && Objects.equals(current.armorStandDisabledSlots, baseline.armorStandDisabledSlots)
-                && Objects.equals(current.armorStandScale, baseline.armorStandScale)
-                && Objects.equals(current.armorStandHealth, baseline.armorStandHealth)
+                && Objects.equals(current.armorStandScale, baseline.armorStandScale) && Objects.equals(current.armorStandHealth, baseline.armorStandHealth)
                 && EntitySpawnDataUtil.sameAttributes(current.armorStandAttributes, baseline.armorStandAttributes)
                 && EntitySpawnDataUtil.sameEquipment(current.armorStandEquipment, baseline.armorStandEquipment)
                 && this.sameRotation(current.armorStandPose.head, baseline.armorStandPose.head)
@@ -252,46 +226,11 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
     }
 
     private boolean sameRotation(ItemEditorState.RotationDraft current, ItemEditorState.RotationDraft baseline) {
-        return Objects.equals(current.x, baseline.x)
-                && Objects.equals(current.y, baseline.y)
-                && Objects.equals(current.z, baseline.z);
-    }
-
-    private boolean isArmorStandDataDefault(ItemEditorState.SpecialData special) {
-        return !special.armorStandSmall
-                && !special.armorStandShowArms
-                && !special.armorStandNoBasePlate
-                && !special.armorStandInvisible
-                && !special.armorStandNoGravity
-                && !special.armorStandInvulnerable
-                && !special.armorStandCustomNameVisible
-                && !special.armorStandMarker
-                && special.armorStandCustomName.isBlank()
-                && special.armorStandDisabledSlots.isBlank()
-                && special.armorStandScale.isBlank()
-                && special.armorStandHealth.isBlank()
-                && special.armorStandAttributes.isEmpty()
-                && special.armorStandEquipment.isEmpty()
-                && this.isDefaultRotation(special.armorStandPose.head, "0", "0")
-                && this.isDefaultRotation(special.armorStandPose.body, "0", "0")
-                && this.isDefaultRotation(special.armorStandPose.leftArm, "-10", "-10")
-                && this.isDefaultRotation(special.armorStandPose.rightArm, "-15", "10")
-                && this.isDefaultRotation(special.armorStandPose.leftLeg, "-1", "-1")
-                && this.isDefaultRotation(special.armorStandPose.rightLeg, "1", "1");
-    }
-
-    private boolean isDefaultRotation(ItemEditorState.RotationDraft rotation, String defaultX, String defaultZ) {
-        return equalsFloat(rotation.x, defaultX) && equalsFloat(rotation.y, "0") && equalsFloat(rotation.z, defaultZ);
+        return Objects.equals(current.x, baseline.x) && Objects.equals(current.y, baseline.y) && Objects.equals(current.z, baseline.z);
     }
 
     private static String scaleAttributeId() {
         return Attributes.SCALE.unwrapKey().orElseThrow().identifier().toString();
-    }
-
-    private static boolean equalsFloat(String value, String defaultValue) {
-        float fallback = ValidationUtil.parseFloatOrDefault(defaultValue, 0.0F);
-        float parsed = ValidationUtil.parseFloatOrDefault(value, fallback);
-        return parsed == fallback;
     }
 
     private record PoseValue(float x, float y, float z) {

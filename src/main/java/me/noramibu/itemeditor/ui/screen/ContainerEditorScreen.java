@@ -44,12 +44,13 @@ public final class ContainerEditorScreen extends ContainerScreen {
     private final Map<Integer, ItemStack> inventoryBeforeEdit;
     private final int editableSlots;
     private final EditorMode mode;
+    private final List<ItemEditorState.ContainerEntryDraft> bundleEntries;
+    private int selectedBundleIndex;
     private int bundlePage;
     private Button previousPageButton;
     private Button nextPageButton;
 
-    public ContainerEditorScreen(
-            ItemEditorScreen returnScreen, ItemEditorState.SpecialData special, ItemStack originalStack) {
+    public ContainerEditorScreen(ItemEditorScreen returnScreen, ItemEditorState.SpecialData special, ItemStack originalStack) {
         this(returnScreen, special, screenData(special, originalStack));
     }
 
@@ -59,22 +60,15 @@ public final class ContainerEditorScreen extends ContainerScreen {
 
     public static ContainerEditorScreen bundle(ItemEditorScreen returnScreen, ItemEditorState.SpecialData special) {
         int page = Math.max(0, special.bundleEditorPage);
-        return new ContainerEditorScreen(
-                returnScreen, special, bundleScreenData(special, page), EditorMode.BUNDLE, requireInventory());
+        return new ContainerEditorScreen(returnScreen, special, bundleScreenData(special, page), EditorMode.BUNDLE, requireInventory());
     }
 
-    private ContainerEditorScreen(
-            ItemEditorScreen returnScreen,
-            ItemEditorState.SpecialData special,
-            ScreenData data,
-            EditorMode mode,
-            Inventory inventory) {
-        super(
-                new ChestMenu(UiFactory.chestMenuType(data.rows()), 0, inventory, data.container(), data.rows()),
-                inventory,
-                data.title());
+    private ContainerEditorScreen(ItemEditorScreen returnScreen, ItemEditorState.SpecialData special, ScreenData data, EditorMode mode, Inventory inventory) {
+        super(new ChestMenu(UiFactory.chestMenuType(data.rows()), 0, inventory, data.container(), data.rows()), inventory, data.title());
         this.returnScreen = returnScreen;
         this.special = special;
+        this.bundleEntries = new ArrayList<>(special.bundleEntries);
+        this.selectedBundleIndex = special.selectedBundleIndex;
         this.container = data.container();
         this.playerInventory = inventory;
         this.inventoryBeforeEdit = ClientInventorySyncService.snapshot(Minecraft.getInstance());
@@ -93,12 +87,10 @@ public final class ContainerEditorScreen extends ContainerScreen {
         int cancelX = this.centeredButtonRowX();
         int doneX = cancelX + BUTTON_WIDTH + BUTTON_GAP;
         int actionRowY = Math.max(4, this.topPos - BUTTON_HEIGHT - BUTTON_GAP);
-        this.addRenderableWidget(Button.builder(ItemEditorText.tr("common.cancel"), ignored -> this.cancel())
-                .bounds(cancelX, actionRowY, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .build());
+        this.addRenderableWidget(
+                Button.builder(ItemEditorText.tr("common.cancel"), ignored -> this.cancel()).bounds(cancelX, actionRowY, BUTTON_WIDTH, BUTTON_HEIGHT).build());
         this.addRenderableWidget(Button.builder(ItemEditorText.tr("special.container.done"), ignored -> this.done())
-                .bounds(doneX, actionRowY, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .build());
+                .bounds(doneX, actionRowY, BUTTON_WIDTH, BUTTON_HEIGHT).build());
     }
 
     private void addBundleSideControls() {
@@ -109,48 +101,26 @@ public final class ContainerEditorScreen extends ContainerScreen {
         int firstY = this.topPos + (this.imageHeight - BUTTON_HEIGHT * 2 - BUTTON_GAP) / 2;
         int secondY = firstY + BUTTON_HEIGHT + BUTTON_GAP;
 
-        this.previousPageButton = Button.builder(
-                        compact ? Component.literal("<") : ItemEditorText.tr("common.prev"),
-                        ignored -> this.switchBundlePage(-1))
-                .bounds(leftX, firstY, buttonWidth, BUTTON_HEIGHT)
-                .build();
-        this.nextPageButton = Button.builder(
-                        compact ? Component.literal(">") : ItemEditorText.tr("common.next"),
-                        ignored -> this.switchBundlePage(1))
-                .bounds(rightX, firstY, buttonWidth, BUTTON_HEIGHT)
-                .build();
+        this.previousPageButton = Button.builder(compact ? Component.literal("<") : ItemEditorText.tr("common.prev"), ignored -> this.switchBundlePage(-1))
+                .bounds(leftX, firstY, buttonWidth, BUTTON_HEIGHT).build();
+        this.nextPageButton = Button.builder(compact ? Component.literal(">") : ItemEditorText.tr("common.next"), ignored -> this.switchBundlePage(1))
+                .bounds(rightX, firstY, buttonWidth, BUTTON_HEIGHT).build();
         this.addRenderableWidget(this.previousPageButton);
         this.addRenderableWidget(this.nextPageButton);
-        this.addRenderableWidget(Button.builder(
-                        compact ? Component.literal("X") : ItemEditorText.tr("common.cancel"), ignored -> this.cancel())
-                .bounds(leftX, secondY, buttonWidth, BUTTON_HEIGHT)
-                .build());
-        this.addRenderableWidget(Button.builder(
-                        compact ? Component.literal("OK") : ItemEditorText.tr("special.container.done"),
-                        ignored -> this.done())
-                .bounds(rightX, secondY, buttonWidth, BUTTON_HEIGHT)
-                .build());
+        this.addRenderableWidget(Button.builder(compact ? Component.literal("X") : ItemEditorText.tr("common.cancel"), ignored -> this.cancel())
+                .bounds(leftX, secondY, buttonWidth, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(Button.builder(compact ? Component.literal("OK") : ItemEditorText.tr("special.container.done"), ignored -> this.done())
+                .bounds(rightX, secondY, buttonWidth, BUTTON_HEIGHT).build());
         this.updateBundlePageButtons();
     }
 
     @Override
     protected void extractLabels(@NotNull GuiGraphicsExtractor context, int mouseX, int mouseY) {
         context.text(this.font, this.title, this.titleLabelX, this.titleLabelY, -12566464, false);
-        context.text(
-                this.font,
-                ItemEditorText.tr("special.container.inventory_copy"),
-                this.inventoryLabelX,
-                this.inventoryLabelY,
-                -12566464,
-                false);
+        context.text(this.font, ItemEditorText.tr("special.container.inventory_copy"), this.inventoryLabelX, this.inventoryLabelY, -12566464, false);
         if (this.mode == EditorMode.BUNDLE) {
-            context.text(
-                    this.font,
-                    ItemEditorText.tr("special.bundle.page", this.bundlePage + 1),
-                    this.titleLabelX + this.font.width(this.title) + 8,
-                    this.titleLabelY,
-                    -12566464,
-                    false);
+            context.text(this.font, ItemEditorText.tr("special.bundle.page", this.bundlePage + 1), this.titleLabelX + this.font.width(this.title) + 8,
+                    this.titleLabelY, -12566464, false);
         }
     }
 
@@ -226,15 +196,18 @@ public final class ContainerEditorScreen extends ContainerScreen {
     private void writeBack() {
         if (this.mode == EditorMode.BUNDLE) {
             this.writeBundlePageBack();
+            syncBundleSlots(this.bundleEntries);
+            this.special.bundleEntries.clear();
+            this.special.bundleEntries.addAll(this.bundleEntries);
+            this.special.selectedBundleIndex = this.selectedBundleIndex;
+            this.special.bundleEditorPage = this.bundlePage;
             return;
         }
 
-        List<ItemEditorState.ContainerEntryDraft> preserved = this.special.containerEntries.stream()
-                .filter(draft -> {
-                    Integer slot = ContainerEntryDraftUtil.parseSlot(draft.slot);
-                    return slot == null || slot < 0 || slot >= this.editableSlots;
-                })
-                .toList();
+        List<ItemEditorState.ContainerEntryDraft> preserved = this.special.containerEntries.stream().filter(draft -> {
+            Integer slot = ContainerEntryDraftUtil.parseSlot(draft.slot);
+            return slot == null || slot < 0 || slot >= this.editableSlots;
+        }).toList();
 
         this.special.containerEntries.clear();
         for (int slot = 0; slot < this.editableSlots; slot++) {
@@ -251,7 +224,6 @@ public final class ContainerEditorScreen extends ContainerScreen {
         this.putCarriedBack();
         this.writeBundlePageBack();
         this.bundlePage = Math.clamp(this.bundlePage + delta, 0, this.maxBundlePage());
-        this.special.bundleEditorPage = this.bundlePage;
         this.loadBundlePage();
         this.menu.broadcastChanges();
         this.updateBundlePageButtons();
@@ -278,7 +250,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
     }
 
     private int maxBundlePage() {
-        return Math.max(0, this.special.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE);
+        return Math.max(0, this.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE);
     }
 
     private boolean currentBundlePageIsFull() {
@@ -295,38 +267,34 @@ public final class ContainerEditorScreen extends ContainerScreen {
             this.container.setItem(slot, ItemStack.EMPTY);
         }
         int start = this.bundlePage * ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE;
-        int end = Math.min(this.special.bundleEntries.size(), start + this.editableSlots);
+        int end = Math.min(this.bundleEntries.size(), start + this.editableSlots);
         for (int index = start; index < end; index++) {
-            this.container.setItem(index - start, stackForDraft(this.special.bundleEntries.get(index)));
+            this.container.setItem(index - start, stackForDraft(this.bundleEntries.get(index)));
         }
     }
 
     private void writeBundlePageBack() {
         int start = this.bundlePage * ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE;
-        int end = Math.min(this.special.bundleEntries.size(), start + this.editableSlots);
-        List<ItemEditorState.ContainerEntryDraft> updated = new ArrayList<>(
-                this.special.bundleEntries.subList(0, Math.min(start, this.special.bundleEntries.size())));
+        int end = Math.min(this.bundleEntries.size(), start + this.editableSlots);
+        List<ItemEditorState.ContainerEntryDraft> updated = new ArrayList<>(this.bundleEntries.subList(0, Math.min(start, this.bundleEntries.size())));
         for (int slot = 0; slot < this.editableSlots; slot++) {
             ItemStack stack = this.container.getItem(slot);
             if (!stack.isEmpty()) {
                 updated.add(ItemEditorState.ContainerEntryDraft.fromSlot(updated.size(), stack.copy()));
             }
         }
-        if (end < this.special.bundleEntries.size()) {
-            updated.addAll(this.special.bundleEntries.subList(end, this.special.bundleEntries.size()));
+        if (end < this.bundleEntries.size()) {
+            updated.addAll(this.bundleEntries.subList(end, this.bundleEntries.size()));
         }
-        this.special.bundleEntries.clear();
-        this.special.bundleEntries.addAll(updated);
-        syncBundleSlots(this.special.bundleEntries);
-        if (this.special.bundleEntries.isEmpty()) {
-            this.special.selectedBundleIndex = -1;
+        this.bundleEntries.clear();
+        this.bundleEntries.addAll(updated);
+        if (this.bundleEntries.isEmpty()) {
+            this.selectedBundleIndex = -1;
             this.bundlePage = 0;
         } else {
-            this.special.selectedBundleIndex =
-                    Math.clamp(this.special.selectedBundleIndex, 0, this.special.bundleEntries.size() - 1);
+            this.selectedBundleIndex = Math.clamp(this.selectedBundleIndex, 0, this.bundleEntries.size() - 1);
             this.bundlePage = Math.clamp(this.bundlePage, 0, this.maxBundlePage());
         }
-        this.special.bundleEditorPage = this.bundlePage;
     }
 
     private boolean allowedClick(int slotId, ContainerInput type) {
@@ -354,8 +322,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
 
     private static ScreenData bundleScreenData(ItemEditorState.SpecialData special, int page) {
         SimpleContainer container = new SimpleContainer(ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE);
-        int safePage = Math.clamp(
-                page, 0, Math.max(0, special.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE));
+        int safePage = Math.clamp(page, 0, Math.max(0, special.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE));
         int start = safePage * ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE;
         int end = Math.min(special.bundleEntries.size(), start + ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE);
         for (int index = start; index < end; index++) {
@@ -410,8 +377,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
     }
 
     private enum EditorMode {
-        CONTAINER,
-        BUNDLE
+        CONTAINER, BUNDLE
     }
 
     private record ScreenData(SimpleContainer container, int rows, Component title, int bundlePage) {}

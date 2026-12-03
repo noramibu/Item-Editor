@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 
 public final class ValidationUtil {
@@ -36,6 +37,16 @@ public final class ValidationUtil {
             messages.add(ValidationMessage.error(ItemEditorText.str("validation.decimal", field)));
             return null;
         }
+    }
+
+    public static Float parseNonNegativeFloat(String raw, String field, List<ValidationMessage> messages) {
+        Float value = parseFloat(raw, field, messages);
+        if (value == null) return null;
+        if (!Float.isFinite(value) || value < 0) {
+            messages.add(ValidationMessage.error(ItemEditorText.str("validation.range", field, 0, Float.MAX_VALUE)));
+            return null;
+        }
+        return value;
     }
 
     public static Double parseDouble(String raw, String field, List<ValidationMessage> messages) {
@@ -142,12 +153,7 @@ public final class ValidationUtil {
     }
 
     public static String joinHexColors(IntList colors) {
-        StringBuilder builder = new StringBuilder();
-        for (int index = 0; index < colors.size(); index++) {
-            if (index > 0) builder.append(", ");
-            builder.append(toHex(colors.getInt(index)));
-        }
-        return builder.toString();
+        return colors.intStream().mapToObj(ValidationUtil::toHex).collect(Collectors.joining(", "));
     }
 
     private static String normalizeHex(String raw) {
@@ -158,7 +164,7 @@ public final class ValidationUtil {
     }
 
     private static String trimTrailingZeros(String raw) {
-        if (!raw.contains(".")) {
+        if (!raw.contains(".") || raw.contains("E")) {
             return raw;
         }
         int end = raw.length() - 1;

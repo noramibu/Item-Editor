@@ -10,7 +10,6 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.TagParser;
 
-/** Offset-preserving inspection only; never executes command text. */
 public final class CommandTextTools {
     public static final int MAX_PARSE_LENGTH = 32_768;
 
@@ -28,7 +27,6 @@ public final class CommandTextTools {
     }
 
     public static StringReader validationReader(String command) {
-        // Keep original offsets and stored text; completion still needs trailing separators.
         return reader(command.stripTrailing());
     }
 
@@ -52,13 +50,9 @@ public final class CommandTextTools {
             else if ((c == '}' || c == ']') && !starts.isEmpty()) {
                 int start = starts.pop();
                 if (text.charAt(start) != (c == '}' ? '{' : '[')) continue;
-                // Selectors and block-state suffixes are not standalone NBT arrays.
-                boolean suffix = text.charAt(start) == '['
-                        && start > 0
-                        && !Character.isWhitespace(text.charAt(start - 1))
+                boolean suffix = text.charAt(start) == '[' && start > 0 && !Character.isWhitespace(text.charAt(start - 1))
                         && ":,[{".indexOf(text.charAt(start - 1)) < 0;
-                if (!suffix && left >= start && right <= i + 1 && left <= i)
-                    return new Embedded(new Range(start, i + 1), null);
+                if (!suffix && left >= start && right <= i + 1 && left <= i) return new Embedded(new Range(start, i + 1), null);
             }
         }
         return null;
@@ -86,7 +80,8 @@ public final class CommandTextTools {
                 i = end;
             } else if (Character.isLetter(c) && depth > 0) {
                 int start = i;
-                while (i + 1 < text.length() && Character.isJavaIdentifierPart(text.charAt(i + 1))) i++;
+                while (i + 1 < text.length() && Character.isJavaIdentifierPart(text.charAt(i + 1)))
+                    i++;
                 key = text.substring(start, i + 1);
             } else continue;
             if (depth <= 0 || !key.equals("Command")) continue;
@@ -97,11 +92,9 @@ public final class CommandTextTools {
             int end = RawTextScan.quotedEnd(text, start + 1, text.charAt(start));
             if (end < 0) break;
             try {
-                if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(start, end + 1))
-                        instanceof StringTag(String value))
+                if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(start, end + 1)) instanceof StringTag(String value))
                     commands.add(new RawEmbeddedString.Slice(start, end + 1, value));
             } catch (Exception ignored) {
-                // Incomplete values remain editable in the main command editor.
             }
             i = end;
         }
@@ -109,7 +102,8 @@ public final class CommandTextTools {
     }
 
     private static int whitespace(String text, int offset) {
-        while (offset < text.length() && Character.isWhitespace(text.charAt(offset))) offset++;
+        while (offset < text.length() && Character.isWhitespace(text.charAt(offset)))
+            offset++;
         return offset;
     }
 
@@ -137,14 +131,14 @@ public final class CommandTextTools {
             if (c == '"' || c == '\'') {
                 i = RawTextScan.appendQuoted(result, command, i);
             } else if (c == '\n' || c == '\r') {
-                while (i + 1 < command.length() && Character.isWhitespace(command.charAt(i + 1))) i++;
+                while (i + 1 < command.length() && Character.isWhitespace(command.charAt(i + 1)))
+                    i++;
                 int length = result.length();
                 while (length > 0 && (result.charAt(length - 1) == ' ' || result.charAt(length - 1) == '\t'))
                     result.setLength(--length);
                 char before = length == 0 ? 0 : result.charAt(length - 1);
                 char after = i + 1 == command.length() ? 0 : command.charAt(i + 1);
-                if (before != 0 && after != 0 && "{[,:".indexOf(before) < 0 && "}],:".indexOf(after) < 0)
-                    result.append(' ');
+                if (before != 0 && after != 0 && "{[,:".indexOf(before) < 0 && "}],:".indexOf(after) < 0) result.append(' ');
             } else {
                 result.append(c);
             }

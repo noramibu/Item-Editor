@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.text.RawEditorPreparedText;
 import me.noramibu.itemeditor.service.ItemApplyService;
@@ -27,15 +28,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 public final class ItemEditorSession {
-    private static final ExecutorService RAW_PREPARATION_EXECUTOR =
-            AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-prepare");
-    private static final Set<String> RAW_EDITOR_FIELDS = Set.of(
-            "rawEditorEdited",
-            "rawEditorText",
-            "rawEditorShowDefaults",
-            "rawEditorAutocompleteDisabled",
-            "rawEditorWordWrap",
-            "rawEditorFontSizePercent");
+    private static final ExecutorService RAW_PREPARATION_EXECUTOR = AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-prepare");
+    private static final Set<String> RAW_EDITOR_FIELDS = Set.of("rawEditorEdited", "rawEditorText", "rawEditorShowDefaults", "rawEditorAutocompleteDisabled",
+            "rawEditorWordWrap", "rawEditorFontSizePercent");
 
     private final Minecraft minecraft;
     private final Supplier<RegistryAccess> registries;
@@ -65,19 +60,11 @@ public final class ItemEditorSession {
     }
 
     public ItemEditorSession(Minecraft minecraft, ItemStack originalStack, ItemEditorSessionOrigin origin) {
-        this(
-                minecraft,
-                originalStack,
-                origin,
-                () -> minecraft.level == null ? RegistryAccess.EMPTY : minecraft.level.registryAccess(),
+        this(minecraft, originalStack, origin, () -> minecraft.level == null ? RegistryAccess.EMPTY : minecraft.level.registryAccess(),
                 RawEditorOptionsService.instance().load());
     }
 
-    ItemEditorSession(
-            Minecraft minecraft,
-            ItemStack originalStack,
-            ItemEditorSessionOrigin origin,
-            Supplier<RegistryAccess> registries,
+    ItemEditorSession(Minecraft minecraft, ItemStack originalStack, ItemEditorSessionOrigin origin, Supplier<RegistryAccess> registries,
             RawEditorOptions options) {
         this.minecraft = minecraft;
         this.registries = registries;
@@ -90,8 +77,8 @@ public final class ItemEditorSession {
         this.state = this.stateMapper.map(this.originalStack, this.registryAccess());
         this.applySavedRawEditorOptions(this.baselineState, options);
         this.applySavedRawEditorOptions(this.state, options);
-        ItemPreviewService.PreviewBuildResult initialResult = this.previewService.buildPreview(
-                this.originalStack, this.state, this.baselineState, this.registryAccess());
+        ItemPreviewService.PreviewBuildResult initialResult = this.previewService.buildPreview(this.originalStack, this.state, this.baselineState,
+                this.registryAccess());
         this.previewStack = initialResult.previewStack();
         this.messages = List.copyOf(initialResult.messages());
         this.cleanPreviewStack = this.previewStack.copy();
@@ -122,11 +109,13 @@ public final class ItemEditorSession {
         return this.state;
     }
 
+    public <T> T originalValue(Function<ItemEditorState, T> read) {
+        return read.apply(this.baselineState);
+    }
+
     public RawEditorPreparedText preparedRawEditorText() {
         String rawText = this.state.rawEditorText;
-        return this.preparedRawText != null && this.preparedRawText.text().equals(rawText)
-                ? this.preparedRawText
-                : null;
+        return this.preparedRawText != null && this.preparedRawText.text().equals(rawText) ? this.preparedRawText : null;
     }
 
     public CompletableFuture<RawEditorPreparedText> prepareRawEditorTextAsync() {
@@ -147,16 +136,11 @@ public final class ItemEditorSession {
         CompletableFuture<RawEditorPreparedText> result = new CompletableFuture<>();
         this.rawPreparation = result;
 
-        CompletableFuture.supplyAsync(
-                        () -> {
-                            String rawText = serializePreview
-                                    ? RawItemDataUtil.serialize(stack, registryAccess, showDefaults)
-                                    : existingRaw;
-                            return RawEditorPreparedText.prepare(rawText);
-                        },
-                        RAW_PREPARATION_EXECUTOR)
-                .whenComplete((rawText, error) -> this.minecraft.execute(
-                        () -> this.completeRawPreparation(result, version, serializePreview, rawText, error)));
+        CompletableFuture.supplyAsync(() -> {
+            String rawText = serializePreview ? RawItemDataUtil.serialize(stack, registryAccess, showDefaults) : existingRaw;
+            return RawEditorPreparedText.prepare(rawText);
+        }, RAW_PREPARATION_EXECUTOR)
+                .whenComplete((rawText, error) -> this.minecraft.execute(() -> this.completeRawPreparation(result, version, serializePreview, rawText, error)));
         return result;
     }
 
@@ -185,10 +169,7 @@ public final class ItemEditorSession {
     }
 
     public void rebuildRawPreview(String rawText, ItemStack parsedStack) {
-        if (!this.state.rawEditorEdited
-                || rawText == null
-                || parsedStack == null
-                || !rawText.equals(this.state.rawEditorText)) {
+        if (!this.state.rawEditorEdited || rawText == null || parsedStack == null || !rawText.equals(this.state.rawEditorText)) {
             return;
         }
         this.rebuildPreview(new RawItemDataUtil.ParseResult(parsedStack.copy(), null, -1, -1));
@@ -201,9 +182,7 @@ public final class ItemEditorSession {
         String rawText = this.state.rawEditorText;
         RawItemDataUtil.ParseResult parsed = this.cachedRawParse(rawText);
         ItemPreviewService.PreviewBuildResult result = this.cachedRawResult(rawText, parsed);
-        if (!parsed.success()
-                || result.messages().stream()
-                        .anyMatch(message -> message.severity() == ValidationMessage.Severity.ERROR)) {
+        if (!parsed.success() || result.messages().stream().anyMatch(message -> message.severity() == ValidationMessage.Severity.ERROR)) {
             this.setTransientValidationMessages(result.messages());
             return false;
         }
@@ -236,8 +215,7 @@ public final class ItemEditorSession {
             result = this.cachedRawResult(rawText, rawParse);
         } else {
             this.clearRawPreviewCache();
-            result = this.previewService.buildPreview(
-                    this.originalStack, this.state, this.baselineState, this.registryAccess());
+            result = this.previewService.buildPreview(this.originalStack, this.state, this.baselineState, this.registryAccess());
         }
         this.previewStack = result.previewStack();
         this.messages = List.copyOf(result.messages());
@@ -290,9 +268,7 @@ public final class ItemEditorSession {
         else if (id.equals("itemeditor:item")) {
             restored = restored.transmuteCopy(original.getItem(), restored.getCount());
         } else {
-            var type = BuiltInRegistries.DATA_COMPONENT_TYPE
-                    .getOptional(Identifier.parse(id))
-                    .orElse(null);
+            var type = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(Identifier.parse(id)).orElse(null);
             if (type != null) restoreComponent(original, restored, type);
         }
         return restored;
@@ -322,13 +298,10 @@ public final class ItemEditorSession {
         if (this.origin instanceof ItemEditorSessionOrigin.External external) {
             try {
                 ItemApplyService.ApplyResult result = external.saveHandler().apply(this.previewStack.copy());
-                return result == null
-                        ? ItemApplyService.ApplyResult.failure(ItemEditorText.str("apply.verify.error"))
-                        : result;
+                return result == null ? ItemApplyService.ApplyResult.failure(ItemEditorText.str("apply.verify.error")) : result;
             } catch (RuntimeException exception) {
                 String message = exception.getMessage();
-                return ItemApplyService.ApplyResult.failure(
-                        message == null || message.isBlank() ? ItemEditorText.str("apply.verify.error") : message);
+                return ItemApplyService.ApplyResult.failure(message == null || message.isBlank() ? ItemEditorText.str("apply.verify.error") : message);
             }
         }
         return this.applyService.apply(this.minecraft, this.previewStack);
@@ -346,15 +319,13 @@ public final class ItemEditorSession {
         this.listeners.forEach(Runnable::run);
     }
 
-    private ItemPreviewService.PreviewBuildResult cachedRawResult(
-            String rawText, RawItemDataUtil.ParseResult rawParse) {
+    private ItemPreviewService.PreviewBuildResult cachedRawResult(String rawText, RawItemDataUtil.ParseResult rawParse) {
         if (rawText != null && this.cachedRawPreviewResult != null && rawText.equals(this.cachedRawPreviewInput)) {
             return this.copyPreviewBuildResult(this.cachedRawPreviewResult);
         }
 
         RawItemDataUtil.ParseResult parseResult = rawParse == null ? this.cachedRawParse(rawText) : rawParse;
-        ItemPreviewService.PreviewBuildResult built =
-                this.previewService.buildRawPreviewFromParsed(this.originalStack, parseResult);
+        ItemPreviewService.PreviewBuildResult built = this.previewService.buildRawPreviewFromParsed(this.originalStack, parseResult);
         this.cachedRawPreviewInput = rawText;
         this.cachedRawPreviewResult = this.copyPreviewBuildResult(built);
         return built;
@@ -371,12 +342,8 @@ public final class ItemEditorSession {
         this.cachedRawParsedResult = null;
     }
 
-    private void completeRawPreparation(
-            CompletableFuture<RawEditorPreparedText> result,
-            long version,
-            boolean serializedPreview,
-            RawEditorPreparedText prepared,
-            Throwable error) {
+    private void completeRawPreparation(CompletableFuture<RawEditorPreparedText> result, long version, boolean serializedPreview,
+            RawEditorPreparedText prepared, Throwable error) {
         if (this.rawPreparation == result) {
             this.rawPreparation = null;
         }
@@ -385,8 +352,7 @@ public final class ItemEditorSession {
             return;
         }
         if (error != null || prepared == null) {
-            result.completeExceptionally(
-                    error == null ? new IllegalStateException("Raw editor preparation failed") : error);
+            result.completeExceptionally(error == null ? new IllegalStateException("Raw editor preparation failed") : error);
             return;
         }
         String currentRaw = this.state.rawEditorText == null ? "" : this.state.rawEditorText;
@@ -411,8 +377,7 @@ public final class ItemEditorSession {
         }
     }
 
-    private void syncStructuredStateFromRaw(
-            RawItemDataUtil.ParseResult parsed, String rawText, boolean rawShowDefaults) {
+    private void syncStructuredStateFromRaw(RawItemDataUtil.ParseResult parsed, String rawText, boolean rawShowDefaults) {
         if (parsed == null) {
             parsed = this.cachedRawParse(rawText);
         }
@@ -511,19 +476,12 @@ public final class ItemEditorSession {
     }
 
     private boolean shouldPreserveUiField(String fieldName) {
-        return fieldName.startsWith("ui")
-                || fieldName.endsWith("Collapsed")
-                || fieldName.startsWith("selected")
-                || fieldName.startsWith("dragging")
+        return fieldName.startsWith("ui") || fieldName.endsWith("Collapsed") || fieldName.startsWith("selected") || fieldName.startsWith("dragging")
                 || fieldName.equals("miniMapScrollOffset");
     }
 
     private boolean isSimpleValue(Class<?> type) {
-        return type.isPrimitive()
-                || type.isEnum()
-                || type == String.class
-                || Number.class.isAssignableFrom(type)
-                || type == Boolean.class
+        return type.isPrimitive() || type.isEnum() || type == String.class || Number.class.isAssignableFrom(type) || type == Boolean.class
                 || type == Character.class;
     }
 

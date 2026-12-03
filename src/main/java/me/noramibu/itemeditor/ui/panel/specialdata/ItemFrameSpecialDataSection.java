@@ -1,12 +1,13 @@
 package me.noramibu.itemeditor.ui.panel.specialdata;
 
 import io.wispforest.owo.ui.container.FlowLayout;
-import io.wispforest.owo.ui.core.Sizing;
+import io.wispforest.owo.ui.core.UIComponent;
 import java.util.ArrayList;
 import java.util.List;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
+import me.noramibu.itemeditor.ui.component.CompactFieldLayout;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
@@ -20,77 +21,29 @@ public final class ItemFrameSpecialDataSection {
         var fields = new ArrayList<SpecialDataSearch.Field>();
         fields.addAll(FLAGS);
         fields.addAll(VALUES);
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context,
-                EditorCategory.SPECIAL_DATA,
-                "special.item_frame.title",
-                "item-frame",
-                () -> {},
+        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.item_frame.title", "item-frame", () -> {},
                 fields.toArray(SpecialDataSearch.Field[]::new)));
-        result.addAll(SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, "special.item_frame.title", "item-frame", () -> {}, ITEM_TITLE));
-        result.addAll(SpecialDataSearch.targets(
-                context,
-                EditorCategory.SPECIAL_DATA,
-                "special.item_frame.title",
-                "item-frame",
-                () -> {},
+        result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.item_frame.title", "item-frame", () -> {}, ITEM_TITLE));
+        result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.item_frame.title", "item-frame", () -> {},
                 SpecialDataPanelContext.CUSTOM_NAME_FIELD));
-        result.addAll(context.itemActionSearchTargets(
-                EditorCategory.SPECIAL_DATA,
-                List.of(
-                        ItemEditorText.str("special.item_frame.title"),
-                        ITEM_TITLE.text().getString()),
-                "item-frame",
-                () -> {},
+        result.addAll(context.itemActionSearchTargets(EditorCategory.SPECIAL_DATA,
+                List.of(ItemEditorText.str("special.item_frame.title"), ITEM_TITLE.text().getString()), "item-frame", () -> {},
                 context.special().itemFrameItem));
         return result;
     }
 
     private static final List<EntityEditorField<ItemEditorState.SpecialData, Boolean>> FLAGS = List.of(
-            new EntityEditorField<>(
-                    "special.entity.flags",
-                    "special.entity.invisible",
-                    d -> d.itemFrameInvisible,
-                    (d, v) -> d.itemFrameInvisible = v),
-            new EntityEditorField<>(
-                    "special.entity.flags",
-                    "special.item_frame.fixed",
-                    d -> d.itemFrameFixed,
-                    (d, v) -> d.itemFrameFixed = v),
-            new EntityEditorField<>(
-                    "special.entity.flags",
-                    "special.entity.no_gravity",
-                    d -> d.itemFrameNoGravity,
-                    (d, v) -> d.itemFrameNoGravity = v),
-            new EntityEditorField<>(
-                    "special.entity.flags",
-                    "special.entity.invulnerable",
-                    d -> d.itemFrameInvulnerable,
-                    (d, v) -> d.itemFrameInvulnerable = v),
-            new EntityEditorField<>(
-                    "special.entity.flags",
-                    "special.entity.name_visible",
-                    d -> d.itemFrameCustomNameVisible,
+            new EntityEditorField<>("special.entity.flags", "special.entity.invisible", d -> d.itemFrameInvisible, (d, v) -> d.itemFrameInvisible = v),
+            new EntityEditorField<>("special.entity.flags", "special.item_frame.fixed", d -> d.itemFrameFixed, (d, v) -> d.itemFrameFixed = v),
+            new EntityEditorField<>("special.entity.flags", "special.entity.no_gravity", d -> d.itemFrameNoGravity, (d, v) -> d.itemFrameNoGravity = v),
+            new EntityEditorField<>("special.entity.flags", "special.entity.invulnerable", d -> d.itemFrameInvulnerable, (d, v) -> d.itemFrameInvulnerable = v),
+            new EntityEditorField<>("special.entity.flags", "special.entity.name_visible", d -> d.itemFrameCustomNameVisible,
                     (d, v) -> d.itemFrameCustomNameVisible = v));
     private static final List<EntityEditorField<ItemEditorState.SpecialData, String>> VALUES = List.of(
-            new EntityEditorField<>(
-                    "special.entity.values",
-                    "special.item_frame.item_rotation",
-                    d -> d.itemFrameRotation,
-                    (d, v) -> d.itemFrameRotation = v),
-            new EntityEditorField<>(
-                    "special.entity.values",
-                    "special.item_frame.item_drop_chance",
-                    d -> d.itemFrameDropChance,
+            new EntityEditorField<>("special.entity.values", "special.item_frame.item_rotation", d -> d.itemFrameRotation, (d, v) -> d.itemFrameRotation = v),
+            new EntityEditorField<>("special.entity.values", "special.item_frame.item_drop_chance", d -> d.itemFrameDropChance,
                     (d, v) -> d.itemFrameDropChance = v),
-            new EntityEditorField<>(
-                    "special.entity.values",
-                    "special.item_frame.facing",
-                    d -> d.itemFrameFacing,
-                    (d, v) -> d.itemFrameFacing = v));
-
-    private static final int COMPACT_LAYOUT_WIDTH_THRESHOLD = 560;
+            new EntityEditorField<>("special.entity.values", "special.item_frame.facing", d -> d.itemFrameFacing, (d, v) -> d.itemFrameFacing = v));
 
     private ItemFrameSpecialDataSection() {}
 
@@ -110,49 +63,28 @@ public final class ItemFrameSpecialDataSection {
     }
 
     private static FlowLayout buildItem(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        return UiFactory.column()
-                .gap(2)
-                .child(UiFactory.title(ITEM_TITLE.text()).shadow(false))
-                .child(context.itemRow(
-                        () -> special.itemFrameItem,
-                        stack -> special.itemFrameItem = stack.copy(),
-                        () -> special.itemFrameItem = ItemStack.EMPTY,
-                        ITEM_TITLE.text()));
+        return UiFactory.column().gap(2).child(UiFactory.title(ITEM_TITLE.text()).shadow(false)).child(context.itemRow(() -> special.itemFrameItem,
+                stack -> special.itemFrameItem = stack.copy(), () -> special.itemFrameItem = ItemStack.EMPTY, ITEM_TITLE.text()));
     }
 
     private static FlowLayout buildNameCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        return context.entityNameEditor(
-                special.itemFrameCustomName, "special.item_frame.name", value -> special.itemFrameCustomName = value);
+        return context.entityNameEditor(special.itemFrameCustomName, "special.item_frame.name", value -> special.itemFrameCustomName = value);
     }
 
     private static FlowLayout buildFlagsCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        boolean compactLayout = isCompactLayout(context);
         FlowLayout card = UiFactory.subCard();
         card.child(UiFactory.title(ItemEditorText.tr("special.entity.flags")).shadow(false));
-
-        FlowLayout rowA = compactLayout ? UiFactory.column() : UiFactory.row();
-        FLAGS.subList(0, 3).forEach(field -> rowA.child(EntityEditorField.checkbox(field, special, context)));
-        card.child(rowA);
-        FlowLayout rowB = compactLayout ? UiFactory.column() : UiFactory.row();
-        FLAGS.subList(3, FLAGS.size())
-                .forEach(field -> rowB.child(EntityEditorField.checkbox(field, special, context)));
-        card.child(rowB);
+        card.child(CompactFieldLayout.compactCheckboxRow(
+                FLAGS.subList(0, 3).stream().map(field -> EntityEditorField.checkbox(field, special, context)).toArray(UIComponent[]::new)));
+        card.child(CompactFieldLayout.compactCheckboxRow(
+                FLAGS.subList(3, FLAGS.size()).stream().map(field -> EntityEditorField.checkbox(field, special, context)).toArray(UIComponent[]::new)));
         return card;
     }
 
     private static FlowLayout buildValuesCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        boolean compactLayout = isCompactLayout(context);
         FlowLayout card = UiFactory.subCard();
         card.child(UiFactory.title(ItemEditorText.tr("special.entity.values")).shadow(false));
-
-        FlowLayout row = compactLayout ? UiFactory.column() : UiFactory.row();
-        VALUES.forEach(field -> row.child(EntityEditorField.text(field, special, context)
-                .horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.expand(100))));
-        card.child(row);
+        card.child(new CompactFieldLayout(VALUES.stream().map(field -> EntityEditorField.text(field, special, context)).toList(), 180));
         return card;
-    }
-
-    private static boolean isCompactLayout(SpecialDataPanelContext context) {
-        return context.isCompactPanel(COMPACT_LAYOUT_WIDTH_THRESHOLD);
     }
 }

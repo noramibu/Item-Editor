@@ -12,7 +12,9 @@ public final class BookPageLayoutUtil {
     private BookPageLayoutUtil() {}
 
     public static PageMetrics measure(RichTextDocument document, Font font, boolean collapseStructuredTokens) {
-        var lines = RichTextLayoutUtil.layout(document, font, TEXT_WIDTH, collapseStructuredTokens);
+        var lines = collapseStructuredTokens
+                ? RichTextLayoutUtil.layoutBookDocument(document, font, TEXT_WIDTH)
+                : RichTextLayoutUtil.layout(document, font, TEXT_WIDTH, false);
         int totalLines = lines.size();
         boolean overflow = totalLines > MAX_VISIBLE_LINES;
         return new PageMetrics(document.plainText().length(), totalLines, overflow);

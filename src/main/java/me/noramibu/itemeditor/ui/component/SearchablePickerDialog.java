@@ -42,47 +42,23 @@ public final class SearchablePickerDialog {
 
     private SearchablePickerDialog() {}
 
-    public static FlowLayout create(
-            String title,
-            String body,
-            List<String> values,
-            Function<String, String> labelMapper,
-            Consumer<String> onSelect,
+    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
             Runnable onCancel) {
         return create(title, body, values, labelMapper, onSelect, onCancel, null);
     }
 
-    public static FlowLayout create(
-            String title,
-            String body,
-            List<String> values,
-            Function<String, String> labelMapper,
-            Consumer<String> onSelect,
-            Runnable onCancel,
-            Map<String, String> players) {
+    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+            Runnable onCancel, Map<String, String> players) {
         return create(title, body, values, labelMapper, onSelect, onCancel, players, false);
     }
 
-    public static FlowLayout create(
-            String title,
-            String body,
-            List<String> values,
-            Function<String, String> labelMapper,
-            Consumer<String> onSelect,
-            Runnable onCancel,
-            boolean truncateLabels) {
+    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+            Runnable onCancel, boolean truncateLabels) {
         return create(title, body, values, labelMapper, onSelect, onCancel, null, truncateLabels);
     }
 
-    private static FlowLayout create(
-            String title,
-            String body,
-            List<String> values,
-            Function<String, String> labelMapper,
-            Consumer<String> onSelect,
-            Runnable onCancel,
-            Map<String, String> players,
-            boolean truncateLabels) {
+    private static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+            Runnable onCancel, Map<String, String> players, boolean truncateLabels) {
         var revision = new AtomicInteger();
         FlowLayout overlay = DialogUiUtil.overlay(revision::incrementAndGet);
         int dialogWidth = DialogUiUtil.dialogWidth(DIALOG_WIDTH);
@@ -91,13 +67,9 @@ public final class SearchablePickerDialog {
         int bodyTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, BODY_TEXT_MARGIN);
         int lineTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, LINE_TEXT_MARGIN);
         int controlHeight = UiFactory.scaleProfile().controlHeight();
-        int footerReserve =
-                DialogUiUtil.buttonRowReserve(compactButtons, FOOTER_ROWS, BUTTON_RESERVE_EXTRA, BUTTON_RESERVE_EXTRA);
-        int headerReserve = UiFactory.scaledPixels(hasBody ? HEADER_RESERVE_WITH_BODY : HEADER_RESERVE_EMPTY_BODY)
-                + controlHeight
-                + footerReserve;
-        DialogUiUtil.ScrollDialogSizing sizing =
-                DialogUiUtil.scrollDialogSizing(RESULTS_HEIGHT, headerReserve, RESULTS_MIN_HEIGHT, DIALOG_MIN_HEIGHT);
+        int footerReserve = DialogUiUtil.buttonRowReserve(compactButtons, FOOTER_ROWS, BUTTON_RESERVE_EXTRA, BUTTON_RESERVE_EXTRA);
+        int headerReserve = UiFactory.scaledPixels(hasBody ? HEADER_RESERVE_WITH_BODY : HEADER_RESERVE_EMPTY_BODY) + controlHeight + footerReserve;
+        DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(RESULTS_HEIGHT, headerReserve, RESULTS_MIN_HEIGHT, DIALOG_MIN_HEIGHT);
 
         FlowLayout dialog = DialogUiUtil.dialogCard(dialogWidth, sizing.dialogHeight(), DIALOG_GAP);
         dialog.child(UiFactory.title(title));
@@ -111,16 +83,12 @@ public final class SearchablePickerDialog {
         LabelComponent resultsCount = UiFactory.muted("", bodyTextWidth);
         dialog.child(resultsCount);
 
-        int preferredLabelWidth = Math.max(
-                LABEL_WIDTH_MIN,
-                lineTextWidth - LABEL_WIDTH_RESERVE - UiFactory.scrollContentInset(LABEL_SCROLLBAR_INSET_BASE));
+        int preferredLabelWidth = Math.max(LABEL_WIDTH_MIN, lineTextWidth - LABEL_WIDTH_RESERVE - UiFactory.scrollContentInset(LABEL_SCROLLBAR_INSET_BASE));
         int maxLabelWidth = Math.clamp(preferredLabelWidth, 1, Math.max(1, lineTextWidth));
-        FlowLayout results = UiFactory.scrollContentColumn(
-                LABEL_SCROLLBAR_INSET_BASE, controlHeight + UiFactory.scaledPixels(RESULTS_GAP));
+        FlowLayout results = UiFactory.scrollContentColumn(LABEL_SCROLLBAR_INSET_BASE, controlHeight + UiFactory.scaledPixels(RESULTS_GAP));
         results.gap(RESULTS_GAP);
 
-        InputSafeScrollContainer<FlowLayout> modalScroll = InputSafeScrollContainer.vertical(
-                        Sizing.fill(100), UiFactory.fixed(sizing.contentHeight()), results)
+        InputSafeScrollContainer<FlowLayout> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), UiFactory.fixed(sizing.contentHeight()), results)
                 .consumeScrollWhenHovered(true);
 
         ScrollContainer<FlowLayout> verticalScroll = DialogUiUtil.vanillaScroll(modalScroll, RESULTS_SCROLL_STEP);
@@ -146,21 +114,12 @@ public final class SearchablePickerDialog {
                 matches++;
                 Component fullLabel = Component.literal(label);
                 var button = UiFactory.button(
-                        truncateLabels
-                                ? UiFactory.fitToWidth(
-                                        Component.literal(
-                                                label.replace('\n', ' ').replace('\r', ' ')),
-                                        maxLabelWidth)
-                                : fullLabel,
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        component -> onSelect.accept(value));
+                        truncateLabels ? UiFactory.fitToWidth(Component.literal(label.replace('\n', ' ').replace('\r', ' ')), maxLabelWidth) : fullLabel,
+                        UiFactory.ButtonTextPreset.STANDARD, component -> onSelect.accept(value));
                 button.horizontalSizing(Sizing.fill(100));
-                button.tooltip(
-                        truncateLabels
-                                ? UiFactory.tooltipLines(fullLabel, Math.min(360, bodyTextWidth))
-                                : label.equals(rawValue)
-                                        ? List.of(fullLabel)
-                                        : List.of(fullLabel, Component.literal(rawValue)));
+                button.tooltip(truncateLabels
+                        ? UiFactory.tooltipLines(fullLabel, Math.min(360, bodyTextWidth))
+                        : label.equals(rawValue) ? List.of(fullLabel) : List.of(fullLabel, Component.literal(rawValue)));
                 results.child(button);
             }
 
@@ -177,48 +136,31 @@ public final class SearchablePickerDialog {
         refresh.run();
 
         if (players != null) {
-            var resolve = UiFactory.button(
-                    ItemEditorText.tr("dialog.player_resolver.resolve"),
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> {
-                        int request = revision.incrementAndGet();
-                        button.active(false);
-                        resultsCount.text(ItemEditorText.tr("dialog.player_resolver.loading"));
-                        PlayerUuidResolver.resolve(search.getValue())
-                                .thenAccept(result -> Minecraft.getInstance().execute(() -> {
-                                    button.active(true);
-                                    if (revision.get() != request) return;
-                                    if (result.uuid() == null) {
-                                        resultsCount.text(
-                                                ItemEditorText.tr("dialog.player_resolver." + result.error()));
-                                        return;
-                                    }
-                                    String uuid = result.uuid().toString();
-                                    players.put(uuid, result.name());
-                                    results.clearChildren();
-                                    results.child(UiFactory.button(
-                                                    Component.literal(result.name() + " | " + uuid),
-                                                    UiFactory.ButtonTextPreset.STANDARD,
-                                                    selected -> onSelect.accept(uuid))
-                                            .horizontalSizing(Sizing.fill(100)));
-                                    resultsCount.text(ItemEditorText.tr("dialog.player_resolver.found"));
-                                }));
-                    });
+            var resolve = UiFactory.button(ItemEditorText.tr("dialog.player_resolver.resolve"), UiFactory.ButtonTextPreset.STANDARD, button -> {
+                int request = revision.incrementAndGet();
+                button.active(false);
+                resultsCount.text(ItemEditorText.tr("dialog.player_resolver.loading"));
+                PlayerUuidResolver.resolve(search.getValue()).thenAccept(result -> Minecraft.getInstance().execute(() -> {
+                    button.active(true);
+                    if (revision.get() != request) return;
+                    if (result.uuid() == null) {
+                        resultsCount.text(ItemEditorText.tr("dialog.player_resolver." + result.error()));
+                        return;
+                    }
+                    String uuid = result.uuid().toString();
+                    players.put(uuid, result.name());
+                    results.clearChildren();
+                    results.child(UiFactory
+                            .button(Component.literal(result.name() + " | " + uuid), UiFactory.ButtonTextPreset.STANDARD, selected -> onSelect.accept(uuid))
+                            .horizontalSizing(Sizing.fill(100)));
+                    resultsCount.text(ItemEditorText.tr("dialog.player_resolver.found"));
+                }));
+            });
             resolve.tooltip(ItemEditorText.tr("dialog.player_resolver.hint"));
-            dialog.child(UiFactory.actionButtonRow(
-                    false,
-                    UiFactory.button(
-                            ItemEditorText.tr("common.cancel"),
-                            UiFactory.ButtonTextPreset.STANDARD,
-                            button -> onCancel.run()),
-                    resolve));
+            dialog.child(UiFactory.actionButtonRow(false,
+                    UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD, button -> onCancel.run()), resolve));
         } else {
-            dialog.child(DialogUiUtil.footerRowByDivisor(
-                    dialogWidth,
-                    compactButtons,
-                    FOOTER_BUTTON_MIN_WIDTH,
-                    FOOTER_BUTTON_MAX_WIDTH,
-                    FOOTER_BUTTON_DIVISOR,
+            dialog.child(DialogUiUtil.footerRowByDivisor(dialogWidth, compactButtons, FOOTER_BUTTON_MIN_WIDTH, FOOTER_BUTTON_MAX_WIDTH, FOOTER_BUTTON_DIVISOR,
                     new DialogUiUtil.FooterAction(ItemEditorText.tr("common.cancel"), button -> onCancel.run())));
         }
 
