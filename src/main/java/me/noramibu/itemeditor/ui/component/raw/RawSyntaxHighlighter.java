@@ -14,12 +14,8 @@ public final class RawSyntaxHighlighter {
     private static final int COLOR_BOOLEAN = 0xFFF9A8D4;
     private static final int COLOR_NULL = 0xFFFDA4AF;
     private static final int COLOR_OPERATOR = 0xFF9CA3AF;
-    private static final int[] KEY_DEPTH_COLORS = {
-        0xFF7EC8F8, 0xFF67E8F9, 0xFF93C5FD, 0xFFA5B4FC, 0xFFC4B5FD, 0xFF6EE7B7
-    };
-    private static final int[] BRACKET_DEPTH_COLORS = {
-        0xFFC4B5FD, 0xFF93C5FD, 0xFFA7F3D0, 0xFF67E8F9, 0xFFFDE68A, 0xFFF9A8D4
-    };
+    private static final int[] KEY_DEPTH_COLORS = {0xFF7EC8F8, 0xFF67E8F9, 0xFF93C5FD, 0xFFA5B4FC, 0xFFC4B5FD, 0xFF6EE7B7};
+    private static final int[] BRACKET_DEPTH_COLORS = {0xFFC4B5FD, 0xFF93C5FD, 0xFFA7F3D0, 0xFF67E8F9, 0xFFFDE68A, 0xFFF9A8D4};
 
     private final Map<Integer, SyntaxLineCache> cache = new HashMap<>();
     private boolean commandMode;
@@ -49,7 +45,7 @@ public final class RawSyntaxHighlighter {
         if (safeText.length() > maxChars) {
             return null;
         }
-        int[] starts = lineStarts == null || lineStarts.length == 0 ? new int[] {0} : lineStarts;
+        int[] starts = lineStarts == null || lineStarts.length == 0 ? new int[]{0} : lineStarts;
         int[] depths = new int[starts.length];
         int depth = 0;
         int line = 0;
@@ -166,9 +162,8 @@ public final class RawSyntaxHighlighter {
 
             if (this.commandMode && depth == 0 && "{}[],:".indexOf(value) < 0) {
                 next = cursor + 1;
-                while (next < line.length()
-                        && !Character.isWhitespace(line.charAt(next))
-                        && "{}[]".indexOf(line.charAt(next)) < 0) next++;
+                while (next < line.length() && !Character.isWhitespace(line.charAt(next)) && "{}[]".indexOf(line.charAt(next)) < 0)
+                    next++;
                 int color = value == '@'
                         ? COLOR_BOOLEAN
                         : value == '~' || value == '^' || this.isNumberStart(line, cursor)
@@ -198,17 +193,14 @@ public final class RawSyntaxHighlighter {
                 Integer hexColor = this.hexColorFromToken(word);
                 if (hexColor != null) {
                     this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.COLOR_LITERAL, hexColor);
-                } else if ("Infinity".equalsIgnoreCase(word)
-                        || "Infinityf".equalsIgnoreCase(word)
-                        || "Infinityd".equalsIgnoreCase(word)
-                        || "NaN".equalsIgnoreCase(word)
-                        || "NaNf".equalsIgnoreCase(word)
-                        || "NaNd".equalsIgnoreCase(word)) {
-                    this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.NUMERIC, 0);
-                } else {
-                    int color = this.resolveWordColor(line, word, cursor, next, depth);
-                    this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.PLAIN, color);
-                }
+                } else
+                    if ("Infinity".equalsIgnoreCase(word) || "Infinityf".equalsIgnoreCase(word) || "Infinityd".equalsIgnoreCase(word)
+                            || "NaN".equalsIgnoreCase(word) || "NaNf".equalsIgnoreCase(word) || "NaNd".equalsIgnoreCase(word)) {
+                                this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.NUMERIC, 0);
+                            } else {
+                                int color = this.resolveWordColor(line, word, cursor, next, depth);
+                                this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.PLAIN, color);
+                            }
                 cursor = next;
                 continue;
             }
@@ -216,8 +208,7 @@ public final class RawSyntaxHighlighter {
             if (value == '}' || value == ']') {
                 depth = Math.max(0, depth - 1);
             }
-            this.addSpan(
-                    spans, lineStartOffset, cursor, cursor + 1, SyntaxKind.PLAIN, this.punctuationColor(value, depth));
+            this.addSpan(spans, lineStartOffset, cursor, cursor + 1, SyntaxKind.PLAIN, this.punctuationColor(value, depth));
             if (value == '{' || value == '[') {
                 depth++;
             }
@@ -226,8 +217,7 @@ public final class RawSyntaxHighlighter {
         return spans;
     }
 
-    private void addSpan(
-            List<SyntaxSpan> spans, int lineStartOffset, int localStart, int localEnd, SyntaxKind kind, int color) {
+    private void addSpan(List<SyntaxSpan> spans, int lineStartOffset, int localStart, int localEnd, SyntaxKind kind, int color) {
         if (localEnd <= localStart) {
             return;
         }
@@ -406,13 +396,7 @@ public final class RawSyntaxHighlighter {
         int cursor = index;
         while (cursor < line.length()) {
             char value = line.charAt(cursor);
-            if (Character.isLetterOrDigit(value)
-                    || value == '_'
-                    || value == '-'
-                    || value == '.'
-                    || value == '/'
-                    || value == '#'
-                    || value == '$') {
+            if (Character.isLetterOrDigit(value) || value == '_' || value == '-' || value == '.' || value == '/' || value == '#' || value == '$') {
                 cursor++;
             } else {
                 break;
@@ -557,10 +541,7 @@ public final class RawSyntaxHighlighter {
     }
 
     public enum SyntaxKind {
-        PLAIN,
-        STRING,
-        NUMERIC,
-        COLOR_LITERAL
+        PLAIN, STRING, NUMERIC, COLOR_LITERAL
     }
 
     public record SyntaxSpan(int startOffset, int endOffset, SyntaxKind kind, int color) {}

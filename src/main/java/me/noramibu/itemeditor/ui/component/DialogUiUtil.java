@@ -11,6 +11,7 @@ import io.wispforest.owo.ui.core.UIComponent;
 import io.wispforest.owo.ui.core.VerticalAlignment;
 import java.util.List;
 import java.util.function.Consumer;
+import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -38,6 +39,12 @@ final class DialogUiUtil {
 
     private DialogUiUtil() {}
 
+    static ButtonComponent fullWidthButton(String key, Runnable action) {
+        var button = UiFactory.button(ItemEditorText.tr(key), UiFactory.ButtonTextPreset.STANDARD, ignored -> action.run());
+        button.horizontalSizing(Sizing.fill(100));
+        return button;
+    }
+
     static FlowLayout overlay() {
         return overlay(() -> {});
     }
@@ -63,21 +70,18 @@ final class DialogUiUtil {
     static <C extends UIComponent> FlowLayout scrollCard(C content, int height) {
         FlowLayout card = UiFactory.subCard();
         card.padding(Insets.of(CARD_PADDING));
-        // Step snapping can leave the final row clipped when the scroll range is not a step multiple.
         card.child(scrollContent(content, height).scrollStep(0));
         return card;
     }
 
     static <C extends UIComponent> ScrollContainer<C> scrollContent(C content, int height) {
-        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(
-                        Sizing.fill(100), Sizing.fixed(scrollHeight(height)), content)
+        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.fixed(scrollHeight(height)), content)
                 .consumeScrollWhenHovered(true);
         return vanillaScroll(modalScroll, DEFAULT_SCROLL_STEP);
     }
 
     static <C extends UIComponent> ScrollContainer<C> scrollContentExpand(C content) {
-        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(
-                        Sizing.fill(100), Sizing.expand(100), content)
+        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.expand(100), content)
                 .consumeScrollWhenHovered(true);
         return vanillaScroll(modalScroll, DEFAULT_SCROLL_STEP);
     }
@@ -105,9 +109,7 @@ final class DialogUiUtil {
         int viewport = Math.max(VIEWPORT_MIN, availableViewportHeight());
         int reserved = Math.max(0, reservedHeight);
         int available = Math.max(VIEWPORT_MIN, viewport - reserved);
-        int hardCap = Math.max(
-                VIEWPORT_MIN,
-                viewport - Math.max(DIALOG_HARDCAP_MIN_RESERVE, UiFactory.scaledPixels(DIALOG_HARDCAP_SCALED_RESERVE)));
+        int hardCap = Math.max(VIEWPORT_MIN, viewport - Math.max(DIALOG_HARDCAP_MIN_RESERVE, UiFactory.scaledPixels(DIALOG_HARDCAP_SCALED_RESERVE)));
         int minimum = clampUi(VIEWPORT_MIN, minHeight, hardCap);
         return clampUi(available, minimum, hardCap);
     }
@@ -119,8 +121,7 @@ final class DialogUiUtil {
     }
 
     static int scrollHeight(int preferredHeight) {
-        int reserved =
-                Math.max(MIN_SCROLL_RESERVED_HEIGHT, (int) Math.round(viewportHeight() * SCROLL_RESERVED_HEIGHT_RATIO));
+        int reserved = Math.max(MIN_SCROLL_RESERVED_HEIGHT, (int) Math.round(viewportHeight() * SCROLL_RESERVED_HEIGHT_RATIO));
         int available = Math.max(VIEWPORT_MIN, availableViewportHeight() - reserved);
         int minimum = Math.min(MIN_SCROLL_HEIGHT, available);
         return clampUi(preferredHeight, minimum, available);
@@ -145,23 +146,10 @@ final class DialogUiUtil {
         return Math.max(1, (Math.max(1, actionCount) + columns - 1) / columns);
     }
 
-    static FlowLayout footerRowByDivisor(
-            int dialogWidth,
-            boolean compactButtons,
-            int minWidth,
-            int maxWidth,
-            int widthDivisor,
-            FooterAction... actions) {
+    static FlowLayout footerRowByDivisor(int dialogWidth, boolean compactButtons, int minWidth, int maxWidth, int widthDivisor, FooterAction... actions) {
         int buttonWidth = compactButtons
                 ? 0
-                : fixedFooterButtonWidth(
-                        dialogWidth,
-                        UiFactory.scaledPixels(CARD_PADDING),
-                        footerGap(),
-                        minWidth,
-                        maxWidth,
-                        widthDivisor,
-                        actions.length);
+                : fixedFooterButtonWidth(dialogWidth, UiFactory.scaledPixels(CARD_PADDING), footerGap(), minWidth, maxWidth, widthDivisor, actions.length);
         int availableWidth = Math.max(VIEWPORT_MIN, dialogWidth - UiFactory.scaledPixels(CARD_PADDING * 2));
         int gapsWidth = footerGap() * Math.max(0, actions.length - 1);
         if (compactButtons || buttonWidth * actions.length + gapsWidth > availableWidth) {
@@ -170,23 +158,11 @@ final class DialogUiUtil {
         return footerRow(actions);
     }
 
-    static FlowLayout footerRowByCount(
-            int dialogWidth,
-            boolean compactButtons,
-            int minWidth,
-            int maxWidth,
-            int buttonCount,
-            int rowReserve,
+    static FlowLayout footerRowByCount(int dialogWidth, boolean compactButtons, int minWidth, int maxWidth, int buttonCount, int rowReserve,
             FooterAction... actions) {
-        int buttonWidth = compactButtons
-                ? 0
-                : clampUi(
-                        (dialogWidth - UiFactory.scaledPixels(rowReserve)) / Math.max(1, buttonCount),
-                        minWidth,
-                        maxWidth);
+        int buttonWidth = compactButtons ? 0 : clampUi((dialogWidth - UiFactory.scaledPixels(rowReserve)) / Math.max(1, buttonCount), minWidth, maxWidth);
         int availableWidth = Math.max(1, dialogWidth - UiFactory.scaleProfile().padding() * 2);
-        if (compactButtons
-                || buttonWidth * actions.length + footerGap() * Math.max(0, actions.length - 1) > availableWidth) {
+        if (compactButtons || buttonWidth * actions.length + footerGap() * Math.max(0, actions.length - 1) > availableWidth) {
             return compactFooterRows(dialogWidth, minWidth, actions);
         }
         return footerRow(actions);
@@ -224,23 +200,18 @@ final class DialogUiUtil {
         return column;
     }
 
-    static ScrollDialogSizing scrollDialogSizing(
-            int preferredScrollHeight, int reservedHeight, int minContentHeight, int minDialogHeight) {
-        int contentHeight = Math.min(
-                scrollHeight(preferredScrollHeight), availableDialogContentHeight(reservedHeight, minContentHeight));
+    static ScrollDialogSizing scrollDialogSizing(int preferredScrollHeight, int reservedHeight, int minContentHeight, int minDialogHeight) {
+        int contentHeight = Math.min(scrollHeight(preferredScrollHeight), availableDialogContentHeight(reservedHeight, minContentHeight));
         int dialogHeight = dialogHeight(reservedHeight + contentHeight, minDialogHeight);
         return new ScrollDialogSizing(contentHeight, dialogHeight);
     }
 
     private static ButtonComponent footerButton(FooterAction action, boolean compactButtons, int columns) {
-        ButtonComponent button = UiFactory.button(
-                action.fullText(),
-                compactButtons ? UiFactory.ButtonTextPreset.COMPACT : UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent button = UiFactory.button(action.fullText(), compactButtons ? UiFactory.ButtonTextPreset.COMPACT : UiFactory.ButtonTextPreset.STANDARD,
                 action.onPress());
         button.verticalSizing(Sizing.fixed(footerButtonHeight(compactButtons)));
         button.setMessage(action.fullText());
         button.tooltip(List.of(action.fullText()));
-        // Divide actual parent space after gaps, rather than trusting window-based estimates.
         button.horizontalSizing(Sizing.expand(100 / Math.max(1, columns)));
         return button;
     }
@@ -279,8 +250,7 @@ final class DialogUiUtil {
         return Math.clamp(value, safeMin, safeMax);
     }
 
-    static int fixedFooterButtonWidth(
-            int dialogWidth, int padding, int gap, int minWidth, int maxWidth, int divisor, int actionCount) {
+    static int fixedFooterButtonWidth(int dialogWidth, int padding, int gap, int minWidth, int maxWidth, int divisor, int actionCount) {
         int availableWidth = Math.max(VIEWPORT_MIN, dialogWidth - Math.max(0, padding) * 2);
         int gapsWidth = Math.max(0, gap) * Math.max(0, actionCount - 1);
         int perAction = Math.max(1, (availableWidth - gapsWidth) / Math.max(1, actionCount));

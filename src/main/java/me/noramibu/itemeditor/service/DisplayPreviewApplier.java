@@ -30,9 +30,7 @@ final class DisplayPreviewApplier extends AbstractPreviewApplierSupport implemen
             ItemEditorState.LoreLineDraft line = context.state().loreLines.get(index);
             if (line.originalComponent != null && this.sameDraftAsComponent(line, line.originalComponent)) {
                 lore.add(line.originalComponent.copy());
-            } else if (originalLore != null
-                    && index < originalLore.lines().size()
-                    && this.sameDraftAsComponent(line, originalLore.lines().get(index))) {
+            } else if (originalLore != null && index < originalLore.lines().size() && this.sameDraftAsComponent(line, originalLore.lines().get(index))) {
                 lore.add(originalLore.lines().get(index));
             } else {
                 lore.add(this.rebuiltLoreComponent(line, context.messages()));
@@ -51,8 +49,7 @@ final class DisplayPreviewApplier extends AbstractPreviewApplierSupport implemen
         for (int index = 0; index < lines.size(); index++) {
             Component retained = lines.get(index).originalComponent;
             if (retained != null && !retained.equals(originalLore.lines().get(index))) return false;
-            if (!this.sameDraftAsComponent(
-                    lines.get(index), originalLore.lines().get(index))) {
+            if (!this.sameDraftAsComponent(lines.get(index), originalLore.lines().get(index))) {
                 return false;
             }
         }
@@ -64,8 +61,7 @@ final class DisplayPreviewApplier extends AbstractPreviewApplierSupport implemen
     }
 
     private Component rebuiltLoreComponent(ItemEditorState.LoreLineDraft draft, List<ValidationMessage> messages) {
-        Component compact =
-                TextComponentCompactor.compact(TextComponentUtil.parseStyledLine(draft.rawText, draft.style, messages));
+        Component compact = TextComponentCompactor.compact(TextComponentUtil.parseStyledLine(draft.rawText, draft.style, messages));
         if (compact.getStyle().isItalic()) {
             return compact;
         }

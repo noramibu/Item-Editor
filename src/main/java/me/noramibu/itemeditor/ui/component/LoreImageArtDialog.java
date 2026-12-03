@@ -69,8 +69,7 @@ public final class LoreImageArtDialog {
     private boolean closed;
     private LoreImageArtUtil.Result result;
 
-    private LoreImageArtDialog(
-            BiConsumer<List<Component>, Boolean> onApply, Runnable onClose, String keyPrefix, int backgroundColor) {
+    private LoreImageArtDialog(BiConsumer<List<Component>, Boolean> onApply, Runnable onClose, String keyPrefix, int backgroundColor) {
         this.onApply = onApply;
         this.onClose = onClose;
         this.keyPrefix = keyPrefix;
@@ -81,8 +80,7 @@ public final class LoreImageArtDialog {
         return new LoreImageArtDialog(onApply, onClose, "display.lore.image_art.", 0x110211);
     }
 
-    public static LoreImageArtDialog createTextDisplay(
-            int backgroundColor, BiConsumer<List<Component>, Boolean> onApply, Runnable onClose) {
+    public static LoreImageArtDialog createTextDisplay(int backgroundColor, BiConsumer<List<Component>, Boolean> onApply, Runnable onClose) {
         return new LoreImageArtDialog(onApply, onClose, "special.entity.display.image_art.", backgroundColor);
     }
 
@@ -100,18 +98,13 @@ public final class LoreImageArtDialog {
 
         FlowLayout content = UiFactory.column();
         content.padding(Insets.right(UiFactory.scaledScrollbarThickness(8) + 2));
-        ButtonComponent choose = UiFactory.button(
-                ItemEditorText.tr("display.lore.image_art.choose"),
-                UiFactory.ButtonTextPreset.STANDARD,
+        ButtonComponent choose = UiFactory.button(ItemEditorText.tr("display.lore.image_art.choose"), UiFactory.ButtonTextPreset.STANDARD,
                 ignored -> openFile());
         choose.horizontalSizing(Sizing.fill(100));
         choose.tooltip(List.of(ItemEditorText.tr(targetKey("description"))));
         content.child(choose);
         content.child(fileLabel.horizontalSizing(Sizing.fill(100)));
-        content.child(UiFactory.field(
-                ItemEditorText.tr("display.lore.image_art.width"),
-                Component.empty(),
-                widthBox.horizontalSizing(Sizing.fixed(90))));
+        content.child(UiFactory.field(ItemEditorText.tr("display.lore.image_art.width"), Component.empty(), widthBox.horizontalSizing(Sizing.fixed(90))));
 
         fullColorButton = modeButton("display.lore.image_art.full_color", () -> {
             colorMode = ColorMode.FULL_COLOR;
@@ -129,21 +122,18 @@ public final class LoreImageArtDialog {
         updatePreviewSurface();
         preview.padding(Insets.right(UiFactory.scaledScrollbarThickness(8) + 2));
         previewScroll.verticalSizing(Sizing.fill(100));
-        previewArea.child(DialogUiUtil.vanillaScroll(
-                InputSafeScrollContainer.horizontal(Sizing.fill(100), Sizing.expand(100), previewScroll), 16));
+        previewArea.child(DialogUiUtil.vanillaScroll(InputSafeScrollContainer.horizontal(Sizing.fill(100), Sizing.expand(100), previewScroll), 16));
         settings = new SettingsScroll(content);
         DialogUiUtil.vanillaScroll(settings, 16);
         FlowLayout body = new FlowLayout(Sizing.fill(100), Sizing.expand(100), container -> {
             boolean wide = container.width() >= UiFactory.scaledPixels(560);
-            settings.horizontalSizing(
-                    wide
-                            ? Sizing.fixed(Math.min(container.width() / 3, UiFactory.scaledPixels(300)))
-                            : Sizing.fill(100));
+            settings.horizontalSizing(wide ? Sizing.fixed(Math.min(container.width() / 3, UiFactory.scaledPixels(300))) : Sizing.fill(100));
             settings.verticalSizing(wide ? Sizing.fill(100) : Sizing.fill(45));
             previewArea.horizontalSizing(wide ? Sizing.expand(100) : Sizing.fill(100));
             previewArea.verticalSizing(wide ? Sizing.fill(100) : Sizing.expand(100));
             (wide ? FlowLayout.Algorithm.HORIZONTAL : FlowLayout.Algorithm.VERTICAL).layout(container);
-        }) {};
+        }) {
+        };
         body.gap(UiFactory.scaleProfile().spacing());
         body.child(settings);
         body.child(previewArea);
@@ -161,15 +151,10 @@ public final class LoreImageArtDialog {
         dialog.child(modeRow("display.lore.image_art.insert_mode", replaceButton, appendButton));
         updateInsertButtons();
 
-        applyButton = UiFactory.positiveButton(
-                ItemEditorText.tr(targetKey("insert")), UiFactory.ButtonTextPreset.STANDARD, ignored -> apply());
+        applyButton = UiFactory.positiveButton(ItemEditorText.tr(targetKey("insert")), UiFactory.ButtonTextPreset.STANDARD, ignored -> apply());
         applyButton.active(false);
         dialog.child(UiFactory.actionButtonRow(
-                UiFactory.button(
-                        ItemEditorText.tr("common.cancel"),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        ignored -> onClose.run()),
-                applyButton));
+                UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD, ignored -> onClose.run()), applyButton));
 
         widthBox.onChanged().subscribe(value -> {
             widthText = value;
@@ -195,37 +180,20 @@ public final class LoreImageArtDialog {
                 backgroundColor = value;
                 regenerate();
             }));
-            options.child(modeRow(
-                    "display.lore.image_art.mask",
-                    selectedButton(
-                            "display.lore.image_art.optimal",
-                            maskMode == MaskMode.OPTIMAL,
-                            () -> setMask(MaskMode.OPTIMAL)),
-                    selectedButton(
-                            "display.lore.image_art.sparse",
-                            maskMode == MaskMode.SPARSE,
-                            () -> setMask(MaskMode.SPARSE)),
-                    selectedButton(
-                            "display.lore.image_art.dense",
-                            maskMode == MaskMode.DENSE,
-                            () -> setMask(MaskMode.DENSE))));
+            options.child(modeRow("display.lore.image_art.mask",
+                    selectedButton("display.lore.image_art.optimal", maskMode == MaskMode.OPTIMAL, () -> setMask(MaskMode.OPTIMAL)),
+                    selectedButton("display.lore.image_art.sparse", maskMode == MaskMode.SPARSE, () -> setMask(MaskMode.SPARSE)),
+                    selectedButton("display.lore.image_art.dense", maskMode == MaskMode.DENSE, () -> setMask(MaskMode.DENSE))));
             options.child(slider("display.lore.image_art.compression", compression, 0, 100, 0, value -> {
                 compression = value;
                 regenerate();
             }));
-            options.child(modeRow(
-                    "display.lore.image_art.dithering",
-                    selectedButton(
-                            "display.lore.image_art.disabled",
-                            fullColorDither == FullColorDither.DISABLED,
+            options.child(modeRow("display.lore.image_art.dithering",
+                    selectedButton("display.lore.image_art.disabled", fullColorDither == FullColorDither.DISABLED,
                             () -> setFullColorDither(FullColorDither.DISABLED)),
-                    selectedButton(
-                            "display.lore.image_art.serpentine",
-                            fullColorDither == FullColorDither.SERPENTINE,
+                    selectedButton("display.lore.image_art.serpentine", fullColorDither == FullColorDither.SERPENTINE,
                             () -> setFullColorDither(FullColorDither.SERPENTINE)),
-                    selectedButton(
-                            "display.lore.image_art.light_to_dark",
-                            fullColorDither == FullColorDither.LIGHT_TO_DARK,
+                    selectedButton("display.lore.image_art.light_to_dark", fullColorDither == FullColorDither.LIGHT_TO_DARK,
                             () -> setFullColorDither(FullColorDither.LIGHT_TO_DARK))));
         } else {
             options.child(hexField("display.lore.image_art.text_color", textColor, value -> {
@@ -240,9 +208,7 @@ public final class LoreImageArtDialog {
                 bilevelDither = value;
                 regenerate();
             }));
-            options.child(modeRow(
-                    "display.lore.image_art.invert",
-                    selectedButton("display.lore.image_art.normal", !invert, () -> setInvert(false)),
+            options.child(modeRow("display.lore.image_art.invert", selectedButton("display.lore.image_art.normal", !invert, () -> setInvert(false)),
                     selectedButton("display.lore.image_art.inverted", invert, () -> setInvert(true))));
         }
         updateColorModeButtons();
@@ -257,8 +223,7 @@ public final class LoreImageArtDialog {
         return UiFactory.field(ItemEditorText.tr(labelKey), Component.empty(), input);
     }
 
-    private FlowLayout slider(
-            String labelKey, double value, double min, double max, int decimals, DoubleConsumer setter) {
+    private FlowLayout slider(String labelKey, double value, double min, double max, int decimals, DoubleConsumer setter) {
         LabelComponent label = UiFactory.muted(sliderLabel(labelKey, value));
         DiscreteSliderComponent slider = new SafeDiscreteSliderComponent(Sizing.fill(100), min, max);
         slider.decimalPlaces(decimals).snap(true);
@@ -282,11 +247,7 @@ public final class LoreImageArtDialog {
     }
 
     private ButtonComponent modeButton(String key, Runnable action) {
-        return UiFactory.actionRowButton(
-                ItemEditorText.tr(key),
-                UiFactory.ButtonTextPreset.COMPACT,
-                UiFactory.ActionTone.NEUTRAL,
-                ignored -> action.run());
+        return UiFactory.actionRowButton(ItemEditorText.tr(key), UiFactory.ButtonTextPreset.COMPACT, UiFactory.ActionTone.NEUTRAL, ignored -> action.run());
     }
 
     private ButtonComponent selectedButton(String key, boolean selected, Runnable action) {
@@ -331,24 +292,17 @@ public final class LoreImageArtDialog {
     }
 
     private void openFile() {
-        NativeFileDialog.open(
-                        ItemEditorText.str(targetKey("file_title")),
-                        minecraft.gameDirectory.toPath(),
-                        ItemEditorText.str("display.lore.image_art.file_filter"),
-                        "png;jpg;jpeg")
-                .thenAcceptAsync(
-                        path -> {
-                            if (path == null) return;
-                            String pathText = path.toString();
-                            try {
-                                BufferedImage loaded = ImageIO.read(path.toFile());
-                                setImage(pathText, loaded);
-                            } catch (Exception failure) {
-                                showError(failure.getMessage());
-                            }
-                        },
-                        minecraft)
-                .exceptionally(failure -> {
+        NativeFileDialog.open(ItemEditorText.str(targetKey("file_title")), minecraft.gameDirectory.toPath(),
+                ItemEditorText.str("display.lore.image_art.file_filter"), "png;jpg;jpeg").thenAcceptAsync(path -> {
+                    if (path == null) return;
+                    String pathText = path.toString();
+                    try {
+                        BufferedImage loaded = ImageIO.read(path.toFile());
+                        setImage(pathText, loaded);
+                    } catch (Exception failure) {
+                        showError(failure.getMessage());
+                    }
+                }, minecraft).exceptionally(failure -> {
                     minecraft.execute(() -> showError(failure.getMessage()));
                     return null;
                 });
@@ -378,22 +332,9 @@ public final class LoreImageArtDialog {
             return;
         }
         if (result == null) setStatus(ItemEditorText.tr("display.lore.image_art.processing"));
-        generation.request(
-                generator,
-                width,
-                new LoreImageArtUtil.Options(
-                        colorMode,
-                        backgroundColor,
-                        textColor,
-                        threshold,
-                        bilevelDither,
-                        invert,
-                        maskMode,
-                        compression,
-                        fullColorDither),
-                !keyPrefix.equals("display.lore.image_art."),
-                this::publish,
-                failure -> showError(failure.getMessage()));
+        generation.request(generator, width,
+                new LoreImageArtUtil.Options(colorMode, backgroundColor, textColor, threshold, bilevelDither, invert, maskMode, compression, fullColorDither),
+                !keyPrefix.equals("display.lore.image_art."), this::publish, failure -> showError(failure.getMessage()));
     }
 
     private void publish(ImageArtGenerationService.Result generatedResult) {
@@ -401,20 +342,15 @@ public final class LoreImageArtDialog {
         int serializedLength = generatedResult.serializedLength();
         String error = RawItemDataUtil.networkNbtError(generatedResult.nbtUsage());
         if (error == null && serializedLength > LoreImageArtUtil.MAX_SAFE_SERIALIZED_LENGTH) {
-            error = ItemEditorText.str(
-                    "display.lore.image_art.too_large",
-                    serializedLength,
-                    LoreImageArtUtil.MAX_SAFE_SERIALIZED_LENGTH,
+            error = ItemEditorText.str("display.lore.image_art.too_large", serializedLength, LoreImageArtUtil.MAX_SAFE_SERIALIZED_LENGTH,
                     serializedLength - LoreImageArtUtil.MAX_SAFE_SERIALIZED_LENGTH);
         }
         applyButton.active(error == null);
-        String generated =
-                ItemEditorText.str(targetKey("generated"), result.width(), result.height(), serializedLength);
+        String generated = ItemEditorText.str(targetKey("generated"), result.width(), result.height(), serializedLength);
         setStatus(Component.literal(error == null ? generated : generated + "\n" + error));
         updatePreviewSurface();
         preview.clearChildren();
-        int previewWidth =
-                result.lines().stream().mapToInt(minecraft.font::width).max().orElse(1);
+        int previewWidth = result.lines().stream().mapToInt(minecraft.font::width).max().orElse(1);
         previewScroll.horizontalSizing(Sizing.fixed(previewWidth + UiFactory.scaledScrollbarThickness(8) + 4));
         for (Component line : result.lines()) {
             preview.child(new ScaledLabelComponent(line).textScale(1).horizontalSizing(Sizing.fixed(previewWidth)));
@@ -428,8 +364,7 @@ public final class LoreImageArtDialog {
 
     private void showError(String message) {
         if (closed) return;
-        setStatus(Component.literal(
-                message == null || message.isBlank() ? ItemEditorText.str("raw.unknown_error") : message));
+        setStatus(Component.literal(message == null || message.isBlank() ? ItemEditorText.str("raw.unknown_error") : message));
         if (applyButton != null) applyButton.active(false);
     }
 

@@ -25,6 +25,7 @@ import me.noramibu.itemeditor.ui.util.ScrollStateUtil;
 import me.noramibu.itemeditor.util.ColorInterpolationUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.TextColorPresets;
+import me.noramibu.itemeditor.util.StorageSaveFeedback;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -73,43 +74,34 @@ public final class UnifiedColorPickerDialog {
     private static final int MODE_BUTTON_TEXT_RESERVE = 26;
     private static final int MODE_CHECKBOX_TEXT_RESERVE = 34;
     private static final int CONTENT_BOTTOM_PADDING_EXTRA = 8;
-    private static final String SAMPLE_TEXT =
-            "lorem ipsum dolar sit amet consectetur adipiscing elit sed do eiusmod tempor";
+    private static final String SAMPLE_TEXT = "lorem ipsum dolar sit amet consectetur adipiscing elit sed do eiusmod tempor";
 
     private UnifiedColorPickerDialog() {}
 
-    public static FlowLayout create(
-            String title, Options options, Consumer<ColorPickerResult> onApply, Runnable onCancel) {
+    public record Dialog(FlowLayout layout, Runnable apply) {}
+
+    public static Dialog create(String title, Options options, Consumer<ColorPickerResult> onApply, Runnable onCancel) {
         return createDialog(title, options, null, onApply, null, onCancel);
     }
 
-    public static FlowLayout createPaired(
-            String title,
-            Options options,
-            PaintLayer text,
-            PaintLayer shadow,
-            boolean shadowEnabled,
-            Consumer<PairedColorResult> onApply,
-            Runnable onCancel) {
-        return createDialog(
-                title, options, new PairedColorResult(text, shadow, shadowEnabled), null, onApply, onCancel);
+    public static Dialog createPaired(String title, Options options, PaintLayer text, PaintLayer shadow, boolean shadowEnabled,
+            Consumer<PairedColorResult> onApply, Runnable onCancel) {
+        return createDialog(title, options, new PairedColorResult(text, shadow, shadowEnabled), null, onApply, onCancel);
     }
 
-    private static FlowLayout createDialog(
-            String title,
-            Options options,
-            PairedColorResult initialPair,
-            Consumer<ColorPickerResult> onApply,
-            Consumer<PairedColorResult> onPairedApply,
-            Runnable onCancel) {
+    private static Dialog createDialog(String title, Options options, PairedColorResult initialPair, Consumer<ColorPickerResult> onApply,
+            Consumer<PairedColorResult> onPairedApply, Runnable onCancel) {
         Options normalizedOptions = options == null ? Options.richText(0xFFFFFF, List.of(0xFFFFFF, 0x55FFFF)) : options;
         PickerState state = new PickerState(normalizedOptions, initialPair);
+        Runnable apply = () -> {
+            if (state.paired()) onPairedApply.accept(state.pairedResult());
+            else onApply.accept(state.result());
+        };
         FlowLayout overlay = DialogUiUtil.overlay();
         int dialogWidth = DialogUiUtil.dialogWidth(Integer.MAX_VALUE);
         boolean compactButtons = DialogUiUtil.compactButtons(dialogWidth, COMPACT_BUTTON_WIDTH_THRESHOLD);
         boolean compactLayout = dialogWidth < 420 || compactButtons;
-        int buttonRowReserve = DialogUiUtil.buttonRowReserve(
-                compactButtons, COMPACT_BUTTON_ROWS, BUTTON_RESERVE_COMPACT_EXTRA, BUTTON_RESERVE_NORMAL_EXTRA);
+        int buttonRowReserve = DialogUiUtil.buttonRowReserve(compactButtons, COMPACT_BUTTON_ROWS, BUTTON_RESERVE_COMPACT_EXTRA, BUTTON_RESERVE_NORMAL_EXTRA);
         int headerReserve = UiFactory.scaledPixels(HEADER_RESERVE);
         int dialogHeight = DialogUiUtil.dialogHeight(Integer.MAX_VALUE, DIALOG_MIN_HEIGHT);
         int contentHeight = Math.max(CONTENT_MIN_HEIGHT, dialogHeight - headerReserve - buttonRowReserve);
@@ -119,8 +111,7 @@ public final class UnifiedColorPickerDialog {
         FlowLayout dialog = DialogUiUtil.dialogCard(dialogWidth, dialogHeight, DIALOG_GAP);
         dialog.child(UiFactory.title(title));
 
-        FlowLayout modeSlot =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
+        FlowLayout modeSlot = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
         if (!wideLayout) dialog.child(modeSlot);
 
         FlowLayout contentSlot = UiFactory.column();
@@ -139,20 +130,9 @@ public final class UnifiedColorPickerDialog {
         };
         Runnable rebuildFooter = () -> {
             footerSlot.clearChildren();
-            FlowLayout buttonRow = DialogUiUtil.footerRowByDivisor(
-                    dialogWidth,
-                    false,
-                    FOOTER_BUTTON_MIN_WIDTH,
-                    FOOTER_BUTTON_MAX_WIDTH,
-                    FOOTER_BUTTON_DIVISOR,
-                    new DialogUiUtil.FooterAction(ItemEditorText.tr("common.cancel"), button -> onCancel.run()),
-                    new DialogUiUtil.FooterAction(
-                            ItemEditorText.tr(
-                                    state.paired() ? "dialog.unified_color_picker.apply_both" : applyKey(state)),
-                            button -> {
-                                if (state.paired()) onPairedApply.accept(state.pairedResult());
-                                else onApply.accept(state.result());
-                            }));
+            FlowLayout buttonRow = DialogUiUtil.footerRowByDivisor(dialogWidth, false, FOOTER_BUTTON_MIN_WIDTH, FOOTER_BUTTON_MAX_WIDTH, FOOTER_BUTTON_DIVISOR,
+                    new DialogUiUtil.FooterAction(ItemEditorText.tr("common.cancel"), button -> onCancel.run()), new DialogUiUtil.FooterAction(
+                            ItemEditorText.tr(state.paired() ? "dialog.unified_color_picker.apply_both" : applyKey(state)), button -> apply.run()));
             buttonRow.horizontalAlignment(HorizontalAlignment.RIGHT);
             footerSlot.child(buttonRow);
         };
@@ -161,14 +141,7 @@ public final class UnifiedColorPickerDialog {
             double scrollOffset = restoreScroll ? ScrollStateUtil.offset(contentScroll) : 0;
             state.ensureAllowedMode(normalizedOptions);
             rebuildChrome.run();
-            rebuildBody(
-                    contentSlot,
-                    normalizedOptions,
-                    state,
-                    contentWidth,
-                    contentHeight,
-                    compactLayout,
-                    rebuildAll.get());
+            rebuildBody(contentSlot, normalizedOptions, state, contentWidth, contentHeight, compactLayout, rebuildAll.get());
             rebuildFooter.run();
             if (restoreScroll) {
                 restoreScroll(contentScroll, scrollOffset);
@@ -177,48 +150,36 @@ public final class UnifiedColorPickerDialog {
         rebuildAll.get().run();
 
         overlay.child(dialog);
-        return overlay;
+        return new Dialog(overlay, apply);
     }
 
-    private static FlowLayout buildModeControls(
-            Options options, PickerState state, int contentWidth, Runnable rebuildAll) {
-        FlowLayout controls =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
+    private static FlowLayout buildModeControls(Options options, PickerState state, int contentWidth, Runnable rebuildAll) {
+        FlowLayout controls = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
         if (state.paired()) {
             Component textLabel = layerButtonLabel(state, false);
             Component shadowLayerLabel = layerButtonLabel(state, true);
-            int maxButtonWidth =
-                    Math.max(1, (contentWidth - UiFactory.scaleProfile().spacing()) / 2);
-            ButtonComponent textLayer = UiFactory.fixedWidthButton(
-                    textLabel,
-                    UiFactory.ButtonTextPreset.COMPACT,
-                    Math.min(modeButtonDesiredWidth(textLabel), maxButtonWidth),
-                    button -> {
+            int maxButtonWidth = Math.max(1, (contentWidth - UiFactory.scaleProfile().spacing()) / 2);
+            ButtonComponent textLayer = UiFactory.fixedWidthButton(textLabel, UiFactory.ButtonTextPreset.COMPACT,
+                    Math.min(modeButtonDesiredWidth(textLabel), maxButtonWidth), button -> {
                         state.shadow(false);
                         rebuildAll.run();
                     });
             textLayer.active(state.shadow());
-            ButtonComponent shadowLayer = UiFactory.fixedWidthButton(
-                    shadowLayerLabel,
-                    UiFactory.ButtonTextPreset.COMPACT,
-                    Math.min(modeButtonDesiredWidth(shadowLayerLabel), maxButtonWidth),
-                    button -> {
+            ButtonComponent shadowLayer = UiFactory.fixedWidthButton(shadowLayerLabel, UiFactory.ButtonTextPreset.COMPACT,
+                    Math.min(modeButtonDesiredWidth(shadowLayerLabel), maxButtonWidth), button -> {
                         state.shadow(true);
                         state.shadowEnabled(true);
                         rebuildAll.run();
                     });
             shadowLayer.active(!state.shadow());
-            shadowLayer.tooltip(
-                    List.of(shadowLayerLabel, ItemEditorText.tr("dialog.unified_color_picker.edit_shadow_hint")));
+            shadowLayer.tooltip(List.of(shadowLayerLabel, ItemEditorText.tr("dialog.unified_color_picker.edit_shadow_hint")));
             FlowLayout layerRow = UiFactory.row();
             layerRow.child(textLayer);
             layerRow.child(shadowLayer);
             controls.child(layerRow);
         }
         List<ModeButtonSpec> buttons = new ArrayList<>();
-        Component shadowLabel = options.allowShadow() && !state.paired()
-                ? ItemEditorText.tr("dialog.unified_color_picker.shadow")
-                : Component.empty();
+        Component shadowLabel = options.allowShadow() && !state.paired() ? ItemEditorText.tr("dialog.unified_color_picker.shadow") : Component.empty();
         if (options.allowColorMode()) {
             Component label = ItemEditorText.tr("dialog.unified_color_picker.mode.color");
             buttons.add(new ModeButtonSpec(label, state.mode() != PaintMode.COLOR, () -> {
@@ -258,9 +219,7 @@ public final class UnifiedColorPickerDialog {
                 controls.child(row);
             }
         }
-        if (options.allowShadow()
-                && !state.paired()
-                && !modeControlsFitWithShadow(contentWidth, buttons, shadowLabel)) {
+        if (options.allowShadow() && !state.paired() && !modeControlsFitWithShadow(contentWidth, buttons, shadowLabel)) {
             controls.child(UiFactory.checkbox(shadowLabel, state.shadow(), checked -> {
                 state.shadow(checked);
                 if (checked && state.paired()) state.shadowEnabled(true);
@@ -268,80 +227,53 @@ public final class UnifiedColorPickerDialog {
             }));
         }
         if (state.paired()) {
-            controls.child(UiFactory.checkbox(
-                    ItemEditorText.tr("dialog.unified_color_picker.show_shadow"), state.shadowEnabled(), checked -> {
-                        state.shadowEnabled(checked);
-                        rebuildAll.run();
-                    }));
+            controls.child(UiFactory.checkbox(ItemEditorText.tr("dialog.unified_color_picker.show_shadow"), state.shadowEnabled(), checked -> {
+                state.shadowEnabled(checked);
+                rebuildAll.run();
+            }));
         }
         return controls;
     }
 
-    private static void rebuildBody(
-            FlowLayout contentSlot,
-            Options options,
-            PickerState state,
-            int contentWidth,
-            int contentHeight,
-            boolean compactLayout,
+    private static void rebuildBody(FlowLayout contentSlot, Options options, PickerState state, int contentWidth, int contentHeight, boolean compactLayout,
             Runnable rebuildAll) {
         contentSlot.clearChildren();
 
         boolean wideLayout = contentWidth >= WIDE_LAYOUT_WIDTH_THRESHOLD;
         int columnGap = UiFactory.scaleProfile().spacing();
         int leftColumnPercent = compactLayout ? LEFT_COLUMN_COMPACT_WIDTH_PERCENT : LEFT_COLUMN_WIDTH_PERCENT;
-        int leftColumnWidth = wideLayout
-                ? Math.max(PICKER_MIN_SIZE, (contentWidth - columnGap) * leftColumnPercent / 100)
-                : contentWidth;
+        int leftColumnWidth = wideLayout ? Math.max(PICKER_MIN_SIZE, (contentWidth - columnGap) * leftColumnPercent / 100) : contentWidth;
         int pickerContentWidth = wideLayout ? leftColumnWidth : contentWidth;
-        int savedContentWidth =
-                wideLayout ? Math.max(PICKER_MIN_SIZE, contentWidth - leftColumnWidth - columnGap) : pickerContentWidth;
+        int savedContentWidth = wideLayout ? Math.max(PICKER_MIN_SIZE, contentWidth - leftColumnWidth - columnGap) : pickerContentWidth;
         int controlsContentWidth = wideLayout ? savedContentWidth : pickerContentWidth;
         int previewTextWidth = Math.max(1, pickerContentWidth - UiFactory.scaledPixels(PREVIEW_TEXT_WIDTH_RESERVE));
         int pickerSize = pickerSize(Math.min(pickerContentWidth, contentHeight));
 
         FlowLayout pickerSection = section();
-        LabelComponent selectedTitle =
-                UiFactory.title(selectedStopTitle(state)).shadow(false).maxWidth(pickerContentWidth);
+        LabelComponent selectedTitle = UiFactory.title(selectedStopTitle(state)).shadow(false).maxWidth(pickerContentWidth);
         pickerSection.child(selectedTitle);
 
         LabelComponent errorLabel = UiFactory.message("", 0xFF8A8A);
         AtomicBoolean syncing = new AtomicBoolean(false);
         ColorPickerComponent picker = new ColorPickerComponent()
-                .selectedColor(
-                        options.allowAlpha() ? Color.ofArgb(state.selectedColor()) : Color.ofRgb(state.selectedRgb()))
-                .showAlpha(options.allowAlpha())
-                .selectorWidth(PICKER_SELECTOR_WIDTH)
-                .selectorPadding(PICKER_SELECTOR_PADDING);
+                .selectedColor(options.allowAlpha() ? Color.ofArgb(state.selectedColor()) : Color.ofRgb(state.selectedRgb())).showAlpha(options.allowAlpha())
+                .selectorWidth(PICKER_SELECTOR_WIDTH).selectorPadding(PICKER_SELECTOR_PADDING);
         picker.sizing(Sizing.fixed(pickerSize), Sizing.fixed(pickerSize));
 
-        ColorPickerUiUtil.Swatch swatch = ColorPickerUiUtil.createSwatch(
-                options.allowAlpha() ? state.selectedColor() : state.selectedRgb(),
-                compactLayout ? SWATCH_COMPACT_SIZE : SWATCH_SIZE,
-                options.allowAlpha());
-        TextBoxComponent hexInput = UiFactory.textBox(
-                options.allowAlpha()
-                        ? ValidationUtil.toArgbHex(state.selectedColor())
-                        : ValidationUtil.toHex(state.selectedRgb()),
-                value -> {});
-        TextBoxComponent alphaInput = options.allowAlpha()
-                ? UiFactory.textBox(Integer.toString((state.selectedColor() >>> 24) & 0xFF), value -> {})
-                : null;
-        TextBoxComponent redInput =
-                UiFactory.textBox(Integer.toString((state.selectedRgb() >> 16) & 0xFF), value -> {});
-        TextBoxComponent greenInput =
-                UiFactory.textBox(Integer.toString((state.selectedRgb() >> 8) & 0xFF), value -> {});
+        ColorPickerUiUtil.Swatch swatch = ColorPickerUiUtil.createSwatch(options.allowAlpha() ? state.selectedColor() : state.selectedRgb(),
+                compactLayout ? SWATCH_COMPACT_SIZE : SWATCH_SIZE, options.allowAlpha());
+        TextBoxComponent hexInput = UiFactory
+                .textBox(options.allowAlpha() ? ValidationUtil.toArgbHex(state.selectedColor()) : ValidationUtil.toHex(state.selectedRgb()), value -> {});
+        TextBoxComponent alphaInput = options.allowAlpha() ? UiFactory.textBox(Integer.toString((state.selectedColor() >>> 24) & 0xFF), value -> {}) : null;
+        TextBoxComponent redInput = UiFactory.textBox(Integer.toString((state.selectedRgb() >> 16) & 0xFF), value -> {});
+        TextBoxComponent greenInput = UiFactory.textBox(Integer.toString((state.selectedRgb() >> 8) & 0xFF), value -> {});
         TextBoxComponent blueInput = UiFactory.textBox(Integer.toString(state.selectedRgb() & 0xFF), value -> {});
 
         FlowLayout stopsSection = section();
-        FlowLayout stopsList =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
-        FlowLayout stopActions =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
+        FlowLayout stopsList = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
+        FlowLayout stopActions = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
         if (state.mode() == PaintMode.GRADIENT) {
-            stopsSection.child(UiFactory.title(ItemEditorText.tr(stopsTitleKey(state)))
-                    .shadow(false)
-                    .maxWidth(controlsContentWidth));
+            stopsSection.child(UiFactory.title(ItemEditorText.tr(stopsTitleKey(state))).shadow(false).maxWidth(controlsContentWidth));
             stopsSection.child(stopsList);
             stopsSection.child(stopActions);
         }
@@ -349,79 +281,56 @@ public final class UnifiedColorPickerDialog {
         FlowLayout preview = section();
         Runnable refreshPreview = () -> {
             preview.clearChildren();
-            preview.child(UiFactory.title(ItemEditorText.tr("screen.preview"))
-                    .shadow(false)
-                    .maxWidth(previewTextWidth));
+            preview.child(UiFactory.title(ItemEditorText.tr("screen.preview")).shadow(false).maxWidth(previewTextWidth));
             preview.child(buildPreview(state, options.previewText(), previewTextWidth));
         };
 
         AtomicReference<Runnable> refreshUi = new AtomicReference<>(() -> {});
-        Runnable syncInputs = ColorPickerUiUtil.createSyncRunnable(
-                syncing,
-                options.allowAlpha() ? state::selectedColor : state::selectedRgb,
-                picker,
-                swatch.swatch(),
-                swatch.label(),
-                hexInput,
-                options.allowAlpha(),
+        Runnable syncInputs = ColorPickerUiUtil.createSyncRunnable(syncing, options.allowAlpha() ? state::selectedColor : state::selectedRgb, picker,
+                swatch.swatch(), swatch.label(), hexInput, options.allowAlpha(),
                 options.allowAlpha()
-                        ? ColorPickerUiUtil.argbPostSync(
-                                state::selectedColor, alphaInput, redInput, greenInput, blueInput, errorLabel)
-                        : ColorPickerUiUtil.rgbPostSync(
-                                state::selectedRgb, redInput, greenInput, blueInput, errorLabel));
+                        ? ColorPickerUiUtil.argbPostSync(state::selectedColor, alphaInput, redInput, greenInput, blueInput, errorLabel)
+                        : ColorPickerUiUtil.rgbPostSync(state::selectedRgb, redInput, greenInput, blueInput, errorLabel));
         if (options.allowAlpha()) {
-            ColorPickerUiUtil.bindPickerAndArgbInputs(
-                    picker, syncing, hexInput, alphaInput, redInput, greenInput, blueInput, errorLabel, color -> {
-                        state.setSelectedColor(color);
-                        syncInputs.run();
-                        refreshUi.get().run();
-                    });
+            ColorPickerUiUtil.bindPickerAndArgbInputs(picker, syncing, hexInput, alphaInput, redInput, greenInput, blueInput, errorLabel, color -> {
+                state.setSelectedColor(color);
+                syncInputs.run();
+                refreshUi.get().run();
+            });
         } else {
-            ColorPickerUiUtil.bindPickerAndRgbInputs(
-                    picker, syncing, hexInput, redInput, greenInput, blueInput, errorLabel, color -> {
-                        state.setSelectedColor(color);
-                        syncInputs.run();
-                        refreshUi.get().run();
-                    });
+            ColorPickerUiUtil.bindPickerAndRgbInputs(picker, syncing, hexInput, redInput, greenInput, blueInput, errorLabel, color -> {
+                state.setSelectedColor(color);
+                syncInputs.run();
+                refreshUi.get().run();
+            });
         }
 
         FlowLayout sampleRow = UiFactory.row();
         sampleRow.child(swatch.swatch());
         sampleRow.child(swatch.label());
         FlowLayout hexRow = UiFactory.row();
-        hexRow.child(ColorPickerUiUtil.compactInputField(
-                options.allowAlpha() ? ItemEditorText.tr("common.argb") : ItemEditorText.tr("common.hex"),
-                hexInput,
+        hexRow.child(ColorPickerUiUtil.compactInputField(options.allowAlpha() ? ItemEditorText.tr("common.argb") : ItemEditorText.tr("common.hex"), hexInput,
                 HEX_INPUT_WIDTH));
         hexRow.child(sampleRow);
         FlowLayout rgbRow = UiFactory.row();
         int channelInputWidth = rgbInputWidth(pickerContentWidth, options.allowAlpha() ? 4 : 3);
         if (options.allowAlpha()) {
-            rgbRow.child(
-                    ColorPickerUiUtil.compactInputFieldPixels(Component.literal("A"), alphaInput, channelInputWidth));
+            rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(Component.literal("A"), alphaInput, channelInputWidth));
         }
-        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(
-                ItemEditorText.tr("common.rgb.red"), redInput, channelInputWidth));
-        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(
-                ItemEditorText.tr("common.rgb.green"), greenInput, channelInputWidth));
-        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(
-                ItemEditorText.tr("common.rgb.blue"), blueInput, channelInputWidth));
+        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(ItemEditorText.tr("common.rgb.red"), redInput, channelInputWidth));
+        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(ItemEditorText.tr("common.rgb.green"), greenInput, channelInputWidth));
+        rgbRow.child(ColorPickerUiUtil.compactInputFieldPixels(ItemEditorText.tr("common.rgb.blue"), blueInput, channelInputWidth));
         pickerSection.child(picker);
         pickerSection.child(hexRow);
         pickerSection.child(rgbRow);
 
         FlowLayout savedSection = section();
-        savedSection.child(UiFactory.title(ItemEditorText.tr("dialog.unified_color_picker.saved_presets"))
-                .shadow(false)
-                .maxWidth(savedContentWidth));
-        FlowLayout savedList =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
+        savedSection.child(UiFactory.title(ItemEditorText.tr("dialog.unified_color_picker.saved_presets")).shadow(false).maxWidth(savedContentWidth));
+        FlowLayout savedList = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
         AtomicReference<Runnable> refreshSaved = new AtomicReference<>(() -> {});
-        Component saveLabel =
-                ItemEditorText.tr(state.paired() ? "dialog.unified_color_picker.save_layer" : saveKey(state));
+        Component saveLabel = ItemEditorText.tr(state.paired() ? "dialog.unified_color_picker.save_layer" : saveKey(state));
         ButtonComponent saveCurrentButton = UiFactory.button(saveLabel, UiFactory.ButtonTextPreset.COMPACT, button -> {
-            savePreset(state);
-            refreshSaved.get().run();
+            if (StorageSaveFeedback.run(() -> savePreset(state))) refreshSaved.get().run();
         });
         saveCurrentButton.setMessage(saveLabel);
         if (!saveCurrentButton.getMessage().getString().equals(saveLabel.getString())) {
@@ -429,18 +338,14 @@ public final class UnifiedColorPickerDialog {
         }
         if (state.paired()) {
             saveCurrentButton.tooltip(List.of(ItemEditorText.tr("dialog.unified_color_picker.save_layer_hint")));
-            ButtonComponent saveStyleButton = UiFactory.button(
-                    ItemEditorText.tr("dialog.unified_color_picker.save_style"),
-                    UiFactory.ButtonTextPreset.COMPACT,
+            ButtonComponent saveStyleButton = UiFactory.button(ItemEditorText.tr("dialog.unified_color_picker.save_style"), UiFactory.ButtonTextPreset.COMPACT,
                     button -> {
-                        saveStylePreset(state);
-                        refreshSaved.get().run();
+                        if (StorageSaveFeedback.run(() -> saveStylePreset(state))) refreshSaved.get().run();
                     });
             saveStyleButton.tooltip(List.of(ItemEditorText.tr("dialog.unified_color_picker.save_style_hint")));
             if (savedContentWidth >= UiFactory.scaledPixels(210)) {
                 FlowLayout saveRow = UiFactory.row();
-                int buttonWidth = Math.max(
-                        1, (savedContentWidth - UiFactory.scaleProfile().spacing()) / 2);
+                int buttonWidth = Math.max(1, (savedContentWidth - UiFactory.scaleProfile().spacing()) / 2);
                 saveStyleButton.horizontalSizing(Sizing.fixed(buttonWidth));
                 saveCurrentButton.horizontalSizing(Sizing.fixed(buttonWidth));
                 saveRow.child(saveStyleButton);
@@ -456,8 +361,7 @@ public final class UnifiedColorPickerDialog {
             saveCurrentButton.horizontalSizing(Sizing.fill(100));
             savedSection.child(saveCurrentButton);
         }
-        savedSection.child(buildSavedFilters(
-                options, state, savedContentWidth, () -> refreshSaved.get().run()));
+        savedSection.child(buildSavedFilters(options, state, savedContentWidth, () -> refreshSaved.get().run()));
         savedSection.child(savedList);
 
         refreshUi.set(() -> {
@@ -469,15 +373,12 @@ public final class UnifiedColorPickerDialog {
             refreshPreview.run();
             refreshSaved.get().run();
         });
-        refreshSaved.set(() ->
-                rebuildSavedPresets(options, state, savedList, savedContentWidth, rebuildAll, refreshSaved.get()));
+        refreshSaved
+                .set(() -> StorageSaveFeedback.run(() -> rebuildSavedPresets(options, state, savedList, savedContentWidth, rebuildAll, refreshSaved.get())));
         refreshUi.get().run();
 
-        FlowLayout content = wideLayout
-                ? UiFactory.row().gap(CONTENT_GAP)
-                : UiFactory.column().gap(CONTENT_GAP);
-        int contentBottomPadding =
-                UiFactory.scaleProfile().controlHeight() + UiFactory.scaledPixels(CONTENT_BOTTOM_PADDING_EXTRA);
+        FlowLayout content = wideLayout ? UiFactory.row().gap(CONTENT_GAP) : UiFactory.column().gap(CONTENT_GAP);
+        int contentBottomPadding = UiFactory.scaleProfile().controlHeight() + UiFactory.scaledPixels(CONTENT_BOTTOM_PADDING_EXTRA);
         content.padding(Insets.of(0, contentBottomPadding, 0, UiFactory.scrollContentInset(SCROLLBAR_GUTTER_BASE)));
         if (wideLayout) {
             content.verticalAlignment(VerticalAlignment.TOP);
@@ -508,41 +409,31 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static FlowLayout section() {
-        FlowLayout section =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
+        FlowLayout section = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
         section.horizontalSizing(Sizing.fill(100));
         return section;
     }
 
-    private static FlowLayout buildSavedFilters(
-            Options options, PickerState state, int maxWidth, Runnable refreshSaved) {
-        FlowLayout filters =
-                UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
+    private static FlowLayout buildSavedFilters(Options options, PickerState state, int maxWidth, Runnable refreshSaved) {
+        FlowLayout filters = UiFactory.column().gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
         List<SavedFilterSpec> specs = new ArrayList<>();
         if (options.showColorPresets()) {
-            specs.add(new SavedFilterSpec(
-                    ItemEditorText.tr("dialog.unified_color_picker.show_colors"), state.showColorPresets(), checked -> {
-                        state.showColorPresets(checked);
-                        refreshSaved.run();
-                    }));
+            specs.add(new SavedFilterSpec(ItemEditorText.tr("dialog.unified_color_picker.show_colors"), state.showColorPresets(), checked -> {
+                state.showColorPresets(checked);
+                refreshSaved.run();
+            }));
         }
         if (options.showGradientPresets()) {
-            specs.add(new SavedFilterSpec(
-                    ItemEditorText.tr("dialog.unified_color_picker.show_gradients"),
-                    state.showGradientPresets(),
-                    checked -> {
-                        state.showGradientPresets(checked);
-                        refreshSaved.run();
-                    }));
+            specs.add(new SavedFilterSpec(ItemEditorText.tr("dialog.unified_color_picker.show_gradients"), state.showGradientPresets(), checked -> {
+                state.showGradientPresets(checked);
+                refreshSaved.run();
+            }));
         }
         if (options.showShadowPresets()) {
-            specs.add(new SavedFilterSpec(
-                    ItemEditorText.tr("dialog.unified_color_picker.show_shadows"),
-                    state.showShadowPresets(),
-                    checked -> {
-                        state.showShadowPresets(checked);
-                        refreshSaved.run();
-                    }));
+            specs.add(new SavedFilterSpec(ItemEditorText.tr("dialog.unified_color_picker.show_shadows"), state.showShadowPresets(), checked -> {
+                state.showShadowPresets(checked);
+                refreshSaved.run();
+            }));
         }
         appendSavedFilterRows(filters, specs, maxWidth);
         return filters;
@@ -580,21 +471,18 @@ public final class UnifiedColorPickerDialog {
         return row;
     }
 
-    private static void rebuildStops(
-            FlowLayout stopsList, PickerState state, Runnable syncInputs, Runnable refreshUi, int rowWidth) {
+    private static void rebuildStops(FlowLayout stopsList, PickerState state, Runnable syncInputs, Runnable refreshUi, int rowWidth) {
         stopsList.clearChildren();
         int selectButtonWidth = stopSelectButtonWidth(rowWidth);
         for (int index = 0; index < state.size(); index++) {
             int stopIndex = index;
             int rgb = state.color(stopIndex);
-            Component label =
-                    Component.literal(stopButtonLabel(state, stopIndex)).withColor(rgb);
-            ButtonComponent select =
-                    UiFactory.fixedWidthButton(label, UiFactory.ButtonTextPreset.COMPACT, selectButtonWidth, button -> {
-                        state.select(stopIndex);
-                        syncInputs.run();
-                        refreshUi.run();
-                    });
+            Component label = Component.literal(stopButtonLabel(state, stopIndex)).withColor(rgb);
+            ButtonComponent select = UiFactory.fixedWidthButton(label, UiFactory.ButtonTextPreset.COMPACT, selectButtonWidth, button -> {
+                state.select(stopIndex);
+                syncInputs.run();
+                refreshUi.run();
+            });
             ButtonComponent up = stopRowAction("^", stopIndex > 0, () -> {
                 state.move(stopIndex, stopIndex - 1);
                 syncInputs.run();
@@ -614,20 +502,18 @@ public final class UnifiedColorPickerDialog {
         }
     }
 
-    private static void rebuildStopActions(
-            FlowLayout stopActions, PickerState state, Runnable syncInputs, Runnable refreshUi) {
+    private static void rebuildStopActions(FlowLayout stopActions, PickerState state, Runnable syncInputs, Runnable refreshUi) {
         stopActions.clearChildren();
         ButtonComponent add = stopAction(ItemEditorText.tr("common.add"), true, () -> {
             state.addAfterSelected();
             syncInputs.run();
             refreshUi.run();
         });
-        ButtonComponent remove =
-                stopAction(ItemEditorText.tr("common.remove"), state.size() > state.minimumStops(), () -> {
-                    state.remove(state.selectedIndex());
-                    syncInputs.run();
-                    refreshUi.run();
-                });
+        ButtonComponent remove = stopAction(ItemEditorText.tr("common.remove"), state.size() > state.minimumStops(), () -> {
+            state.remove(state.selectedIndex());
+            syncInputs.run();
+            refreshUi.run();
+        });
         stopActions.child(UiFactory.actionButtonRow(add, remove));
     }
 
@@ -638,8 +524,7 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static ButtonComponent stopRowAction(String label, boolean active, Runnable action) {
-        ButtonComponent button =
-                UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
+        ButtonComponent button = UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
         button.active(active);
         button.horizontalSizing(UiFactory.fixed(STOP_ROW_ACTION_WIDTH));
         return button;
@@ -648,18 +533,14 @@ public final class UnifiedColorPickerDialog {
     private static void savePreset(PickerState state) {
         if (state.shadow()) {
             String editId = state.editingShadowPresetId();
-            if (editId == null
-                    || editId.isBlank()
-                    || !TextColorPresets.updateShadowPreset(editId, state.resultColors())) {
+            if (editId == null || editId.isBlank() || !TextColorPresets.updateShadowPreset(editId, state.resultColors())) {
                 TextColorPresets.saveShadowPreset(state.resultColors());
             }
         } else if (state.mode() == PaintMode.COLOR) {
             TextColorPresets.saveColorPreset(state.selectedRgb());
         } else {
             String editId = state.editingGradientPresetId();
-            if (editId == null
-                    || editId.isBlank()
-                    || !TextColorPresets.updateGradientPreset(editId, state.resultColors())) {
+            if (editId == null || editId.isBlank() || !TextColorPresets.updateGradientPreset(editId, state.resultColors())) {
                 TextColorPresets.saveGradientPreset(state.resultColors());
             }
         }
@@ -668,143 +549,79 @@ public final class UnifiedColorPickerDialog {
     private static void saveStylePreset(PickerState state) {
         PairedColorResult pair = state.pairedResult();
         String editId = state.editingStylePresetId();
-        if (editId.isBlank()
-                || !TextColorPresets.updateStylePreset(
-                        editId, pair.text().colors(), pair.shadow().colors(), pair.shadowEnabled())) {
+        if (editId.isBlank() || !TextColorPresets.updateStylePreset(editId, pair.text().colors(), pair.shadow().colors(), pair.shadowEnabled())) {
             TextColorPresets.saveStylePreset(pair.text().colors(), pair.shadow().colors(), pair.shadowEnabled());
         }
     }
 
-    private static void rebuildSavedPresets(
-            Options options,
-            PickerState state,
-            FlowLayout savedList,
-            int savedContentWidth,
-            Runnable rebuildAll,
+    private static void rebuildSavedPresets(Options options, PickerState state, FlowLayout savedList, int savedContentWidth, Runnable rebuildAll,
             Runnable refreshSaved) {
         savedList.clearChildren();
         int rowCount = 0;
         if (state.paired()) {
-            rowCount += rebuildSavedPresetGroup(
-                    savedList,
-                    TextColorPresets.customStylePresets(),
-                    "dialog.unified_color_picker.saved_styles",
-                    savedContentWidth,
-                    SAVED_EDIT_ACTION_COUNT,
-                    (preset, width) -> pairedLabel(
-                            fittedPresetPreviewText(options.previewText(), width), stylePresetResult(preset)),
-                    UnifiedColorPickerDialog::stylePresetTooltip,
-                    preset -> state.styleMatches(preset),
-                    preset -> {
+            rowCount += rebuildSavedPresetGroup(savedList, TextColorPresets.customStylePresets(), "dialog.unified_color_picker.saved_styles", savedContentWidth,
+                    SAVED_EDIT_ACTION_COUNT, (preset, width) -> pairedLabel(fittedPresetPreviewText(options.previewText(), width), stylePresetResult(preset)),
+                    UnifiedColorPickerDialog::stylePresetTooltip, preset -> state.styleMatches(preset), preset -> {
                         state.loadStylePreset(preset, false);
                         rebuildAll.run();
-                    },
-                    preset -> {
+                    }, preset -> {
                         state.loadStylePreset(preset, true);
                         rebuildAll.run();
-                    },
-                    ItemEditorText.tr("common.edit"),
-                    (preset, direction) -> TextColorPresets.moveStylePreset(preset.id(), direction),
-                    preset -> TextColorPresets.removeStylePreset(preset.id()),
-                    ItemEditorText.tr("common.remove"),
-                    refreshSaved);
+                    }, ItemEditorText.tr("common.edit"), (preset, direction) -> TextColorPresets.moveStylePreset(preset.id(), direction),
+                    preset -> TextColorPresets.removeStylePreset(preset.id()), ItemEditorText.tr("common.remove"), refreshSaved);
         }
         if (options.showColorPresets() && state.showColorPresets()) {
-            rowCount += rebuildSavedPresetGroup(
-                    savedList,
-                    TextColorPresets.customColorPresets(),
-                    "dialog.unified_color_picker.saved_colors",
-                    savedContentWidth,
-                    SAVED_ACTION_COUNT,
-                    (preset, width) -> savedColorButtonLabel(options.previewText(), preset.rgb(), width),
-                    preset -> List.of(Component.literal(ValidationUtil.toHex(preset.rgb()))
-                            .withColor(preset.rgb())),
-                    preset -> matchesColorPreset(state, preset.rgb()),
-                    preset -> {
+            rowCount += rebuildSavedPresetGroup(savedList, TextColorPresets.customColorPresets(), "dialog.unified_color_picker.saved_colors", savedContentWidth,
+                    SAVED_ACTION_COUNT, (preset, width) -> savedColorButtonLabel(options.previewText(), preset.rgb(), width),
+                    preset -> List.of(Component.literal(ValidationUtil.toHex(preset.rgb())).withColor(preset.rgb())),
+                    preset -> matchesColorPreset(state, preset.rgb()), preset -> {
                         state.load(PaintMode.COLOR, false, List.of(preset.rgb()));
                         rebuildAll.run();
-                    },
-                    null,
-                    Component.empty(),
-                    (preset, direction) -> TextColorPresets.moveColorPreset(preset.id(), direction),
-                    preset -> TextColorPresets.removeColorPreset(preset.id()),
-                    ItemEditorText.tr("dialog.unified_color_picker.saved_color_remove_hint"),
+                    }, null, Component.empty(), (preset, direction) -> TextColorPresets.moveColorPreset(preset.id(), direction),
+                    preset -> TextColorPresets.removeColorPreset(preset.id()), ItemEditorText.tr("dialog.unified_color_picker.saved_color_remove_hint"),
                     refreshSaved);
         }
         if (options.showGradientPresets() && state.showGradientPresets()) {
-            rowCount += rebuildSavedPresetGroup(
-                    savedList,
-                    TextColorPresets.customGradientPresets(),
-                    "dialog.unified_color_picker.saved_gradients",
-                    savedContentWidth,
-                    SAVED_EDIT_ACTION_COUNT,
-                    (preset, width) -> savedGradientButtonLabel(options.previewText(), preset.colors(), width),
+            rowCount += rebuildSavedPresetGroup(savedList, TextColorPresets.customGradientPresets(), "dialog.unified_color_picker.saved_gradients",
+                    savedContentWidth, SAVED_EDIT_ACTION_COUNT, (preset, width) -> savedGradientButtonLabel(options.previewText(), preset.colors(), width),
                     preset -> List.of(colorCodesTooltip("", TextColorPresets.normalizeGradientStops(preset.colors()))),
-                    preset -> matchesGradientPreset(state, preset.colors()),
-                    preset -> {
+                    preset -> matchesGradientPreset(state, preset.colors()), preset -> {
                         state.load(PaintMode.GRADIENT, false, preset.colors());
                         rebuildAll.run();
-                    },
-                    preset -> {
+                    }, preset -> {
                         state.editingGradientPresetId(preset.id());
                         state.load(PaintMode.GRADIENT, false, preset.colors());
                         rebuildAll.run();
-                    },
-                    ItemEditorText.tr("dialog.unified_color_picker.saved_gradient_edit_hint"),
+                    }, ItemEditorText.tr("dialog.unified_color_picker.saved_gradient_edit_hint"),
                     (preset, direction) -> TextColorPresets.moveGradientPreset(preset.id(), direction),
-                    preset -> TextColorPresets.removeGradientPreset(preset.id()),
-                    ItemEditorText.tr("dialog.unified_color_picker.saved_gradient_remove_hint"),
+                    preset -> TextColorPresets.removeGradientPreset(preset.id()), ItemEditorText.tr("dialog.unified_color_picker.saved_gradient_remove_hint"),
                     refreshSaved);
         }
         if (options.showShadowPresets() && state.showShadowPresets()) {
-            rowCount += rebuildSavedPresetGroup(
-                    savedList,
-                    TextColorPresets.customShadowPresets(),
-                    "dialog.unified_color_picker.saved_shadows",
-                    savedContentWidth,
-                    SAVED_EDIT_ACTION_COUNT,
-                    (preset, width) -> savedShadowButtonLabel(
-                            options.previewText(), options.shadowPreviewTextColor(), preset.colors(), width),
-                    preset -> List.of(colorCodesTooltip(
-                            "Shadow ", TextColorPresets.normalizeShadowStopsOrDefault(preset.colors()))),
-                    preset -> matchesShadowPreset(state, preset.colors()),
-                    preset -> {
+            rowCount += rebuildSavedPresetGroup(savedList, TextColorPresets.customShadowPresets(), "dialog.unified_color_picker.saved_shadows",
+                    savedContentWidth, SAVED_EDIT_ACTION_COUNT,
+                    (preset, width) -> savedShadowButtonLabel(options.previewText(), options.shadowPreviewTextColor(), preset.colors(), width),
+                    preset -> List.of(colorCodesTooltip("Shadow ", TextColorPresets.normalizeShadowStopsOrDefault(preset.colors()))),
+                    preset -> matchesShadowPreset(state, preset.colors()), preset -> {
                         state.loadShadowPreset(preset.colors());
                         rebuildAll.run();
-                    },
-                    preset -> {
+                    }, preset -> {
                         state.editingShadowPresetId(preset.id());
                         state.loadShadowPreset(preset.colors());
                         rebuildAll.run();
-                    },
-                    ItemEditorText.tr("dialog.unified_color_picker.saved_shadow_edit_hint"),
+                    }, ItemEditorText.tr("dialog.unified_color_picker.saved_shadow_edit_hint"),
                     (preset, direction) -> TextColorPresets.moveShadowPreset(preset.id(), direction),
-                    preset -> TextColorPresets.removeShadowPreset(preset.id()),
-                    ItemEditorText.tr("dialog.unified_color_picker.saved_shadow_remove_hint"),
+                    preset -> TextColorPresets.removeShadowPreset(preset.id()), ItemEditorText.tr("dialog.unified_color_picker.saved_shadow_remove_hint"),
                     refreshSaved);
         }
         if (rowCount == 0) {
-            savedList.child(
-                    UiFactory.muted(ItemEditorText.tr("dialog.unified_color_picker.saved_empty"), savedContentWidth));
+            savedList.child(UiFactory.muted(ItemEditorText.tr("dialog.unified_color_picker.saved_empty"), savedContentWidth));
         }
     }
 
-    private static <T> int rebuildSavedPresetGroup(
-            FlowLayout savedList,
-            List<T> presets,
-            String titleKey,
-            int savedContentWidth,
-            int actionCount,
-            BiFunction<T, Integer, Component> applyLabel,
-            Function<T, List<Component>> applyHint,
-            Predicate<T> selected,
-            Consumer<T> apply,
-            Consumer<T> edit,
-            Component editHint,
-            BiConsumer<T, Integer> move,
-            Consumer<T> remove,
-            Component removeHint,
-            Runnable refreshSaved) {
+    private static <T> int rebuildSavedPresetGroup(FlowLayout savedList, List<T> presets, String titleKey, int savedContentWidth, int actionCount,
+            BiFunction<T, Integer, Component> applyLabel, Function<T, List<Component>> applyHint, Predicate<T> selected, Consumer<T> apply, Consumer<T> edit,
+            Component editHint, BiConsumer<T, Integer> move, Consumer<T> remove, Component removeHint, Runnable refreshSaved) {
         if (presets.isEmpty()) {
             return 0;
         }
@@ -813,29 +630,15 @@ public final class UnifiedColorPickerDialog {
         for (int index = 0; index < presets.size(); index++) {
             T preset = presets.get(index);
             boolean selectedPreset = selected != null && selected.test(preset);
-            savedList.child(ColorPickerUiUtil.savedPresetRow(
-                    savedPresetLabel(applyLabel.apply(preset, savedApplyButtonWidth), selectedPreset),
-                    applyHint == null ? List.of() : applyHint.apply(preset),
-                    () -> apply.accept(preset),
-                    edit == null ? null : () -> edit.accept(preset),
-                    editHint,
-                    index > 0,
-                    () -> {
-                        move.accept(preset, -1);
-                        refreshSaved.run();
-                    },
-                    index < presets.size() - 1,
-                    () -> {
-                        move.accept(preset, 1);
-                        refreshSaved.run();
-                    },
-                    () -> {
-                        remove.accept(preset);
-                        refreshSaved.run();
-                    },
-                    savedApplyButtonWidth,
-                    SAVED_ACTION_BUTTON_WIDTH,
-                    removeHint));
+            savedList.child(ColorPickerUiUtil.savedPresetRow(savedPresetLabel(applyLabel.apply(preset, savedApplyButtonWidth), selectedPreset),
+                    applyHint == null ? List.of() : applyHint.apply(preset), () -> apply.accept(preset), edit == null ? null : () -> edit.accept(preset),
+                    editHint, index > 0, () -> {
+                        if (StorageSaveFeedback.run(() -> move.accept(preset, -1))) refreshSaved.run();
+                    }, index < presets.size() - 1, () -> {
+                        if (StorageSaveFeedback.run(() -> move.accept(preset, 1))) refreshSaved.run();
+                    }, () -> {
+                        if (StorageSaveFeedback.run(() -> remove.accept(preset))) refreshSaved.run();
+                    }, savedApplyButtonWidth, SAVED_ACTION_BUTTON_WIDTH, removeHint));
         }
         return presets.size();
     }
@@ -852,22 +655,16 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static boolean matchesColorPreset(PickerState state, int rgb) {
-        return !state.shadow()
-                && state.mode() == PaintMode.COLOR
-                && (state.selectedRgb() & 0xFFFFFF) == (rgb & 0xFFFFFF);
+        return !state.shadow() && state.mode() == PaintMode.COLOR && (state.selectedRgb() & 0xFFFFFF) == (rgb & 0xFFFFFF);
     }
 
     private static boolean matchesGradientPreset(PickerState state, List<Integer> colors) {
-        return !state.shadow()
-                && state.mode() == PaintMode.GRADIENT
-                && sameColors(state.resultColors(), TextColorPresets.normalizeGradientStops(colors));
+        return !state.shadow() && state.mode() == PaintMode.GRADIENT && sameColors(state.resultColors(), TextColorPresets.normalizeGradientStops(colors));
     }
 
     private static boolean matchesShadowPreset(PickerState state, List<Integer> colors) {
         return state.shadow()
-                && sameColors(
-                        TextColorPresets.normalizeShadowStopsOrDefault(state.resultColors()),
-                        TextColorPresets.normalizeShadowStopsOrDefault(colors));
+                && sameColors(TextColorPresets.normalizeShadowStopsOrDefault(state.resultColors()), TextColorPresets.normalizeShadowStopsOrDefault(colors));
     }
 
     private static boolean sameColors(List<Integer> left, List<Integer> right) {
@@ -883,22 +680,15 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static PairedColorResult stylePresetResult(TextColorPresets.CustomStylePreset preset) {
-        return new PairedColorResult(
-                new PaintLayer(preset.text().size() > 1 ? PaintMode.GRADIENT : PaintMode.COLOR, preset.text()),
-                new PaintLayer(preset.shadow().size() > 1 ? PaintMode.GRADIENT : PaintMode.COLOR, preset.shadow()),
-                preset.shadowEnabled());
+        return new PairedColorResult(new PaintLayer(preset.text().size() > 1 ? PaintMode.GRADIENT : PaintMode.COLOR, preset.text()),
+                new PaintLayer(preset.shadow().size() > 1 ? PaintMode.GRADIENT : PaintMode.COLOR, preset.shadow()), preset.shadowEnabled());
     }
 
     private static List<Component> stylePresetTooltip(TextColorPresets.CustomStylePreset preset) {
-        return List.of(
-                Component.literal(preset.name()),
-                colorCodesTooltip(ItemEditorText.str("dialog.unified_color_picker.style_text") + ": ", preset.text()),
+        return List.of(Component.literal(preset.name()), colorCodesTooltip(ItemEditorText.str("dialog.unified_color_picker.style_text") + ": ", preset.text()),
                 colorCodesTooltip(
                         ItemEditorText.str(
-                                        preset.shadowEnabled()
-                                                ? "dialog.unified_color_picker.style_shadow_on"
-                                                : "dialog.unified_color_picker.style_shadow_off")
-                                + ": ",
+                                preset.shadowEnabled() ? "dialog.unified_color_picker.style_shadow_on" : "dialog.unified_color_picker.style_shadow_off") + ": ",
                         preset.shadow()));
     }
 
@@ -917,8 +707,7 @@ public final class UnifiedColorPickerDialog {
             label = pairedLabel(text, state.pairedResult());
         } else if (state.shadow()) {
             label = state.mode() == PaintMode.GRADIENT
-                    ? shadowGradientLabel(
-                            text, state.resultColors(), state.options().shadowPreviewTextColor())
+                    ? shadowGradientLabel(text, state.resultColors(), state.options().shadowPreviewTextColor())
                     : shadowLabel(text, state.selectedRgb(), state.options().shadowPreviewTextColor());
         } else if (state.mode() == PaintMode.GRADIENT) {
             label = TextColorPresets.gradientLabel(text, state.resultColors());
@@ -938,8 +727,7 @@ public final class UnifiedColorPickerDialog {
             int codePoint = text.codePointAt(index);
             float progress = count <= 1 ? 0f : (float) step / (count - 1);
             int foreground = layerColor(pair.text(), progress);
-            MutableComponent glyph =
-                    Component.literal(Character.toString(codePoint)).withColor(foreground);
+            MutableComponent glyph = Component.literal(Character.toString(codePoint)).withColor(foreground);
             if (pair.shadowEnabled()) {
                 int shadow = layerColor(pair.shadow(), progress) | 0xFF000000;
                 glyph.withStyle(style -> style.withShadowColor(shadow));
@@ -951,15 +739,11 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static int layerColor(PaintLayer layer, float progress) {
-        return layer.mode() == PaintMode.GRADIENT
-                ? ColorInterpolationUtil.interpolateRgb(layer.colors(), progress)
-                : layer.colors().getFirst() & 0xFFFFFF;
+        return layer.mode() == PaintMode.GRADIENT ? ColorInterpolationUtil.interpolateRgb(layer.colors(), progress) : layer.colors().getFirst() & 0xFFFFFF;
     }
 
     private static Component shadowLabel(String text, int rgb, int foregroundRgb) {
-        return Component.literal(text)
-                .withColor(foregroundRgb & 0xFFFFFF)
-                .withStyle(style -> style.withShadowColor((rgb & 0xFFFFFF) | 0xFF000000));
+        return Component.literal(text).withColor(foregroundRgb & 0xFFFFFF).withStyle(style -> style.withShadowColor((rgb & 0xFFFFFF) | 0xFF000000));
     }
 
     private static Component shadowGradientLabel(String text, List<Integer> colors, int foregroundRgb) {
@@ -971,12 +755,11 @@ public final class UnifiedColorPickerDialog {
 
         int codePointCount = text.codePointCount(0, text.length());
         int colorIndex = 0;
-        for (int index = 0; index < text.length(); ) {
+        for (int index = 0; index < text.length();) {
             int codePoint = text.codePointAt(index);
             float progress = codePointCount == 1 ? 0f : (float) colorIndex / (codePointCount - 1);
             int shadowColor = ColorInterpolationUtil.interpolateRgb(gradientColors, progress) | 0xFF000000;
-            root.append(Component.literal(Character.toString(codePoint))
-                    .withColor(foregroundRgb & 0xFFFFFF)
+            root.append(Component.literal(Character.toString(codePoint)).withColor(foregroundRgb & 0xFFFFFF)
                     .withStyle(style -> style.withShadowColor(shadowColor)));
             colorIndex++;
             index += Character.charCount(codePoint);
@@ -985,8 +768,7 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static Component savedColorButtonLabel(String previewText, int rgb, int buttonWidth) {
-        return Component.literal(fittedPresetPreviewText(previewText, buttonWidth))
-                .withColor(rgb & 0xFFFFFF);
+        return Component.literal(fittedPresetPreviewText(previewText, buttonWidth)).withColor(rgb & 0xFFFFFF);
     }
 
     private static Component savedGradientButtonLabel(String previewText, List<Integer> colors, int buttonWidth) {
@@ -995,11 +777,9 @@ public final class UnifiedColorPickerDialog {
         return TextColorPresets.gradientLabel(fittedText, normalized);
     }
 
-    private static Component savedShadowButtonLabel(
-            String previewText, int foregroundRgb, List<Integer> colors, int buttonWidth) {
+    private static Component savedShadowButtonLabel(String previewText, int foregroundRgb, List<Integer> colors, int buttonWidth) {
         List<Integer> normalized = TextColorPresets.normalizeShadowStopsOrDefault(colors);
-        String fittedText =
-                fittedPresetPreviewText(previewText, buttonWidth, normalized.size() > 1 ? normalized.size() : 0);
+        String fittedText = fittedPresetPreviewText(previewText, buttonWidth, normalized.size() > 1 ? normalized.size() : 0);
         if (normalized.size() == 1) {
             return shadowLabel(fittedText, normalized.getFirst(), foregroundRgb);
         }
@@ -1016,8 +796,7 @@ public final class UnifiedColorPickerDialog {
             text = SAMPLE_TEXT;
         }
         String suffix = colorCount > 1 ? " (" + colorCount + ")" : "";
-        int textBudget =
-                Math.max(SAVED_LABEL_MIN_WIDTH, buttonWidth - UiFactory.scaledPixels(SAVED_LABEL_TEXT_RESERVE));
+        int textBudget = Math.max(SAVED_LABEL_MIN_WIDTH, buttonWidth - UiFactory.scaledPixels(SAVED_LABEL_TEXT_RESERVE));
         Minecraft minecraft = Minecraft.getInstance();
         String fullText = text + suffix;
         if (minecraft.font.width(fullText) <= textBudget) {
@@ -1091,9 +870,7 @@ public final class UnifiedColorPickerDialog {
     }
 
     private static ButtonComponent modeButton(ModeButtonSpec spec, int width) {
-        ButtonComponent button = UiFactory.fixedWidthButton(
-                spec.label(), UiFactory.ButtonTextPreset.STANDARD, width, ignored -> spec.action()
-                        .run());
+        ButtonComponent button = UiFactory.fixedWidthButton(spec.label(), UiFactory.ButtonTextPreset.STANDARD, width, ignored -> spec.action().run());
         button.active(spec.active());
         return button;
     }
@@ -1106,8 +883,7 @@ public final class UnifiedColorPickerDialog {
         return desiredWidth > contentWidth;
     }
 
-    private static boolean modeControlsFitWithShadow(
-            int contentWidth, List<ModeButtonSpec> buttons, Component shadowLabel) {
+    private static boolean modeControlsFitWithShadow(int contentWidth, List<ModeButtonSpec> buttons, Component shadowLabel) {
         if (shadowLabel == null || shadowLabel.getString().isBlank()) {
             return false;
         }
@@ -1128,16 +904,12 @@ public final class UnifiedColorPickerDialog {
         if (buttons.size() <= 1 || modeButtonsNeedStacking(contentWidth, buttons)) {
             return Math.max(UiFactory.scaledPixels(MODE_BUTTON_MIN_WIDTH), contentWidth);
         }
-        return Math.max(
-                UiFactory.scaledPixels(MODE_BUTTON_MIN_WIDTH),
-                (contentWidth - UiFactory.scaleProfile().spacing()) / buttons.size());
+        return Math.max(UiFactory.scaledPixels(MODE_BUTTON_MIN_WIDTH), (contentWidth - UiFactory.scaleProfile().spacing()) / buttons.size());
     }
 
     private static int modeButtonDesiredWidth(Component label) {
         int textWidth = Minecraft.getInstance().font.width(label.getString());
-        return Math.max(
-                UiFactory.scaledPixels(MODE_BUTTON_MIN_WIDTH),
-                textWidth + UiFactory.scaledPixels(MODE_BUTTON_TEXT_RESERVE));
+        return Math.max(UiFactory.scaledPixels(MODE_BUTTON_MIN_WIDTH), textWidth + UiFactory.scaledPixels(MODE_BUTTON_TEXT_RESERVE));
     }
 
     private static int pickerSize(int available) {
@@ -1151,48 +923,32 @@ public final class UnifiedColorPickerDialog {
 
     private static Component layerButtonLabel(PickerState state, boolean shadow) {
         PaintLayer layer = state.layer(shadow);
-        return ItemEditorText.tr(
-                "dialog.unified_color_picker.layer_mode",
-                ItemEditorText.tr(
-                        shadow ? "dialog.unified_color_picker.layer_shadow" : "dialog.unified_color_picker.style_text"),
-                ItemEditorText.tr(
-                        layer.mode() == PaintMode.GRADIENT
-                                ? "dialog.unified_color_picker.mode.gradient"
-                                : "dialog.unified_color_picker.mode.color"));
+        return ItemEditorText.tr("dialog.unified_color_picker.layer_mode",
+                ItemEditorText.tr(shadow ? "dialog.unified_color_picker.layer_shadow" : "dialog.unified_color_picker.style_text"),
+                ItemEditorText.tr(layer.mode() == PaintMode.GRADIENT ? "dialog.unified_color_picker.mode.gradient" : "dialog.unified_color_picker.mode.color"));
     }
 
     private static String stopButtonLabel(PickerState state, int index) {
         String prefix = state.selectedIndex() == index ? "> " : "";
-        return prefix + ItemEditorText.str("dialog.unified_color_picker.stop_label", index + 1) + " "
-                + ValidationUtil.toHex(state.color(index));
+        return prefix + ItemEditorText.str("dialog.unified_color_picker.stop_label", index + 1) + " " + ValidationUtil.toHex(state.color(index));
     }
 
     private static String applyKey(PickerState state) {
         if (state.shadow()) {
-            return state.mode() == PaintMode.GRADIENT
-                    ? "dialog.unified_color_picker.apply_shadow_gradient"
-                    : "dialog.unified_color_picker.apply_shadow";
+            return state.mode() == PaintMode.GRADIENT ? "dialog.unified_color_picker.apply_shadow_gradient" : "dialog.unified_color_picker.apply_shadow";
         }
-        return state.mode() == PaintMode.GRADIENT
-                ? "dialog.unified_color_picker.apply_gradient"
-                : "dialog.unified_color_picker.apply_color";
+        return state.mode() == PaintMode.GRADIENT ? "dialog.unified_color_picker.apply_gradient" : "dialog.unified_color_picker.apply_color";
     }
 
     private static String saveKey(PickerState state) {
         if (state.shadow()) {
-            return state.mode() == PaintMode.GRADIENT
-                    ? "dialog.unified_color_picker.save_shadow_gradient"
-                    : "dialog.unified_color_picker.save_shadow_color";
+            return state.mode() == PaintMode.GRADIENT ? "dialog.unified_color_picker.save_shadow_gradient" : "dialog.unified_color_picker.save_shadow_color";
         }
-        return state.mode() == PaintMode.GRADIENT
-                ? "dialog.unified_color_picker.save_gradient"
-                : "dialog.unified_color_picker.save_color";
+        return state.mode() == PaintMode.GRADIENT ? "dialog.unified_color_picker.save_gradient" : "dialog.unified_color_picker.save_color";
     }
 
     private static String stopsTitleKey(PickerState state) {
-        return state.shadow()
-                ? "dialog.unified_color_picker.shadow_gradient_title"
-                : "dialog.unified_color_picker.stops_title";
+        return state.shadow() ? "dialog.unified_color_picker.shadow_gradient_title" : "dialog.unified_color_picker.stops_title";
     }
 
     static int resultColor(boolean allowAlpha, int color) {
@@ -1200,8 +956,7 @@ public final class UnifiedColorPickerDialog {
     }
 
     public enum PaintMode {
-        COLOR,
-        GRADIENT
+        COLOR, GRADIENT
     }
 
     private record ModeButtonSpec(Component label, boolean active, Runnable action) {}
@@ -1211,41 +966,26 @@ public final class UnifiedColorPickerDialog {
     public record ColorPickerResult(PaintMode mode, boolean shadow, List<Integer> colors) {
         public ColorPickerResult {
             mode = mode == null ? PaintMode.COLOR : mode;
-            colors = mode == PaintMode.GRADIENT
-                    ? TextColorPresets.normalizeGradientStops(colors)
-                    : normalizeColor(colors, true);
+            colors = mode == PaintMode.GRADIENT ? TextColorPresets.normalizeGradientStops(colors) : normalizeColor(colors, true);
         }
     }
 
     public record PaintLayer(PaintMode mode, List<Integer> colors) {
         public PaintLayer {
             mode = mode == null ? PaintMode.COLOR : mode;
-            colors = mode == PaintMode.GRADIENT
-                    ? TextColorPresets.normalizeGradientStops(colors)
-                    : normalizeColor(colors, false);
+            colors = mode == PaintMode.GRADIENT ? TextColorPresets.normalizeGradientStops(colors) : normalizeColor(colors, false);
         }
     }
 
-    public record PairedColorResult(
-            PaintLayer text, PaintLayer shadow, boolean shadowEnabled, boolean textChanged, boolean shadowChanged) {
+    public record PairedColorResult(PaintLayer text, PaintLayer shadow, boolean shadowEnabled, boolean textChanged, boolean shadowChanged) {
         public PairedColorResult(PaintLayer text, PaintLayer shadow, boolean shadowEnabled) {
             this(text, shadow, shadowEnabled, false, false);
         }
     }
 
-    public record Options(
-            PaintMode initialMode,
-            boolean initialShadow,
-            List<Integer> initialColors,
-            boolean allowColorMode,
-            boolean allowGradientMode,
-            boolean allowShadow,
-            boolean showColorPresets,
-            boolean showGradientPresets,
-            boolean showShadowPresets,
-            int shadowPreviewTextColor,
-            String previewText,
-            boolean allowAlpha) {
+    public record Options(PaintMode initialMode, boolean initialShadow, List<Integer> initialColors, boolean allowColorMode, boolean allowGradientMode,
+            boolean allowShadow, boolean showColorPresets, boolean showGradientPresets, boolean showShadowPresets, int shadowPreviewTextColor,
+            String previewText, boolean allowAlpha) {
         public Options {
             if (!allowColorMode && !allowGradientMode) {
                 allowColorMode = true;
@@ -1268,19 +1008,7 @@ public final class UnifiedColorPickerDialog {
         }
 
         public static Options plainColor(int initialRgb) {
-            return new Options(
-                    PaintMode.COLOR,
-                    false,
-                    List.of(initialRgb & 0xFFFFFF),
-                    true,
-                    false,
-                    false,
-                    true,
-                    false,
-                    false,
-                    initialRgb,
-                    SAMPLE_TEXT,
-                    false);
+            return new Options(PaintMode.COLOR, false, List.of(initialRgb & 0xFFFFFF), true, false, false, true, false, false, initialRgb, SAMPLE_TEXT, false);
         }
 
         public static Options richText(int initialRgb, List<Integer> initialGradientColors) {
@@ -1291,24 +1019,11 @@ public final class UnifiedColorPickerDialog {
             List<Integer> colors = initialGradientColors == null || initialGradientColors.isEmpty()
                     ? List.of(initialRgb & 0xFFFFFF)
                     : TextColorPresets.normalizeGradientStops(initialGradientColors);
-            return new Options(
-                    PaintMode.COLOR, false, colors, true, true, true, true, true, true, initialRgb, previewText, false);
+            return new Options(PaintMode.COLOR, false, colors, true, true, true, true, true, true, initialRgb, previewText, false);
         }
 
         public static Options argbColor(int initialArgb) {
-            return new Options(
-                    PaintMode.COLOR,
-                    false,
-                    List.of(initialArgb),
-                    true,
-                    false,
-                    false,
-                    false,
-                    false,
-                    false,
-                    initialArgb,
-                    SAMPLE_TEXT,
-                    true);
+            return new Options(PaintMode.COLOR, false, List.of(initialArgb), true, false, false, false, false, false, initialArgb, SAMPLE_TEXT, true);
         }
     }
 
@@ -1368,13 +1083,8 @@ public final class UnifiedColorPickerDialog {
         private PairedColorResult pairedResult() {
             PaintLayer text = this.layer(false);
             PaintLayer shadowLayer = this.layer(true);
-            return new PairedColorResult(
-                    text,
-                    shadowLayer,
-                    this.shadowEnabled,
-                    !text.equals(this.initialPair.text()),
-                    this.shadowEnabled != this.initialPair.shadowEnabled()
-                            || this.shadowEnabled && !shadowLayer.equals(this.initialPair.shadow()));
+            return new PairedColorResult(text, shadowLayer, this.shadowEnabled, !text.equals(this.initialPair.text()),
+                    this.shadowEnabled != this.initialPair.shadowEnabled() || this.shadowEnabled && !shadowLayer.equals(this.initialPair.shadow()));
         }
 
         private String editingStylePresetId() {
@@ -1384,9 +1094,7 @@ public final class UnifiedColorPickerDialog {
         private boolean styleMatches(TextColorPresets.CustomStylePreset preset) {
             PairedColorResult current = this.pairedResult();
             PairedColorResult saved = stylePresetResult(preset);
-            return current.text().equals(saved.text())
-                    && current.shadow().equals(saved.shadow())
-                    && current.shadowEnabled() == saved.shadowEnabled();
+            return current.text().equals(saved.text()) && current.shadow().equals(saved.shadow()) && current.shadowEnabled() == saved.shadowEnabled();
         }
 
         private void loadStylePreset(TextColorPresets.CustomStylePreset preset, boolean edit) {
@@ -1600,9 +1308,7 @@ public final class UnifiedColorPickerDialog {
         private void replaceWithoutRemembering(List<Integer> colors) {
             this.colors.clear();
             this.colors.addAll(
-                    this.mode == PaintMode.GRADIENT
-                            ? TextColorPresets.normalizeGradientStops(colors)
-                            : normalizeColor(colors, this.options.allowAlpha()));
+                    this.mode == PaintMode.GRADIENT ? TextColorPresets.normalizeGradientStops(colors) : normalizeColor(colors, this.options.allowAlpha()));
             this.select(Math.min(this.selectedIndex, this.colors.size() - 1));
         }
 

@@ -97,9 +97,7 @@ public final class RichTextHorizontalScrollbarComponent extends BaseUIComponent 
     }
 
     private boolean handleMouseDown(double mouseX, double mouseY, int button) {
-        if (button != InputConstants.MOUSE_BUTTON_LEFT
-                || this.eventOutside(mouseX, mouseY)
-                || this.editor.horizontalScrollMaximum() <= 0) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || this.eventOutside(mouseX, mouseY) || this.editor.horizontalScrollMaximum() <= 0) {
             return false;
         }
 
@@ -197,8 +195,7 @@ public final class RichTextHorizontalScrollbarComponent extends BaseUIComponent 
 
     private double currentGuiMouseX() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth()
-                / (double) minecraft.getWindow().getScreenWidth();
+        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
         return minecraft.mouseHandler.xpos() * scaleX;
     }
 

@@ -23,10 +23,7 @@ public final class TextStylingController {
         return new AtomicInteger(color == null ? fallbackColor : color);
     }
 
-    public static void bindValidatedDocument(
-            RichTextAreaComponent editor,
-            LabelComponent validationLabel,
-            Function<RichTextDocument, String> validator,
+    public static void bindValidatedDocument(RichTextAreaComponent editor, LabelComponent validationLabel, Function<RichTextDocument, String> validator,
             Consumer<RichTextDocument> onAccepted) {
         editor.validator(validator);
         editor.onRejected(message -> validationLabel.text(Component.literal(message)));

@@ -34,7 +34,7 @@ configurations.configureEach {
 
 spotless {
 	java {
-		palantirJavaFormat()
+		eclipse('4.39').configFile('config/eclipse-java.properties')
 	}
 }
 

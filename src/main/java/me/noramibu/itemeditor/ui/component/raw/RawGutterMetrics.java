@@ -3,15 +3,8 @@ package me.noramibu.itemeditor.ui.component.raw;
 public final class RawGutterMetrics {
     private RawGutterMetrics() {}
 
-    public static Metrics calculate(
-            RawEditorTextMeasurer measurer,
-            int lineCount,
-            int minWidth,
-            int gutterPadding,
-            int baseFoldMarkerWidth,
-            int foldMarkerTextPadding,
-            int foldGap,
-            int lineRightInset) {
+    public static Metrics calculate(RawEditorTextMeasurer measurer, int lineCount, int minWidth, int gutterPadding, int baseFoldMarkerWidth,
+            int foldMarkerTextPadding, int foldGap, int lineRightInset) {
         int markerTextWidth = Math.max(measurer.textWidth("+"), measurer.textWidth("-"));
         int foldMarkerWidth = Math.max(baseFoldMarkerWidth, markerTextWidth + (foldMarkerTextPadding * 2));
         int digits = Integer.toString(Math.max(1, lineCount)).length();

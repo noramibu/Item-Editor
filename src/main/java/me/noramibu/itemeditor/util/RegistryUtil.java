@@ -14,8 +14,7 @@ public final class RegistryUtil {
 
     public static String resourceId(Identifier resource, String prefix, String suffix) {
         String path = resource.getPath();
-        if (!path.startsWith(prefix) || !path.endsWith(suffix) || path.length() < prefix.length() + suffix.length())
-            return null;
+        if (!path.startsWith(prefix) || !path.endsWith(suffix) || path.length() < prefix.length() + suffix.length()) return null;
         String value = path.substring(prefix.length(), path.length() - suffix.length());
         return value.isBlank() ? null : resource.getNamespace() + ":" + value;
     }
@@ -28,24 +27,23 @@ public final class RegistryUtil {
         return registry.get(identifier).orElse(null);
     }
 
-    public static <T> Optional<Holder<T>> resolveOptionalHolder(
-            Registry<T> registry, String rawId, String label, List<ValidationMessage> messages) {
+    public static <T> Holder<T> resolveRequiredHolder(Registry<T> registry, String rawId, String label, List<ValidationMessage> messages) {
+        Holder<T> holder = resolveHolder(registry, rawId);
+        if (holder == null) {
+            messages.add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", label, rawId)));
+        }
+        return holder;
+    }
+
+    public static <T> Optional<Holder<T>> resolveOptionalHolder(Registry<T> registry, String rawId, String label, List<ValidationMessage> messages) {
         if (rawId.isBlank()) {
             return Optional.empty();
         }
 
-        Holder<T> holder = resolveHolder(registry, rawId);
-        if (holder == null) {
-            messages.add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", label, rawId)));
-            return Optional.empty();
-        }
-        return Optional.of(holder);
+        return Optional.ofNullable(resolveRequiredHolder(registry, rawId, label, messages));
     }
 
     public static <T> List<String> ids(Registry<T> registry) {
-        return registry.keySet().stream()
-                .map(Identifier::toString)
-                .sorted(Comparator.naturalOrder())
-                .toList();
+        return registry.keySet().stream().map(Identifier::toString).sorted(Comparator.naturalOrder()).toList();
     }
 }

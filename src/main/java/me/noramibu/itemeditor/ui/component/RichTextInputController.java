@@ -13,11 +13,7 @@ import net.minecraft.network.chat.TextColor;
 
 final class RichTextInputController {
 
-    TextChangeResult updateDocumentFromPlainTextChange(
-            RichTextDocument previousDocument,
-            String beforeText,
-            String afterText,
-            RichTextStyle insertionStyle,
+    TextChangeResult updateDocumentFromPlainTextChange(RichTextDocument previousDocument, String beforeText, String afterText, RichTextStyle insertionStyle,
             RichTextStyle defaultInsertionStyle) {
         int prefix = 0;
         int maxPrefix = Math.min(beforeText.length(), afterText.length());
@@ -27,9 +23,7 @@ final class RichTextInputController {
 
         int beforeSuffix = beforeText.length();
         int afterSuffix = afterText.length();
-        while (beforeSuffix > prefix
-                && afterSuffix > prefix
-                && beforeText.charAt(beforeSuffix - 1) == afterText.charAt(afterSuffix - 1)) {
+        while (beforeSuffix > prefix && afterSuffix > prefix && beforeText.charAt(beforeSuffix - 1) == afterText.charAt(afterSuffix - 1)) {
             beforeSuffix--;
             afterSuffix--;
         }
@@ -49,24 +43,19 @@ final class RichTextInputController {
             insertedText = afterText.substring(range.start(), replacementEnd);
         }
 
-        boolean structuredReplacement = !insertedText.isEmpty()
-                && TextComponentUtil.structuredTokenLengthAt(insertedText, 0) == insertedText.length();
+        boolean structuredReplacement = !insertedText.isEmpty() && TextComponentUtil.structuredTokenLengthAt(insertedText, 0) == insertedText.length();
         TextChangeResult markupResult = structuredReplacement
                 ? null
-                : this.applyInsertedLegacyMarkup(
-                        previousDocument, afterText, prefix, afterSuffix, range, insertionStyle);
+                : this.applyInsertedLegacyMarkup(previousDocument, afterText, prefix, afterSuffix, range, insertionStyle);
         if (markupResult != null) {
             return markupResult;
         }
 
         RichTextDocument updated = previousDocument.copy();
-        updated.replace(
-                range.start(), range.end(), insertedText, this.normalizedStyle(insertionStyle, defaultInsertionStyle));
-        int cursorOverride =
-                expandedReplacement ? range.start() + insertedText.length() : expandedRange ? range.start() : -1;
+        updated.replace(range.start(), range.end(), insertedText, this.normalizedStyle(insertionStyle, defaultInsertionStyle));
+        int cursorOverride = expandedReplacement ? range.start() + insertedText.length() : expandedRange ? range.start() : -1;
         if (insertedText.isEmpty()) {
-            CleanupResult cleanup = this.removeEmptyEventPairs(
-                    updated, cursorOverride >= 0 ? cursorOverride : prefix, defaultInsertionStyle);
+            CleanupResult cleanup = this.removeEmptyEventPairs(updated, cursorOverride >= 0 ? cursorOverride : prefix, defaultInsertionStyle);
             updated = cleanup.document();
             if (cleanup.changed()) {
                 cursorOverride = cleanup.cursor();
@@ -75,12 +64,7 @@ final class RichTextInputController {
         return new TextChangeResult(updated, cursorOverride);
     }
 
-    private TextChangeResult applyInsertedLegacyMarkup(
-            RichTextDocument previousDocument,
-            String afterText,
-            int prefix,
-            int afterSuffix,
-            DeletionRange range,
+    private TextChangeResult applyInsertedLegacyMarkup(RichTextDocument previousDocument, String afterText, int prefix, int afterSuffix, DeletionRange range,
             RichTextStyle insertionStyle) {
         int markupStart = this.legacyMarkupStart(afterText, prefix, afterSuffix);
         if (markupStart < 0 || markupStart >= afterSuffix) {
@@ -97,8 +81,7 @@ final class RichTextInputController {
         RichTextDocument inserted = RichTextDocument.fromMarkup(markup);
         RichTextDocument updated = previousDocument.copy();
         int insertedLength = updated.replace(replaceStart, replaceEnd, inserted);
-        RichTextStyle pendingStyleOverride =
-                inserted.isEmpty() ? this.styleAfterLegacyMarkup(markup, insertionStyle) : null;
+        RichTextStyle pendingStyleOverride = inserted.isEmpty() ? this.styleAfterLegacyMarkup(markup, insertionStyle) : null;
         return new TextChangeResult(updated, replaceStart + insertedLength, pendingStyleOverride);
     }
 
@@ -116,7 +99,7 @@ final class RichTextInputController {
     private RichTextStyle styleAfterLegacyMarkup(String markup, RichTextStyle baseStyle) {
         Style style = (baseStyle == null ? RichTextStyle.EMPTY : baseStyle).toStyle();
         boolean changed = false;
-        for (int cursor = 0; cursor < markup.length(); ) {
+        for (int cursor = 0; cursor < markup.length();) {
             int codeLength = TextComponentUtil.formattingCodeLengthAt(markup, cursor);
             if (codeLength <= 0) {
                 cursor += Character.charCount(markup.codePointAt(cursor));
@@ -189,7 +172,7 @@ final class RichTextInputController {
         if (text == null || text.isEmpty()) {
             return range;
         }
-        for (int cursor = 0; cursor < text.length(); ) {
+        for (int cursor = 0; cursor < text.length();) {
             int length = this.atomicSourceLengthAt(text, cursor);
             if (length > 0) {
                 int end = cursor + length;
@@ -298,9 +281,7 @@ final class RichTextInputController {
             return null;
         }
 
-        return closing
-                ? this.eventCloseTokenFromBounds(text, tokenStart, end)
-                : this.eventOpenTokenFromBounds(text, tokenStart, end);
+        return closing ? this.eventCloseTokenFromBounds(text, tokenStart, end) : this.eventOpenTokenFromBounds(text, tokenStart, end);
     }
 
     private EventToken eventCloseTokenStartingAt(String text, int start) {
@@ -320,8 +301,7 @@ final class RichTextInputController {
         return this.eventTokenEndingAt(text, end, true);
     }
 
-    private CleanupResult removeEmptyEventPairs(
-            RichTextDocument document, int cursor, RichTextStyle defaultInsertionStyle) {
+    private CleanupResult removeEmptyEventPairs(RichTextDocument document, int cursor, RichTextStyle defaultInsertionStyle) {
         RichTextDocument cleaned = document;
         int safeCursor = Math.clamp(cursor, 0, cleaned.length());
         boolean changed = false;
@@ -337,7 +317,7 @@ final class RichTextInputController {
     }
 
     private DeletionRange firstEmptyEventPair(String text) {
-        for (int index = 0; index < text.length(); ) {
+        for (int index = 0; index < text.length();) {
             EventToken open = this.eventOpenTokenStartingAt(text, index);
             if (open != null) {
                 EventToken close = this.eventCloseTokenStartingAt(text, open.end());
@@ -399,16 +379,14 @@ final class RichTextInputController {
 
     private EventToken matchingOpenBeforeClose(String text, EventToken close) {
         ArrayDeque<EventToken> stack = new ArrayDeque<>();
-        for (int index = nextStructuredTokenStart(text, 0); index < close.start(); ) {
+        for (int index = nextStructuredTokenStart(text, 0); index < close.start();) {
             int tokenEnd = index + TextComponentUtil.structuredTokenLengthAt(text, index);
             EventToken open = this.eventOpenTokenFromBounds(text, index, tokenEnd);
             if (open != null) {
                 stack.addLast(open);
             } else {
                 EventToken nestedClose = this.eventCloseTokenFromBounds(text, index, tokenEnd);
-                if (nestedClose != null
-                        && !stack.isEmpty()
-                        && stack.getLast().type().equals(nestedClose.type())) {
+                if (nestedClose != null && !stack.isEmpty() && stack.getLast().type().equals(nestedClose.type())) {
                     stack.removeLast();
                 }
             }
@@ -426,7 +404,7 @@ final class RichTextInputController {
 
     private EventToken matchingCloseAfterOpen(String text, EventToken open) {
         int depth = 0;
-        for (int index = nextStructuredTokenStart(text, open.end()); index < text.length(); ) {
+        for (int index = nextStructuredTokenStart(text, open.end()); index < text.length();) {
             int tokenEnd = index + TextComponentUtil.structuredTokenLengthAt(text, index);
             EventToken nestedOpen = this.eventOpenTokenFromBounds(text, index, tokenEnd);
             if (nestedOpen != null && nestedOpen.type().equals(open.type())) {
@@ -457,19 +435,10 @@ final class RichTextInputController {
         return cursor - (range.end() - range.start());
     }
 
-    RichTextDocument applyStyle(
-            RichTextDocument source,
-            int start,
-            int end,
-            UnaryOperator<RichTextStyle> transformer,
-            RichTextStyle defaultInsertionStyle) {
+    RichTextDocument applyStyle(RichTextDocument source, int start, int end, UnaryOperator<RichTextStyle> transformer, RichTextStyle defaultInsertionStyle) {
         RichTextDocument updated = source.copy();
-        updated.applyStyle(
-                start,
-                end,
-                style -> this.normalizedStyle(
-                        transformer.apply(style.equals(RichTextStyle.EMPTY) ? defaultInsertionStyle : style),
-                        defaultInsertionStyle));
+        updated.applyStyle(start, end,
+                style -> this.normalizedStyle(transformer.apply(style.equals(RichTextStyle.EMPTY) ? defaultInsertionStyle : style), defaultInsertionStyle));
         return updated;
     }
 
@@ -485,8 +454,7 @@ final class RichTextInputController {
         return updated;
     }
 
-    TextTransformResult transformSelectionOrAll(
-            RichTextDocument source, RichTextSelectionModel selection, UnaryOperator<String> transformer) {
+    TextTransformResult transformSelectionOrAll(RichTextDocument source, RichTextSelectionModel selection, UnaryOperator<String> transformer) {
         if (source.isEmpty()) {
             return new TextTransformResult(source.copy(), selection.cursor(), selection.selectionCursor(), false, 0);
         }
@@ -527,8 +495,7 @@ final class RichTextInputController {
         return style.equals(defaultInsertionStyle) ? RichTextStyle.EMPTY : style;
     }
 
-    record TextTransformResult(
-            RichTextDocument document, int newCursor, int newSelection, boolean hadSelection, int transformedLength) {}
+    record TextTransformResult(RichTextDocument document, int newCursor, int newSelection, boolean hadSelection, int transformedLength) {}
 
     record TextChangeResult(RichTextDocument document, int cursorOverride, RichTextStyle pendingStyleOverride) {
         TextChangeResult(RichTextDocument document, int cursorOverride) {

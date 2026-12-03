@@ -55,8 +55,7 @@ public final class RawFontMetrics implements RawEditorTextMeasurer {
             return 0;
         }
         this.ensureScale();
-        return (int)
-                Math.ceil(Minecraft.getInstance().font.width(this.formattedSequence(value)) * this.cachedTextScale);
+        return (int) Math.ceil(Minecraft.getInstance().font.width(this.formattedSequence(value)) * this.cachedTextScale);
     }
 
     @Override

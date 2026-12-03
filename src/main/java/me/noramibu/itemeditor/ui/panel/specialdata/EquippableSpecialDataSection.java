@@ -22,17 +22,17 @@ import net.minecraft.world.entity.EquipmentSlot;
 public final class EquippableSpecialDataSection {
 
     private enum Control implements ComponentSearchField {
-        COMPONENT_TWEAKS_EQUIPPABLE_TITLE("special.advanced.component_tweaks.equippable_title"),
-        COMPONENT_TWEAKS_EQUIPPABLE_SLOT("special.advanced.component_tweaks.equippable_slot"),
-        COMPONENT_TWEAKS_EQUIPPABLE_SOUND("special.advanced.component_tweaks.equippable_sound"),
-        COMPONENT_TWEAKS_EQUIPPABLE_SHEARING_SOUND("special.advanced.component_tweaks.equippable_shearing_sound"),
-        COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID("special.advanced.component_tweaks.equippable_asset_id"),
-        COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY("special.advanced.component_tweaks.equippable_camera_overlay"),
-        COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE("special.advanced.component_tweaks.equippable_dispensable"),
-        COMPONENT_TWEAKS_EQUIPPABLE_SWAPPABLE("special.advanced.component_tweaks.equippable_swappable"),
-        COMPONENT_TWEAKS_EQUIPPABLE_DAMAGE_ON_HURT("special.advanced.component_tweaks.equippable_damage_on_hurt"),
-        COMPONENT_TWEAKS_EQUIPPABLE_EQUIP_ON_INTERACT("special.advanced.component_tweaks.equippable_equip_on_interact"),
-        COMPONENT_TWEAKS_EQUIPPABLE_CAN_BE_SHEARED("special.advanced.component_tweaks.equippable_can_be_sheared");
+        COMPONENT_TWEAKS_EQUIPPABLE_TITLE("special.advanced.component_tweaks.equippable_title"), COMPONENT_TWEAKS_EQUIPPABLE_SLOT(
+                "special.advanced.component_tweaks.equippable_slot"), COMPONENT_TWEAKS_EQUIPPABLE_SOUND(
+                        "special.advanced.component_tweaks.equippable_sound"), COMPONENT_TWEAKS_EQUIPPABLE_SHEARING_SOUND(
+                                "special.advanced.component_tweaks.equippable_shearing_sound"), COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID(
+                                        "special.advanced.component_tweaks.equippable_asset_id"), COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY(
+                                                "special.advanced.component_tweaks.equippable_camera_overlay"), COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE(
+                                                        "special.advanced.component_tweaks.equippable_dispensable"), COMPONENT_TWEAKS_EQUIPPABLE_SWAPPABLE(
+                                                                "special.advanced.component_tweaks.equippable_swappable"), COMPONENT_TWEAKS_EQUIPPABLE_DAMAGE_ON_HURT(
+                                                                        "special.advanced.component_tweaks.equippable_damage_on_hurt"), COMPONENT_TWEAKS_EQUIPPABLE_EQUIP_ON_INTERACT(
+                                                                                "special.advanced.component_tweaks.equippable_equip_on_interact"), COMPONENT_TWEAKS_EQUIPPABLE_CAN_BE_SHEARED(
+                                                                                        "special.advanced.component_tweaks.equippable_can_be_sheared");
 
         private final String key;
 
@@ -51,11 +51,7 @@ public final class EquippableSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
         List<EditorSearchDialog.Target> targets = new ArrayList<>();
         for (Control field : Control.values()) {
-            targets.add(field.target(
-                    context,
-                    EditorCategory.COMPONENTS,
-                    List.of(Control.COMPONENT_TWEAKS_EQUIPPABLE_TITLE.text()),
-                    () -> "",
+            targets.add(field.target(context, EditorCategory.COMPONENTS, List.of(Control.COMPONENT_TWEAKS_EQUIPPABLE_TITLE.text()), () -> "",
                     () -> context.special().uiEquippableCollapsed = false));
         }
         return List.copyOf(targets);
@@ -63,12 +59,8 @@ public final class EquippableSpecialDataSection {
 
     public static FlowLayout build(SpecialDataPanelContext context) {
         ItemEditorState.SpecialData special = context.special();
-        return collapsibleCard(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_TITLE.label(),
-                special.uiEquippableCollapsed,
-                value -> special.uiEquippableCollapsed = value,
-                () -> buildCard(context, special));
+        return collapsibleCard(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_TITLE.label(), special.uiEquippableCollapsed,
+                value -> special.uiEquippableCollapsed = value, () -> buildCard(context, special));
     }
 
     private static FlowLayout buildCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
@@ -76,77 +68,42 @@ public final class EquippableSpecialDataSection {
         int pickerWidth = Width.PICKER.pixels();
         int idWidth = Width.ID.pixels();
 
-        card.child(PickerFieldFactory.enumField(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_SLOT.label(),
-                special.equippableSlot,
-                EquipmentSlot.values(),
+        card.child(PickerFieldFactory.enumField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_SLOT.label(), special.equippableSlot, EquipmentSlot.values(),
                 value -> special.equippableSlot = value));
 
         List<String> sounds = context.optionalRegistryIds(Registries.SOUND_EVENT);
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SOUND.key(), sounds, idWidth));
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SHEARING_SOUND.key(), sounds, idWidth));
-        card.child(PickerFieldFactory.searchableTextField(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.label(),
-                special.equippableAssetId,
-                value -> special.equippableAssetId = value,
-                pickerWidth,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(),
-                "",
-                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId),
-                id -> id,
+        card.child(PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.label(), special.equippableAssetId,
+                value -> special.equippableAssetId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(), "",
+                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId), id -> id,
                 id -> context.mutateRefresh(() -> special.equippableAssetId = id)));
-        card.child(PickerFieldFactory.searchableTextField(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.label(),
-                special.equippableCameraOverlayId,
-                value -> special.equippableCameraOverlayId = value,
-                pickerWidth,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(),
-                "",
-                AdvancedItemSpecialDataSection.withCurrentId(
-                        context.cameraOverlayIds(), special.equippableCameraOverlayId),
-                id -> id,
-                id -> context.mutateRefresh(() -> special.equippableCameraOverlayId = id)));
+        card.child(
+                PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.label(), special.equippableCameraOverlayId,
+                        value -> special.equippableCameraOverlayId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(), "",
+                        AdvancedItemSpecialDataSection.withCurrentId(context.cameraOverlayIds(), special.equippableCameraOverlayId), id -> id,
+                        id -> context.mutateRefresh(() -> special.equippableCameraOverlayId = id)));
 
-        UIComponent dispensable = equippableTriStateBooleanPicker(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE,
-                special.equippableDispensable,
+        UIComponent dispensable = equippableTriStateBooleanPicker(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE, special.equippableDispensable,
                 value -> special.equippableDispensable = value);
-        UIComponent swappable = equippableTriStateBooleanPicker(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_SWAPPABLE,
-                special.equippableSwappable,
+        UIComponent swappable = equippableTriStateBooleanPicker(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_SWAPPABLE, special.equippableSwappable,
                 value -> special.equippableSwappable = value);
-        UIComponent damageOnHurt = equippableTriStateBooleanPicker(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_DAMAGE_ON_HURT,
-                special.equippableDamageOnHurt,
+        UIComponent damageOnHurt = equippableTriStateBooleanPicker(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_DAMAGE_ON_HURT, special.equippableDamageOnHurt,
                 value -> special.equippableDamageOnHurt = value);
-        UIComponent equipOnInteract = equippableCheckbox(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_EQUIP_ON_INTERACT,
-                special.equippableEquipOnInteract,
+        UIComponent equipOnInteract = equippableCheckbox(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_EQUIP_ON_INTERACT, special.equippableEquipOnInteract,
                 value -> special.equippableEquipOnInteract = value);
-        UIComponent canBeSheared = equippableCheckbox(
-                context,
-                Control.COMPONENT_TWEAKS_EQUIPPABLE_CAN_BE_SHEARED,
-                special.equippableCanBeSheared,
+        UIComponent canBeSheared = equippableCheckbox(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAN_BE_SHEARED, special.equippableCanBeSheared,
                 value -> special.equippableCanBeSheared = value);
         card.child(denseEquipmentRow(dispensable, swappable, damageOnHurt));
         card.child(compactCheckboxRow(equipOnInteract, canBeSheared));
         return card;
     }
 
-    private static UIComponent equippableTriStateBooleanPicker(
-            SpecialDataPanelContext context, Control field, String value, Consumer<String> setter) {
+    private static UIComponent equippableTriStateBooleanPicker(SpecialDataPanelContext context, Control field, String value, Consumer<String> setter) {
         return compactTriStateBooleanPicker(context, field.label(), value, setter, Width.PICKER.pixels());
     }
 
-    private static UIComponent equippableCheckbox(
-            SpecialDataPanelContext context, Control field, boolean selected, Consumer<Boolean> setter) {
+    private static UIComponent equippableCheckbox(SpecialDataPanelContext context, Control field, boolean selected, Consumer<Boolean> setter) {
         return UiFactory.checkbox(field.label(), selected, context.bindToggle(setter));
     }
 }

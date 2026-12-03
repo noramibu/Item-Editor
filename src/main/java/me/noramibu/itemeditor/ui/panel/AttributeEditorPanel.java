@@ -19,6 +19,7 @@ import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.ui.component.CompactFieldLayout;
+import me.noramibu.itemeditor.ui.component.FieldActionLayout;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.EditorSectionSummary;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
@@ -66,26 +67,16 @@ public final class AttributeEditorPanel implements EditorPanel {
             if ((field == PanelField.EXPAND || field == PanelField.COLLAPSE) && state.attributeModifiers.isEmpty()) {
                 continue;
             }
-            targets.add(field.target(
-                    this.screen,
-                    EditorCategory.ATTRIBUTES,
-                    "attribute-modifiers",
-                    parents,
-                    EditorSearchDialog.english(PanelField.TITLE.path()),
-                    () -> {}));
+            targets.add(field.target(this.screen, EditorCategory.ATTRIBUTES, "attribute-modifiers", parents,
+                    EditorSearchDialog.english(PanelField.TITLE.path()), () -> {}));
         }
-        ItemAttributeModifiers original = this.screen
-                .session()
-                .originalStack()
-                .getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+        ItemAttributeModifiers original = this.screen.session().originalStack().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         Map<String, ItemEditorState.AttributeModifierDraft> originals = this.originalModifiersByIdentity(original);
         for (int index = 0; index < state.attributeModifiers.size(); index++) {
             ItemEditorState.AttributeModifierDraft draft = state.attributeModifiers.get(index);
-            List<String> entryParents = PanelSearchDeclaration.parents(
-                    EditorCategory.ATTRIBUTES, PanelField.TITLE.label(), ModifierField.ROW.label(index + 1));
+            List<String> entryParents = PanelSearchDeclaration.parents(EditorCategory.ATTRIBUTES, PanelField.TITLE.label(), ModifierField.ROW.label(index + 1));
             Runnable expand = () -> draft.uiCollapsed = false;
-            String aliases = this.attributeSummary(draft).getString() + " "
-                    + EditorSearchDialog.english(PanelField.TITLE.path());
+            String aliases = this.attributeSummary(draft).getString() + " " + EditorSearchDialog.english(PanelField.TITLE.path());
             for (ModifierField field : ModifierField.values()) {
                 if (!field.appliesTo(draft.display.type())) {
                     continue;
@@ -93,20 +84,12 @@ public final class AttributeEditorPanel implements EditorPanel {
                 if (field == ModifierField.RESET && !originals.containsKey(this.draftIdentityKey(draft))) {
                     continue;
                 }
-                if ((field == ModifierField.UP && index == 0)
-                        || (field == ModifierField.DOWN && index == state.attributeModifiers.size() - 1)) {
+                if ((field == ModifierField.UP && index == 0) || (field == ModifierField.DOWN && index == state.attributeModifiers.size() - 1)) {
                     continue;
                 }
-                targets.add(field.target(
-                        this.screen,
-                        EditorCategory.ATTRIBUTES,
-                        field.scope(index),
-                        field == ModifierField.ROW
-                                ? PanelSearchDeclaration.parents(EditorCategory.ATTRIBUTES, PanelField.TITLE.label())
-                                : entryParents,
-                        aliases + " " + field.aliases(),
-                        expand,
-                        index + 1));
+                targets.add(field.target(this.screen, EditorCategory.ATTRIBUTES, field.scope(index),
+                        field == ModifierField.ROW ? PanelSearchDeclaration.parents(EditorCategory.ATTRIBUTES, PanelField.TITLE.label()) : entryParents,
+                        aliases + " " + field.aliases(), expand, index + 1));
             }
         }
         return List.copyOf(targets);
@@ -119,24 +102,16 @@ public final class AttributeEditorPanel implements EditorPanel {
     @Override
     public UIComponent build() {
         ItemEditorState state = this.screen.session().state();
-        boolean compactLayout = LayoutModeUtil.isCompactWidth(
-                this.screen.editorContentWidthHint(), COMPACT_LAYOUT_CONTENT_WIDTH_THRESHOLD);
-        Registry<Attribute> attributeRegistry =
-                this.screen.session().registryAccess().lookupOrThrow(Registries.ATTRIBUTE);
+        boolean compactLayout = LayoutModeUtil.isCompactWidth(this.screen.editorContentWidthHint(), COMPACT_LAYOUT_CONTENT_WIDTH_THRESHOLD);
+        Registry<Attribute> attributeRegistry = this.screen.session().registryAccess().lookupOrThrow(Registries.ATTRIBUTE);
         List<String> attributeIds = RegistryUtil.ids(attributeRegistry);
-        ItemAttributeModifiers originalModifiers = this.screen
-                .session()
-                .originalStack()
-                .getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
-        Map<String, ItemEditorState.AttributeModifierDraft> originalByIdentity =
-                this.originalModifiersByIdentity(originalModifiers);
-        ItemAttributeModifiers prototypeModifiers =
-                this.screen.session().originalStack().getPrototype().get(DataComponents.ATTRIBUTE_MODIFIERS);
+        ItemAttributeModifiers originalModifiers = this.screen.session().originalStack().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY);
+        Map<String, ItemEditorState.AttributeModifierDraft> originalByIdentity = this.originalModifiersByIdentity(originalModifiers);
+        ItemAttributeModifiers prototypeModifiers = this.screen.session().originalStack().getPrototype().get(DataComponents.ATTRIBUTE_MODIFIERS);
         Set<String> prototypeKeys = prototypeModifiers == null
                 ? Set.of()
-                : prototypeModifiers.modifiers().stream()
-                        .map(ItemEditorState.AttributeModifierDraft::fromEntry)
-                        .map(this::draftKey)
+                : prototypeModifiers.modifiers().stream().map(ItemEditorState.AttributeModifierDraft::fromEntry).map(this::draftKey)
                         .collect(Collectors.toSet());
 
         FlowLayout root = UiFactory.column();
@@ -145,30 +120,20 @@ public final class AttributeEditorPanel implements EditorPanel {
         FlowLayout intro = UiFactory.section(PanelField.TITLE.label(), Component.empty());
         intro.id("attribute-modifiers");
         Component resetText = ItemEditorText.tr("attributes.modifiers.reset");
-        ButtonComponent resetButton = this.introActionButton(
-                PanelField.RESET.label(),
-                UiFactory.ActionTone.NEGATIVE,
-                button -> PanelBindings.mutateRefresh(
-                        this.screen, () -> this.resetAttributeModifiersFromOriginal(state)));
+        ButtonComponent resetButton = this.introActionButton(PanelField.RESET.label(), UiFactory.ActionTone.NEGATIVE,
+                button -> PanelBindings.mutateRefresh(this.screen, () -> this.resetAttributeModifiersFromOriginal(state)));
         resetButton.tooltip(List.of(resetText));
         Component addText = PanelField.ADD.label();
-        ButtonComponent addButton = this.introActionButton(
-                addText,
-                UiFactory.ActionTone.POSITIVE,
-                button -> PanelBindings.mutateRefresh(this.screen, () -> {
-                    ItemEditorState.AttributeModifierDraft draft = new ItemEditorState.AttributeModifierDraft();
-                    draft.uiCollapsed = false;
-                    state.attributeModifiers.add(draft);
-                }));
+        ButtonComponent addButton = this.introActionButton(addText, UiFactory.ActionTone.POSITIVE, button -> PanelBindings.mutateRefresh(this.screen, () -> {
+            ItemEditorState.AttributeModifierDraft draft = new ItemEditorState.AttributeModifierDraft();
+            draft.uiCollapsed = false;
+            state.attributeModifiers.add(draft);
+        }));
         ButtonComponent collapseButton = null;
         if (!state.attributeModifiers.isEmpty()) {
             boolean anyCollapsed = state.attributeModifiers.stream().anyMatch(entry -> entry.uiCollapsed);
-            collapseButton = this.introActionButton(
-                    (anyCollapsed ? PanelField.EXPAND : PanelField.COLLAPSE).label(),
-                    UiFactory.ActionTone.PICKER,
-                    button -> PanelBindings.mutateRefresh(
-                            this.screen,
-                            () -> state.attributeModifiers.forEach(entry -> entry.uiCollapsed = !anyCollapsed)));
+            collapseButton = this.introActionButton((anyCollapsed ? PanelField.EXPAND : PanelField.COLLAPSE).label(), UiFactory.ActionTone.PICKER,
+                    button -> PanelBindings.mutateRefresh(this.screen, () -> state.attributeModifiers.forEach(entry -> entry.uiCollapsed = !anyCollapsed)));
         }
         intro.child(UiFactory.actionButtonRow(false, addButton, resetButton, collapseButton));
         root.child(intro);
@@ -183,16 +148,14 @@ public final class AttributeEditorPanel implements EditorPanel {
                 continue;
             }
             if (prototypeKeys.contains(this.draftKey(draft))) {
-                card.child(
-                        UiFactory.muted(ItemEditorText.tr("attributes.modifier.built_in"), BUILT_IN_NOTE_HINT_WIDTH));
+                card.child(UiFactory.muted(ItemEditorText.tr("attributes.modifier.built_in"), BUILT_IN_NOTE_HINT_WIDTH));
             }
 
             var summary = UiFactory.muted(this.attributeSummary(draft), NOTE_HINT_WIDTH_WIDE);
             card.child(summary);
 
             Component previewLine = this.attributePreviewLine(draft, attributeRegistry, index);
-            var preview = UiFactory.bodyLabel(previewLine == null ? Component.empty() : previewLine)
-                    .maxWidth(PREVIEW_LINE_MAX_WIDTH);
+            var preview = UiFactory.bodyLabel(previewLine == null ? Component.empty() : previewLine).maxWidth(PREVIEW_LINE_MAX_WIDTH);
             card.child(preview);
             int modifierIndex = index;
             Runnable updateSummary = () -> {
@@ -202,61 +165,38 @@ public final class AttributeEditorPanel implements EditorPanel {
             };
 
             ButtonComponent attributeButton = UiFactory.button(
-                    draft.attributeId.isBlank()
-                            ? ItemEditorText.str("attributes.modifier.select_attribute")
-                            : draft.attributeId,
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> this.screen.openSearchablePickerDialog(
-                            ModifierField.ATTRIBUTE.text(),
-                            "",
-                            attributeIds,
-                            id -> id,
-                            id -> PanelBindings.mutate(this.screen, () -> draft.attributeId = id)));
+                    draft.attributeId.isBlank() ? ItemEditorText.str("attributes.modifier.select_attribute") : draft.attributeId,
+                    UiFactory.ButtonTextPreset.STANDARD, button -> this.screen.openSearchablePickerDialog(ModifierField.ATTRIBUTE.text(), "", attributeIds,
+                            id -> id, id -> PanelBindings.mutate(this.screen, () -> draft.attributeId = id)));
             attributeButton.horizontalSizing(Sizing.fill(100));
             card.child(UiFactory.field(ModifierField.ATTRIBUTE.label(), Component.empty(), attributeButton));
 
             FlowLayout rowOne = compactLayout ? UiFactory.column() : UiFactory.row();
 
-            FlowLayout amountRow = UiFactory.row();
-            amountRow.child(UiFactory.textBox(draft.amount, PanelBindings.text(this.screen, value -> {
-                        draft.amount = value;
-                        updateSummary.run();
-                    }))
-                    .horizontalSizing(Sizing.expand(100)));
-            ButtonComponent minusAmount = UiFactory.negativeButton(
-                    Component.literal("-"),
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> PanelBindings.mutateRefresh(
-                            this.screen, () -> draft.amount = this.adjustAmount(draft.amount, -1.0)));
+            var amountInput = UiFactory.textBox(draft.amount, PanelBindings.text(this.screen, value -> {
+                draft.amount = value;
+                updateSummary.run();
+            }));
+            ButtonComponent minusAmount = UiFactory.negativeButton(Component.literal("-"), UiFactory.ButtonTextPreset.STANDARD,
+                    button -> PanelBindings.mutateRefresh(this.screen, () -> draft.amount = this.adjustAmount(draft.amount, -1.0)));
             int stepButtonWidth = Math.max(AMOUNT_STEP_BUTTON_MIN, UiFactory.scaledPixels(AMOUNT_STEP_BUTTON_BASE));
             minusAmount.horizontalSizing(Sizing.fixed(stepButtonWidth));
-            amountRow.child(minusAmount);
-            ButtonComponent plusAmount = UiFactory.positiveButton(
-                    Component.literal("+"),
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> PanelBindings.mutateRefresh(
-                            this.screen, () -> draft.amount = this.adjustAmount(draft.amount, 1.0)));
+            ButtonComponent plusAmount = UiFactory.positiveButton(Component.literal("+"), UiFactory.ButtonTextPreset.STANDARD,
+                    button -> PanelBindings.mutateRefresh(this.screen, () -> draft.amount = this.adjustAmount(draft.amount, 1.0)));
             plusAmount.horizontalSizing(Sizing.fixed(stepButtonWidth));
-            amountRow.child(plusAmount);
+            FlowLayout amountRow = new FieldActionLayout(amountInput, UiFactory.actionButtonRow(minusAmount, plusAmount), 64,
+                    stepButtonWidth * 2 + Math.max(1, UiFactory.scaleProfile().tightSpacing()));
             rowOne.child(UiFactory.field(ModifierField.AMOUNT.label(), Component.empty(), amountRow)
                     .horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.expand(34)));
 
-            var operationButton = UiFactory.actionToneButton(
-                    Component.literal(this.safeOperationName(draft.operation)),
-                    UiFactory.ButtonTextPreset.STANDARD,
+            var operationButton = UiFactory.actionToneButton(Component.literal(this.safeOperationName(draft.operation)), UiFactory.ButtonTextPreset.STANDARD,
                     this.operationTone(draft.operation),
-                    button -> PanelBindings.mutateRefresh(
-                            this.screen, () -> draft.operation = nextOperation(draft.operation)));
+                    button -> PanelBindings.mutateRefresh(this.screen, () -> draft.operation = nextOperation(draft.operation)));
             rowOne.child(CompactFieldLayout.selectorRow(ModifierField.OPERATION.label(), operationButton)
                     .horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.expand(33)));
 
-            var slotButton = UiFactory.button(
-                    draft.slotGroup,
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> this.screen.openDropdown(
-                            button,
-                            Arrays.asList(EquipmentSlotGroup.values()),
-                            EquipmentSlotGroup::name,
+            var slotButton = UiFactory.button(draft.slotGroup, UiFactory.ButtonTextPreset.STANDARD,
+                    button -> this.screen.openDropdown(button, Arrays.asList(EquipmentSlotGroup.values()), EquipmentSlotGroup::name,
                             slot -> PanelBindings.mutateRefresh(this.screen, () -> draft.slotGroup = slot.name())));
             rowOne.child(CompactFieldLayout.selectorRow(ModifierField.SLOT.label(), slotButton)
                     .horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.expand(33)));
@@ -264,40 +204,23 @@ public final class AttributeEditorPanel implements EditorPanel {
 
             FlowLayout modifierIdRow = this.modifierIdRow(draft, compactLayout);
             card.child(modifierIdRow);
-            card.child(CompactFieldLayout.selectorRow(
-                    ModifierField.DISPLAY.label(),
-                    UiFactory.button(
-                            ItemEditorText.tr("attributes.modifier.display."
-                                    + draft.display.type().getSerializedName()),
+            card.child(CompactFieldLayout.selectorRow(ModifierField.DISPLAY.label(),
+                    UiFactory.button(ItemEditorText.tr("attributes.modifier.display." + draft.display.type().getSerializedName()),
                             UiFactory.ButtonTextPreset.STANDARD,
-                            button -> PanelBindings.mutateRefresh(
-                                    screen,
-                                    () -> draft.display = switch (draft.display.type()) {
-                                        case DEFAULT -> ItemAttributeModifiers.Display.hidden();
-                                        case HIDDEN -> ItemAttributeModifiers.Display.override(draft.displayText);
-                                        case OVERRIDE -> ItemAttributeModifiers.Display.attributeModifiers();
-                                    }))));
+                            button -> PanelBindings.mutateRefresh(screen, () -> draft.display = switch (draft.display.type()) {
+                                case DEFAULT -> ItemAttributeModifiers.Display.hidden();
+                                case HIDDEN -> ItemAttributeModifiers.Display.override(draft.displayText);
+                                case OVERRIDE -> ItemAttributeModifiers.Display.attributeModifiers();
+                            }))));
             if (draft.display.type() == ItemAttributeModifiers.Display.Type.OVERRIDE) {
-                var editor = StyledTextFieldSection.create(
-                        screen,
-                        RichTextDocument.fromComponent(draft.displayText),
-                        Sizing.fill(100),
-                        UiFactory.fixed(80),
-                        "",
-                        StyledTextFieldSection.StylePreset.name(),
-                        ItemEditorText.str("display.lore.color_title"),
-                        ItemEditorText.str("display.lore.gradient_title"),
-                        "",
-                        "",
-                        null,
-                        null,
-                        document -> PanelBindings.mutate(screen, () -> {
+                var editor = StyledTextFieldSection.create(screen, RichTextDocument.fromComponent(draft.displayText), Sizing.fill(100), UiFactory.fixed(80), "",
+                        StyledTextFieldSection.StylePreset.name(), ItemEditorText.str("display.lore.color_title"),
+                        ItemEditorText.str("display.lore.gradient_title"), "", "", null, null, document -> PanelBindings.mutate(screen, () -> {
                             draft.displayText = document.toComponent();
                             draft.display = ItemAttributeModifiers.Display.override(draft.displayText);
                         }));
                 card.child(editor.toolbar());
-                FlowLayout overrideText =
-                        UiFactory.field(ModifierField.OVERRIDE_TEXT.label(), Component.empty(), editor.editor());
+                FlowLayout overrideText = UiFactory.field(ModifierField.OVERRIDE_TEXT.label(), Component.empty(), editor.editor());
                 overrideText.id(ModifierField.OVERRIDE_TEXT.scope(index));
                 card.child(overrideText);
                 card.child(editor.validation());
@@ -314,21 +237,15 @@ public final class AttributeEditorPanel implements EditorPanel {
         return root;
     }
 
-    private FlowLayout attributeModifierCard(
-            ItemEditorState state,
-            ItemEditorState.AttributeModifierDraft draft,
-            ItemEditorState.AttributeModifierDraft originalDraft,
-            int currentIndex) {
+    private FlowLayout attributeModifierCard(ItemEditorState state, ItemEditorState.AttributeModifierDraft draft,
+            ItemEditorState.AttributeModifierDraft originalDraft, int currentIndex) {
         FlowLayout card = UiFactory.subCard();
         card.id(modifierScope(currentIndex));
         Component title = ModifierField.ROW.label(currentIndex + 1);
         if (draft.uiCollapsed) title = title.copy().append(" | ").append(this.attributeSummary(draft));
         FlowLayout titleRow = UiFactory.collapsibleHeader(
-                UiFactory.title(UiFactory.fitToWidth(title, Math.max(1, this.screen.editorContentWidthHint() - 100)))
-                        .shadow(false)
-                        .tooltip(List.of(title)),
-                draft.uiCollapsed,
-                () -> PanelBindings.mutateRefresh(this.screen, () -> {
+                UiFactory.title(UiFactory.fitToWidth(title, Math.max(1, this.screen.editorContentWidthHint() - 100))).shadow(false).tooltip(List.of(title)),
+                draft.uiCollapsed, () -> PanelBindings.mutateRefresh(this.screen, () -> {
                     this.screen.selectEntry(state.attributeModifiers, draft);
                     draft.uiCollapsed = !draft.uiCollapsed;
                 }));
@@ -337,54 +254,35 @@ public final class AttributeEditorPanel implements EditorPanel {
 
         ButtonComponent resetButton = null;
         if (originalDraft != null) {
-            resetButton = UiFactory.button(
-                    ModifierField.RESET.label(),
-                    UiFactory.ButtonTextPreset.COMPACT,
-                    button -> PanelBindings.mutateRefresh(
-                            this.screen,
-                            () -> state.attributeModifiers.set(currentIndex, this.copyDraft(originalDraft))));
+            resetButton = UiFactory.button(ModifierField.RESET.label(), UiFactory.ButtonTextPreset.COMPACT,
+                    button -> PanelBindings.mutateRefresh(this.screen, () -> state.attributeModifiers.set(currentIndex, this.copyDraft(originalDraft))));
         }
-        card.child(UiFactory.entryActions(
-                currentIndex > 0,
-                () -> PanelBindings.mutateRefresh(
-                        this.screen, () -> Collections.swap(state.attributeModifiers, currentIndex, currentIndex - 1)),
+        card.child(UiFactory.entryActions(currentIndex > 0,
+                () -> PanelBindings.mutateRefresh(this.screen, () -> Collections.swap(state.attributeModifiers, currentIndex, currentIndex - 1)),
                 currentIndex < state.attributeModifiers.size() - 1,
-                () -> PanelBindings.mutateRefresh(
-                        this.screen, () -> Collections.swap(state.attributeModifiers, currentIndex, currentIndex + 1)),
-                () -> PanelBindings.mutateRefresh(
-                        this.screen, () -> state.attributeModifiers.add(currentIndex + 1, this.copyDraft(draft))),
-                resetButton,
-                UiFactory.negativeButton(
-                        ModifierField.REMOVE.label(),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        button -> PanelBindings.mutateRefresh(
-                                this.screen, () -> state.attributeModifiers.remove(currentIndex)))));
+                () -> PanelBindings.mutateRefresh(this.screen, () -> Collections.swap(state.attributeModifiers, currentIndex, currentIndex + 1)),
+                () -> PanelBindings.mutateRefresh(this.screen, () -> state.attributeModifiers.add(currentIndex + 1, this.copyDraft(draft))), resetButton,
+                UiFactory.negativeButton(ModifierField.REMOVE.label(), UiFactory.ButtonTextPreset.STANDARD,
+                        button -> PanelBindings.mutateRefresh(this.screen, () -> state.attributeModifiers.remove(currentIndex)))));
         return card;
     }
 
     private FlowLayout modifierIdRow(ItemEditorState.AttributeModifierDraft draft, boolean compactLayout) {
         FlowLayout row = compactLayout ? UiFactory.column() : UiFactory.row();
-        UIComponent modifierIdField =
-                UiFactory.textBox(draft.modifierId, PanelBindings.text(this.screen, value -> draft.modifierId = value));
+        UIComponent modifierIdField = UiFactory.textBox(draft.modifierId, PanelBindings.text(this.screen, value -> draft.modifierId = value));
         modifierIdField.horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.expand(100));
         row.child(modifierIdField);
 
-        ButtonComponent generateButton = UiFactory.actionToneButton(
-                ModifierField.GENERATE.label(),
-                UiFactory.ButtonTextPreset.STANDARD,
-                UiFactory.ActionTone.PICKER,
-                button -> PanelBindings.mutateRefresh(
-                        this.screen, () -> draft.modifierId = this.generatedModifierId(draft)));
+        ButtonComponent generateButton = UiFactory.actionToneButton(ModifierField.GENERATE.label(), UiFactory.ButtonTextPreset.STANDARD,
+                UiFactory.ActionTone.PICKER, button -> PanelBindings.mutateRefresh(this.screen, () -> draft.modifierId = this.generatedModifierId(draft)));
         generateButton.horizontalSizing(compactLayout ? Sizing.fill(100) : Sizing.fill(MODIFIER_ID_GENERATE_PERCENT));
         row.child(generateButton);
         return UiFactory.field(ModifierField.ID.label(), Component.empty(), row);
     }
 
     private FlowLayout buildEffectiveAttributesSection() {
-        ItemAttributeModifiers effectiveModifiers = this.screen
-                .session()
-                .previewStack()
-                .getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
+        ItemAttributeModifiers effectiveModifiers = this.screen.session().previewStack().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY);
         FlowLayout section = UiFactory.section(ItemEditorText.tr("attributes.preview.title"), Component.empty());
 
         if (effectiveModifiers.modifiers().isEmpty()) {
@@ -393,20 +291,9 @@ public final class AttributeEditorPanel implements EditorPanel {
         }
 
         if (this.screen.session().minecraft().player != null) {
-            section.child(UiFactory.muted(
-                    ItemEditorText.tr(
-                            "attributes.preview.player_base",
-                            this.coloredAmount(this.screen
-                                    .session()
-                                    .minecraft()
-                                    .player
-                                    .getAttributeBaseValue(Attributes.ATTACK_DAMAGE)),
-                            this.coloredAmount(this.screen
-                                    .session()
-                                    .minecraft()
-                                    .player
-                                    .getAttributeBaseValue(Attributes.ATTACK_SPEED))),
-                    300));
+            section.child(UiFactory.muted(ItemEditorText.tr("attributes.preview.player_base",
+                    this.coloredAmount(this.screen.session().minecraft().player.getAttributeBaseValue(Attributes.ATTACK_DAMAGE)),
+                    this.coloredAmount(this.screen.session().minecraft().player.getAttributeBaseValue(Attributes.ATTACK_SPEED))), 300));
         }
 
         for (ItemAttributeModifiers.Entry entry : effectiveModifiers.modifiers()) {
@@ -419,21 +306,14 @@ public final class AttributeEditorPanel implements EditorPanel {
     private Component attributeSummary(ItemEditorState.AttributeModifierDraft draft) {
         String attribute = draft.attributeId == null || draft.attributeId.isBlank() ? "-" : draft.attributeId;
         String operation = this.safeOperationName(draft.operation);
-        String slot =
-                draft.slotGroup == null || draft.slotGroup.isBlank() ? EquipmentSlotGroup.ANY.name() : draft.slotGroup;
+        String slot = draft.slotGroup == null || draft.slotGroup.isBlank() ? EquipmentSlotGroup.ANY.name() : draft.slotGroup;
         String amount = draft.amount == null || draft.amount.isBlank() ? "0" : draft.amount;
-        return EditorSectionSummary.value(attribute)
-                .copy()
-                .append(EditorSectionSummary.separator())
-                .append(EditorSectionSummary.value(operation))
-                .append(EditorSectionSummary.separator())
-                .append(EditorSectionSummary.value(slot))
-                .append(EditorSectionSummary.separator())
+        return EditorSectionSummary.value(attribute).copy().append(EditorSectionSummary.separator()).append(EditorSectionSummary.value(operation))
+                .append(EditorSectionSummary.separator()).append(EditorSectionSummary.value(slot)).append(EditorSectionSummary.separator())
                 .append(EditorSectionSummary.value(amount));
     }
 
-    private Component attributePreviewLine(
-            ItemEditorState.AttributeModifierDraft draft, Registry<Attribute> attributeRegistry, int index) {
+    private Component attributePreviewLine(ItemEditorState.AttributeModifierDraft draft, Registry<Attribute> attributeRegistry, int index) {
         if (draft.attributeId == null || draft.attributeId.isBlank()) {
             return null;
         }
@@ -465,9 +345,7 @@ public final class AttributeEditorPanel implements EditorPanel {
         AttributeModifier modifier = new AttributeModifier(modifierId, amount, operation);
         List<Component> previewLines = new ArrayList<>();
         draft.display.apply(previewLines::add, this.screen.session().minecraft().player, attribute, modifier);
-        return previewLines.isEmpty()
-                ? ItemEditorText.tr("attributes.preview.no_tooltip_change")
-                : previewLines.getFirst();
+        return previewLines.isEmpty() ? ItemEditorText.tr("attributes.preview.no_tooltip_change") : previewLines.getFirst();
     }
 
     private String adjustAmount(String raw, double delta) {
@@ -495,18 +373,12 @@ public final class AttributeEditorPanel implements EditorPanel {
 
     private void resetAttributeModifiersFromOriginal(ItemEditorState state) {
         state.attributeModifiers.clear();
-        ItemAttributeModifiers originalModifiers = this.screen
-                .session()
-                .originalStack()
-                .getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
-        originalModifiers
-                .modifiers()
-                .forEach(
-                        entry -> state.attributeModifiers.add(ItemEditorState.AttributeModifierDraft.fromEntry(entry)));
+        ItemAttributeModifiers originalModifiers = this.screen.session().originalStack().getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS,
+                ItemAttributeModifiers.EMPTY);
+        originalModifiers.modifiers().forEach(entry -> state.attributeModifiers.add(ItemEditorState.AttributeModifierDraft.fromEntry(entry)));
     }
 
-    private Map<String, ItemEditorState.AttributeModifierDraft> originalModifiersByIdentity(
-            ItemAttributeModifiers modifiers) {
+    private Map<String, ItemEditorState.AttributeModifierDraft> originalModifiersByIdentity(ItemAttributeModifiers modifiers) {
         Map<String, ItemEditorState.AttributeModifierDraft> byIdentity = new LinkedHashMap<>();
         for (ItemAttributeModifiers.Entry entry : modifiers.modifiers()) {
             ItemEditorState.AttributeModifierDraft draft = ItemEditorState.AttributeModifierDraft.fromEntry(entry);
@@ -516,12 +388,7 @@ public final class AttributeEditorPanel implements EditorPanel {
     }
 
     private String draftKey(ItemEditorState.AttributeModifierDraft draft) {
-        return draft.attributeId
-                + "|" + draft.modifierId
-                + "|" + draft.amount
-                + "|" + draft.operation
-                + "|" + draft.slotGroup
-                + "|" + draft.display;
+        return draft.attributeId + "|" + draft.modifierId + "|" + draft.amount + "|" + draft.operation + "|" + draft.slotGroup + "|" + draft.display;
     }
 
     private String draftIdentityKey(ItemEditorState.AttributeModifierDraft draft) {
@@ -531,12 +398,7 @@ public final class AttributeEditorPanel implements EditorPanel {
     private FlowLayout buildAttributeSummaryCard(ItemAttributeModifiers.Entry entry, String sourceLabel) {
         FlowLayout card = UiFactory.subCard();
         List<Component> previewLines = new ArrayList<>();
-        entry.display()
-                .apply(
-                        previewLines::add,
-                        this.screen.session().minecraft().player,
-                        entry.attribute(),
-                        entry.modifier());
+        entry.display().apply(previewLines::add, this.screen.session().minecraft().player, entry.attribute(), entry.modifier());
 
         if (previewLines.isEmpty()) {
             previewLines.add(Component.translatable(entry.attribute().value().getDescriptionId()));
@@ -546,17 +408,11 @@ public final class AttributeEditorPanel implements EditorPanel {
             card.child(UiFactory.bodyLabel(line).maxWidth(PREVIEW_LINE_MAX_WIDTH));
         }
 
-        String attributeId = entry.attribute()
-                .unwrapKey()
-                .map(key -> key.identifier().toString())
-                .orElse(ItemEditorText.str("attributes.preview.unbound"));
+        String attributeId = entry.attribute().unwrapKey().map(key -> key.identifier().toString()).orElse(ItemEditorText.str("attributes.preview.unbound"));
         card.child(UiFactory.muted(
-                ItemEditorText.tr(
-                        "attributes.preview.source_line",
-                        Component.literal(sourceLabel).withStyle(ChatFormatting.AQUA),
+                ItemEditorText.tr("attributes.preview.source_line", Component.literal(sourceLabel).withStyle(ChatFormatting.AQUA),
                         Component.literal(entry.slot().name()).withStyle(ChatFormatting.AQUA),
-                        Component.literal(entry.modifier().operation().name()).withStyle(ChatFormatting.AQUA),
-                        this.coloredAmount(entry.modifier().amount())),
+                        Component.literal(entry.modifier().operation().name()).withStyle(ChatFormatting.AQUA), this.coloredAmount(entry.modifier().amount())),
                 NOTE_HINT_WIDTH_MEDIUM));
         card.child(UiFactory.muted(EditorSectionSummary.value(attributeId), NOTE_HINT_WIDTH_MEDIUM));
         return card;
@@ -575,13 +431,9 @@ public final class AttributeEditorPanel implements EditorPanel {
     }
 
     private String generatedModifierId(ItemEditorState.AttributeModifierDraft draft) {
-        String attributePath =
-                draft.attributeId == null || draft.attributeId.isBlank() ? "attribute" : draft.attributeId;
-        String slotPath =
-                draft.slotGroup == null || draft.slotGroup.isBlank() ? EquipmentSlotGroup.ANY.name() : draft.slotGroup;
-        String path = "attributes/"
-                + this.sanitizeIdentifierPath(attributePath.replace(':', '/'))
-                + "/"
+        String attributePath = draft.attributeId == null || draft.attributeId.isBlank() ? "attribute" : draft.attributeId;
+        String slotPath = draft.slotGroup == null || draft.slotGroup.isBlank() ? EquipmentSlotGroup.ANY.name() : draft.slotGroup;
+        String path = "attributes/" + this.sanitizeIdentifierPath(attributePath.replace(':', '/')) + "/"
                 + this.sanitizeIdentifierPath(slotPath.toLowerCase(Locale.ROOT));
         return Identifier.fromNamespaceAndPath(ItemEditorClient.MOD_ID, path).toString();
     }
@@ -591,11 +443,7 @@ public final class AttributeEditorPanel implements EditorPanel {
         String lower = value == null ? "" : value.toLowerCase(Locale.ROOT);
         for (int index = 0; index < lower.length(); index++) {
             char character = lower.charAt(index);
-            if ((character >= 'a' && character <= 'z')
-                    || (character >= '0' && character <= '9')
-                    || character == '_'
-                    || character == '-'
-                    || character == '.'
+            if ((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.'
                     || character == '/') {
                 builder.append(character);
             } else {
@@ -631,26 +479,18 @@ public final class AttributeEditorPanel implements EditorPanel {
             return null;
         }
 
-        if (Item.BASE_ATTACK_DAMAGE_ID.toString().equals(draft.modifierId)
-                && draft.operation.equals(AttributeModifier.Operation.ADD_VALUE.name())) {
+        if (Item.BASE_ATTACK_DAMAGE_ID.toString().equals(draft.modifierId) && draft.operation.equals(AttributeModifier.Operation.ADD_VALUE.name())) {
             double playerBase = this.screen.session().minecraft().player != null
                     ? this.screen.session().minecraft().player.getAttributeBaseValue(Attributes.ATTACK_DAMAGE)
                     : 1.0D;
-            return ItemEditorText.str(
-                    "attributes.preview.note.base_damage",
-                    this.formatAmount(amount),
-                    this.formatAmount(amount + playerBase));
+            return ItemEditorText.str("attributes.preview.note.base_damage", this.formatAmount(amount), this.formatAmount(amount + playerBase));
         }
 
-        if (Item.BASE_ATTACK_SPEED_ID.toString().equals(draft.modifierId)
-                && draft.operation.equals(AttributeModifier.Operation.ADD_VALUE.name())) {
+        if (Item.BASE_ATTACK_SPEED_ID.toString().equals(draft.modifierId) && draft.operation.equals(AttributeModifier.Operation.ADD_VALUE.name())) {
             double playerBase = this.screen.session().minecraft().player != null
                     ? this.screen.session().minecraft().player.getAttributeBaseValue(Attributes.ATTACK_SPEED)
                     : 4.0D;
-            return ItemEditorText.str(
-                    "attributes.preview.note.base_speed",
-                    this.formatAmount(amount),
-                    this.formatAmount(amount + playerBase));
+            return ItemEditorText.str("attributes.preview.note.base_speed", this.formatAmount(amount), this.formatAmount(amount + playerBase));
         }
 
         return null;
@@ -663,17 +503,13 @@ public final class AttributeEditorPanel implements EditorPanel {
         return String.format(Locale.ROOT, "%.2f", amount);
     }
 
-    private ButtonComponent introActionButton(
-            Component fullText, UiFactory.ActionTone tone, Consumer<ButtonComponent> onPress) {
+    private ButtonComponent introActionButton(Component fullText, UiFactory.ActionTone tone, Consumer<ButtonComponent> onPress) {
         return UiFactory.actionRowButton(fullText, UiFactory.ButtonTextPreset.STANDARD, tone, onPress);
     }
 
     private enum PanelField implements PanelSearchDeclaration {
-        TITLE("attributes.modifiers.title"),
-        RESET("common.reset"),
-        ADD("attributes.modifiers.add"),
-        EXPAND("common.expand_all"),
-        COLLAPSE("common.collapse_all");
+        TITLE("attributes.modifiers.title"), RESET("common.reset"), ADD("attributes.modifiers.add"), EXPAND("common.expand_all"), COLLAPSE(
+                "common.collapse_all");
 
         private final String path;
 
@@ -688,20 +524,11 @@ public final class AttributeEditorPanel implements EditorPanel {
     }
 
     private enum ModifierField implements PanelSearchDeclaration {
-        ROW("attributes.modifier.row"),
-        ATTRIBUTE("attributes.modifier.attribute"),
-        AMOUNT("attributes.modifier.amount"),
-        OPERATION("attributes.modifier.operation"),
-        SLOT("attributes.modifier.slot"),
-        ID("attributes.modifier.id"),
-        GENERATE("attributes.modifier.generate"),
-        DISPLAY("attributes.modifier.display"),
-        OVERRIDE_TEXT("attributes.modifier.display.override"),
-        UP("common.up"),
-        DOWN("common.down"),
-        DUPLICATE("common.duplicate"),
-        RESET("attributes.modifier.reset_this"),
-        REMOVE("common.remove");
+        ROW("attributes.modifier.row"), ATTRIBUTE("attributes.modifier.attribute"), AMOUNT("attributes.modifier.amount"), OPERATION(
+                "attributes.modifier.operation"), SLOT("attributes.modifier.slot"), ID(
+                        "attributes.modifier.id"), GENERATE("attributes.modifier.generate"), DISPLAY("attributes.modifier.display"), OVERRIDE_TEXT(
+                                "attributes.modifier.display.override"), UP("common.up"), DOWN(
+                                        "common.down"), DUPLICATE("common.duplicate"), RESET("attributes.modifier.reset_this"), REMOVE("common.remove");
 
         private final String path;
 

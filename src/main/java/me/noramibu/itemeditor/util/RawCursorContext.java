@@ -16,15 +16,8 @@ public final class RawCursorContext {
     private final String containerKey;
     private final String containerPath;
 
-    private RawCursorContext(
-            Slot slot,
-            boolean insideString,
-            boolean inObject,
-            boolean inRootObject,
-            boolean inComponentsObject,
-            String currentKey,
-            String containerKey,
-            String containerPath) {
+    private RawCursorContext(Slot slot, boolean insideString, boolean inObject, boolean inRootObject, boolean inComponentsObject, String currentKey,
+            String containerKey, String containerPath) {
         this.slot = slot;
         this.insideString = insideString;
         this.inObject = inObject;
@@ -55,15 +48,11 @@ public final class RawCursorContext {
     }
 
     RawAutocompleteIndex.Context indexContext() {
-        return new RawAutocompleteIndex.Context(
-                this.inObject, this.inRootObject, this.inComponentsObject, this.containerKey, this.containerPath);
+        return new RawAutocompleteIndex.Context(this.inObject, this.inRootObject, this.inComponentsObject, this.containerKey, this.containerPath);
     }
 
     enum Slot {
-        OBJECT_KEY,
-        VALUE,
-        AFTER_VALUE,
-        UNKNOWN
+        OBJECT_KEY, VALUE, AFTER_VALUE, UNKNOWN
     }
 
     private static final class Scanner {
@@ -245,15 +234,8 @@ public final class RawCursorContext {
             String currentKey = resolveCurrentKey(top, slot);
             String containerKey = top == null ? "" : top.parentKey();
             String containerPath = containerPath();
-            return new RawCursorContext(
-                    slot,
-                    this.insideString,
-                    top != null && top.object,
-                    top != null && top.object && this.stack.size() == 1,
-                    top != null && top.object && "components".equals(top.parentKey()),
-                    currentKey,
-                    containerKey,
-                    containerPath);
+            return new RawCursorContext(slot, this.insideString, top != null && top.object, top != null && top.object && this.stack.size() == 1,
+                    top != null && top.object && "components".equals(top.parentKey()), currentKey, containerKey, containerPath);
         }
 
         private Slot resolveSlot(Frame top) {
@@ -313,12 +295,7 @@ public final class RawCursorContext {
         }
 
         private static boolean isTokenCharacter(char value, Slot slot) {
-            return Character.isLetterOrDigit(value)
-                    || value == '_'
-                    || (slot == Slot.VALUE && value == ':')
-                    || value == '.'
-                    || value == '-'
-                    || value == '/'
+            return Character.isLetterOrDigit(value) || value == '_' || (slot == Slot.VALUE && value == ':') || value == '.' || value == '-' || value == '/'
                     || value == '+';
         }
     }

@@ -54,9 +54,8 @@ public final class RawEditorPanel implements EditorPanel {
     private static final long RAW_VALIDATION_IDLE_INCOMPLETE_MS = 1900L;
     private static final int MAX_STATUS_ERROR_LENGTH = 120;
     private static final int MAX_VALIDATION_ERROR_LENGTH = 320;
-    private static final Pattern MISSING_KEY_PATTERN = Pattern.compile(
-            "No\\s+key\\s+\"?([A-Za-z0-9_:\\-.]+)\"?\\s+in\\s+MapLike\\[\\{\\s*\"?([A-Za-z0-9_:\\-.]+)\"?\\s*:",
-            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MISSING_KEY_PATTERN = Pattern
+            .compile("No\\s+key\\s+\"?([A-Za-z0-9_:\\-.]+)\"?\\s+in\\s+MapLike\\[\\{\\s*\"?([A-Za-z0-9_:\\-.]+)\"?\\s*:", Pattern.CASE_INSENSITIVE);
     private static final int PANEL_SCROLLBAR_BASE_THICKNESS = 8;
     private static final int CONTROL_STACK_WIDTH_HINT = 420;
     private static final int ACTION_ROW_BUTTON_COUNT = 6;
@@ -78,15 +77,12 @@ public final class RawEditorPanel implements EditorPanel {
     private static final int EDITOR_HEIGHT_SAFETY_PADDING = 4;
 
     private enum Field {
-        OPTIONS("raw_editor.options", false, "uiRawEditorOptionsExpanded"),
-        UNDO("raw_editor.undo", false, "undo history"),
-        REDO("raw_editor.redo", false, "redo history"),
-        WORD_WRAP("raw_editor.word_wrap", true, "rawEditorWordWrap"),
-        SHOW_DEFAULTS("raw_editor.show_defaults", true, "rawEditorShowDefaults default components"),
-        AUTOCOMPLETE("raw_editor.disable_autocomplete", true, "rawEditorAutocompleteDisabled suggestions"),
-        FONT_SIZE("raw_editor.font_size.current", true, "rawEditorFontSizePercent zoom"),
-        FORMAT("dialog.apply.raw.format", true, "format SNBT pretty print"),
-        MINIFY("dialog.apply.raw.minify", true, "minify SNBT compact");
+        OPTIONS("raw_editor.options", false, "uiRawEditorOptionsExpanded"), UNDO("raw_editor.undo", false, "undo history"), REDO("raw_editor.redo", false,
+                "redo history"), WORD_WRAP("raw_editor.word_wrap", true, "rawEditorWordWrap"), SHOW_DEFAULTS("raw_editor.show_defaults", true,
+                        "rawEditorShowDefaults default components"), AUTOCOMPLETE("raw_editor.disable_autocomplete", true,
+                                "rawEditorAutocompleteDisabled suggestions"), FONT_SIZE("raw_editor.font_size.current", true,
+                                        "rawEditorFontSizePercent zoom"), FORMAT("dialog.apply.raw.format", true,
+                                                "format SNBT pretty print"), MINIFY("dialog.apply.raw.minify", true, "minify SNBT compact");
 
         private final DocumentPanelSearch.Label descriptor;
         private final boolean inOptions;
@@ -109,26 +105,12 @@ public final class RawEditorPanel implements EditorPanel {
     static List<EditorSearchDialog.Target> searchTargets(ItemEditorScreen screen, ItemEditorState state) {
         var targets = new ArrayList<EditorSearchDialog.Target>();
         var category = EditorCategory.RAW_EDITOR;
-        targets.add(DocumentPanelSearch.target(
-                screen,
-                category,
-                List.of(),
-                category.title().getString(),
-                "raw SNBT NBT components item data " + category.name(),
-                "",
-                "",
-                () -> {}));
+        targets.add(DocumentPanelSearch.target(screen, category, List.of(), category.title().getString(),
+                "raw SNBT NBT components item data " + category.name(), "", "", () -> {}));
         for (Field field : Field.values()) {
-            Object[] args = field == Field.FONT_SIZE ? new Object[] {state.rawEditorFontSizePercent} : new Object[0];
-            targets.add(DocumentPanelSearch.target(
-                    screen,
-                    category,
-                    field.inOptions ? List.of(Field.OPTIONS.label().getString()) : List.of(),
-                    field.label(args).getString(),
-                    field.descriptor.terms(),
-                    "",
-                    field.descriptor.fullKey(),
-                    () -> {
+            Object[] args = field == Field.FONT_SIZE ? new Object[]{state.rawEditorFontSizePercent} : new Object[0];
+            targets.add(DocumentPanelSearch.target(screen, category, field.inOptions ? List.of(Field.OPTIONS.label().getString()) : List.of(),
+                    field.label(args).getString(), field.descriptor.terms(), "", field.descriptor.fullKey(), () -> {
                         if (field.inOptions) state.uiRawEditorOptionsExpanded = true;
                     }));
         }
@@ -148,8 +130,7 @@ public final class RawEditorPanel implements EditorPanel {
         if (preparedText == null) {
             this.screen.refreshRawPanelWhenReady(this.screen.session().prepareRawEditorTextAsync());
             FlowLayout loading = UiFactory.column();
-            loading.child(UiFactory.muted(
-                    ItemEditorText.tr("raw_editor.loading"), Math.max(120, this.screen.editorContentWidthHint())));
+            loading.child(UiFactory.muted(ItemEditorText.tr("raw_editor.loading"), Math.max(120, this.screen.editorContentWidthHint())));
             return loading;
         }
 
@@ -163,14 +144,9 @@ public final class RawEditorPanel implements EditorPanel {
         section.padding(Insets.right(rightSafetyPadding));
         int editorWidthHint = this.screen.editorContentWidthHint();
         ControlLayout controlLayout = this.resolveControlLayout(editorWidthHint);
-        int editorHeight = this.resolveEditorHeight(
-                this.screen.editorContentHeightHint(),
-                controlLayout,
-                state.uiRawEditorOptionsExpanded,
-                editorWidthHint);
+        int editorHeight = this.resolveEditorHeight(this.screen.editorContentHeightHint(), controlLayout, state.uiRawEditorOptionsExpanded, editorWidthHint);
 
-        RawTextAreaComponent editor =
-                new RawTextAreaComponent(Sizing.fill(100), Sizing.fixed(editorHeight), preparedText);
+        RawTextAreaComponent editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.fixed(editorHeight), preparedText);
         editor.displayCharCount(false);
         editor.wordWrap(state.rawEditorWordWrap);
         editor.horizontalScroll(!state.rawEditorWordWrap);
@@ -178,119 +154,77 @@ public final class RawEditorPanel implements EditorPanel {
         this.restoreEditorUiState(state, editor);
         RawValidationAsyncService validationService = new RawValidationAsyncService();
         ItemStack validationOriginalStack = this.screen.session().originalStack();
-        RawAutocompleteController autocomplete = new RawAutocompleteController(
-                state,
-                editor,
-                () -> this.screen.session().registryAccess(),
-                this::currentContextItemId,
-                () -> LootTableIds.fromResources(
-                        this.screen.session().minecraft().getResourceManager()),
+        RawAutocompleteController autocomplete = new RawAutocompleteController(state, editor, () -> this.screen.session().registryAccess(),
+                this::currentContextItemId, () -> LootTableIds.fromResources(this.screen.session().minecraft().getResourceManager()),
                 () -> this.persistRawEditorOptions(state));
 
-        ButtonComponent optionsButton = this.rawActionButton(
-                Field.OPTIONS.label(),
-                true,
-                controlLayout.undoRedoButtonWidth(),
-                controlLayout.actionButtonHeight(),
-                false,
-                UiFactory.ButtonTextPreset.COMPACT,
-                button -> {
+        ButtonComponent optionsButton = this.rawActionButton(Field.OPTIONS.label(), true, controlLayout.undoRedoButtonWidth(),
+                controlLayout.actionButtonHeight(), false, UiFactory.ButtonTextPreset.COMPACT, button -> {
                     state.uiRawEditorOptionsExpanded = !state.uiRawEditorOptionsExpanded;
                     this.screen.refreshCurrentPanel();
                 });
-        ButtonComponent undoButton = this.rawActionButton(
-                Field.UNDO.label(),
-                true,
-                controlLayout.undoRedoButtonWidth(),
-                controlLayout.undoRedoButtonHeight(),
-                false,
-                UiFactory.ButtonTextPreset.COMPACT,
-                button -> editor.undo());
-        ButtonComponent redoButton = this.rawActionButton(
-                Field.REDO.label(),
-                true,
-                controlLayout.undoRedoButtonWidth(),
-                controlLayout.undoRedoButtonHeight(),
-                false,
-                UiFactory.ButtonTextPreset.COMPACT,
-                button -> editor.redo());
+        ButtonComponent undoButton = this.rawActionButton(Field.UNDO.label(), true, controlLayout.undoRedoButtonWidth(), controlLayout.undoRedoButtonHeight(),
+                false, UiFactory.ButtonTextPreset.COMPACT, button -> editor.undo());
+        ButtonComponent redoButton = this.rawActionButton(Field.REDO.label(), true, controlLayout.undoRedoButtonWidth(), controlLayout.undoRedoButtonHeight(),
+                false, UiFactory.ButtonTextPreset.COMPACT, button -> editor.redo());
 
-        ButtonComponent focusButton = UiFactory.button(
-                ItemEditorText.tr(this.screen.rawFocusMode() ? "raw_editor.focus.exit" : "raw_editor.focus.enter"),
-                UiFactory.ButtonTextPreset.COMPACT,
-                button -> this.screen.toggleRawFocusMode());
+        ButtonComponent focusButton = UiFactory.button(ItemEditorText.tr(this.screen.rawFocusMode() ? "raw_editor.focus.exit" : "raw_editor.focus.enter"),
+                UiFactory.ButtonTextPreset.COMPACT, button -> this.screen.toggleRawFocusMode());
         focusButton.tooltip(UiFactory.tooltipLines(ItemEditorText.tr("raw_editor.focus.tooltip"), 260));
         focusButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
-        ButtonComponent findButton = UiFactory.button(
-                ItemEditorText.tr("raw_editor.find.title"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent findButton = UiFactory.button(ItemEditorText.tr("raw_editor.find.title"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.screen.openRawTextSearch(editor, 0));
         findButton.tooltip(UiFactory.tooltipLines(ItemEditorText.tr("command_editor.find_tooltip"), 260));
         findButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
-        ButtonComponent stringButton = UiFactory.button(
-                ItemEditorText.tr("raw_editor.string.open"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent stringButton = UiFactory.button(ItemEditorText.tr("raw_editor.string.open"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.screen.openRawStringEditor(editor));
         stringButton.tooltip(UiFactory.tooltipLines(ItemEditorText.tr("raw_editor.string.tooltip"), 260));
         stringButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
         boolean focusMode = this.screen.rawFocusMode();
         if (controlLayout.stackActionRows()) {
-            FlowLayout optionsHeader =
-                    UiFactory.actionButtonRow(false, optionsButton, focusButton, findButton, stringButton);
+            FlowLayout optionsHeader = UiFactory.actionButtonRow(false, optionsButton, focusButton, findButton, stringButton);
             section.child(optionsHeader);
 
             if (!focusMode) section.child(UiFactory.actionButtonRow(false, undoButton, redoButton));
         } else if (focusMode) {
             section.child(UiFactory.actionButtonRow(false, optionsButton, focusButton, findButton, stringButton));
         } else {
-            FlowLayout topActions = UiFactory.actionButtonRow(
-                    false, optionsButton, undoButton, redoButton, focusButton, findButton, stringButton);
+            FlowLayout topActions = UiFactory.actionButtonRow(false, optionsButton, undoButton, redoButton, focusButton, findButton, stringButton);
             section.child(topActions);
         }
 
         if (state.uiRawEditorOptionsExpanded) {
             FlowLayout optionsPanel = UiFactory.subCard();
             boolean inlineOptions = editorWidthHint >= UiFactory.scaledPixels(OPTIONS_INLINE_WIDTH_THRESHOLD);
-            UIComponent wordWrapCheckbox =
-                    UiFactory.checkbox(Field.WORD_WRAP.label(), state.rawEditorWordWrap, checked -> {
-                        if (state.rawEditorWordWrap == checked) {
-                            return;
-                        }
-                        state.rawEditorWordWrap = checked;
-                        editor.wordWrap(checked);
-                        editor.horizontalScroll(!checked);
-                        this.persistRawEditorOptions(state);
-                    });
-            UIComponent showDefaultsCheckbox =
-                    UiFactory.checkbox(Field.SHOW_DEFAULTS.label(), state.rawEditorShowDefaults, checked -> {
-                        if (state.rawEditorShowDefaults == checked) {
-                            return;
-                        }
-                        state.rawEditorShowDefaults = checked;
-                        this.persistRawEditorOptions(state);
-                        this.setRawText(
-                                editor,
-                                RawItemDataUtil.format(
-                                        editor.getValue(),
-                                        this.screen.session().registryAccess(),
-                                        state.rawEditorShowDefaults));
-                    });
-            UIComponent autocompleteCheckbox =
-                    UiFactory.checkbox(Field.AUTOCOMPLETE.label(), state.rawEditorAutocompleteDisabled, checked -> {
-                        if (state.rawEditorAutocompleteDisabled == checked) {
-                            return;
-                        }
-                        autocomplete.setDisabled(checked);
-                    });
-            optionsPanel.child(
-                    this.optionGroup(inlineOptions, wordWrapCheckbox, showDefaultsCheckbox, autocompleteCheckbox));
+            UIComponent wordWrapCheckbox = UiFactory.checkbox(Field.WORD_WRAP.label(), state.rawEditorWordWrap, checked -> {
+                if (state.rawEditorWordWrap == checked) {
+                    return;
+                }
+                state.rawEditorWordWrap = checked;
+                editor.wordWrap(checked);
+                editor.horizontalScroll(!checked);
+                this.persistRawEditorOptions(state);
+            });
+            UIComponent showDefaultsCheckbox = UiFactory.checkbox(Field.SHOW_DEFAULTS.label(), state.rawEditorShowDefaults, checked -> {
+                if (state.rawEditorShowDefaults == checked) {
+                    return;
+                }
+                state.rawEditorShowDefaults = checked;
+                this.persistRawEditorOptions(state);
+                this.setRawText(editor, RawItemDataUtil.format(editor.getValue(), this.screen.session().registryAccess(), state.rawEditorShowDefaults));
+            });
+            UIComponent autocompleteCheckbox = UiFactory.checkbox(Field.AUTOCOMPLETE.label(), state.rawEditorAutocompleteDisabled, checked -> {
+                if (state.rawEditorAutocompleteDisabled == checked) {
+                    return;
+                }
+                autocomplete.setDisabled(checked);
+            });
+            optionsPanel.child(this.optionGroup(inlineOptions, wordWrapCheckbox, showDefaultsCheckbox, autocompleteCheckbox));
 
             int fontLabelWidth = Math.max(120, editorWidthHint - UiFactory.scaledPixels(20));
-            LabelComponent fontSizeLabel =
-                    UiFactory.muted(Field.FONT_SIZE.label(state.rawEditorFontSizePercent), fontLabelWidth);
+            LabelComponent fontSizeLabel = UiFactory.muted(Field.FONT_SIZE.label(state.rawEditorFontSizePercent), fontLabelWidth);
             optionsPanel.child(fontSizeLabel);
-            DiscreteSliderComponent fontSizeSlider =
-                    new SafeDiscreteSliderComponent(Sizing.fill(100), FONT_SIZE_PERCENT_MIN, FONT_SIZE_PERCENT_MAX);
+            DiscreteSliderComponent fontSizeSlider = new SafeDiscreteSliderComponent(Sizing.fill(100), FONT_SIZE_PERCENT_MIN, FONT_SIZE_PERCENT_MAX);
             fontSizeSlider.decimalPlaces(0).snap(true);
             fontSizeSlider.setFromDiscreteValue(state.rawEditorFontSizePercent);
             fontSizeSlider.onChanged().subscribe(value -> {
@@ -307,35 +241,15 @@ public final class RawEditorPanel implements EditorPanel {
             optionsPanel.child(fontSizeSlider);
 
             int availableHintWidth = Math.max(120, editorWidthHint - UiFactory.scaledPixels(20));
-            int hintWidth = inlineOptions
-                    ? Math.max(
-                            120, (availableHintWidth - UiFactory.scaleProfile().spacing()) / 2)
-                    : availableHintWidth;
-            optionsPanel.child(this.optionGroup(
-                    inlineOptions,
-                    UiFactory.muted(ItemEditorText.tr("raw_editor.autocomplete.hint.navigate"), hintWidth),
+            int hintWidth = inlineOptions ? Math.max(120, (availableHintWidth - UiFactory.scaleProfile().spacing()) / 2) : availableHintWidth;
+            optionsPanel.child(this.optionGroup(inlineOptions, UiFactory.muted(ItemEditorText.tr("raw_editor.autocomplete.hint.navigate"), hintWidth),
                     UiFactory.muted(ItemEditorText.tr("raw_editor.autocomplete.hint.accept"), hintWidth)));
 
-            ButtonComponent formatButton = this.rawActionButton(
-                    Field.FORMAT.label(),
-                    controlLayout.compactControls(),
-                    controlLayout.secondaryButtonWidth(),
-                    controlLayout.actionButtonHeight(),
-                    controlLayout.stackActionRows(),
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> this.setRawText(
-                            editor,
-                            RawItemDataUtil.format(
-                                    editor.getValue(),
-                                    this.screen.session().registryAccess(),
-                                    state.rawEditorShowDefaults)));
-            ButtonComponent minifyButton = this.rawActionButton(
-                    Field.MINIFY.label(),
-                    controlLayout.compactControls(),
-                    controlLayout.secondaryButtonWidth(),
-                    controlLayout.actionButtonHeight(),
-                    controlLayout.stackActionRows(),
-                    UiFactory.ButtonTextPreset.STANDARD,
+            ButtonComponent formatButton = this.rawActionButton(Field.FORMAT.label(), controlLayout.compactControls(), controlLayout.secondaryButtonWidth(),
+                    controlLayout.actionButtonHeight(), controlLayout.stackActionRows(), UiFactory.ButtonTextPreset.STANDARD, button -> this.setRawText(editor,
+                            RawItemDataUtil.format(editor.getValue(), this.screen.session().registryAccess(), state.rawEditorShowDefaults)));
+            ButtonComponent minifyButton = this.rawActionButton(Field.MINIFY.label(), controlLayout.compactControls(), controlLayout.secondaryButtonWidth(),
+                    controlLayout.actionButtonHeight(), controlLayout.stackActionRows(), UiFactory.ButtonTextPreset.STANDARD,
                     button -> this.setRawText(editor, RawItemDataUtil.minify(editor.getValue())));
             optionsPanel.child(UiFactory.actionButtonRow(false, formatButton, minifyButton));
             section.child(optionsPanel);
@@ -344,24 +258,16 @@ public final class RawEditorPanel implements EditorPanel {
         section.child(editor);
 
         int safeEditorWidthHint = Math.max(1, editorWidthHint);
-        int statusWidth = Math.max(
-                1,
-                safeEditorWidthHint
-                        - UiFactory.scrollContentInset(PANEL_SCROLLBAR_BASE_THICKNESS)
-                        - rightSafetyPadding);
+        int statusWidth = Math.max(1, safeEditorWidthHint - UiFactory.scrollContentInset(PANEL_SCROLLBAR_BASE_THICKNESS) - rightSafetyPadding);
         LabelComponent parseStatus = this.statusLabel(statusWidth);
         parseStatus.mouseDown().subscribe((click, doubled) -> click.button() == 0 && editor.selectError());
 
         section.child(parseStatus);
 
         if (focusMode) {
-            ButtonComponent cancelButton = UiFactory.negativeButton(
-                    ItemEditorText.tr("common.cancel"),
-                    UiFactory.ButtonTextPreset.COMPACT,
+            ButtonComponent cancelButton = UiFactory.negativeButton(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.COMPACT,
                     button -> this.screen.requestClose());
-            ButtonComponent applyButton = UiFactory.positiveButton(
-                    this.screen.applyActionLabel(),
-                    UiFactory.ButtonTextPreset.COMPACT,
+            ButtonComponent applyButton = UiFactory.positiveButton(this.screen.applyActionLabel(), UiFactory.ButtonTextPreset.COMPACT,
                     button -> this.screen.requestApply());
             cancelButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
             applyButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
@@ -372,18 +278,11 @@ public final class RawEditorPanel implements EditorPanel {
             focusActions.add(cancelButton);
             focusActions.add(applyButton);
             if (this.screen.session().hasStorageOrigin()) {
-                ButtonComponent saveStorageButton = UiFactory.positiveButton(
-                        ItemEditorText.tr("editor.apply.save_storage"),
-                        UiFactory.ButtonTextPreset.COMPACT,
+                ButtonComponent saveStorageButton = UiFactory.positiveButton(ItemEditorText.tr("editor.apply.save_storage"), UiFactory.ButtonTextPreset.COMPACT,
                         button -> this.screen.requestSaveStorage());
                 ButtonComponent placeAndSaveButton = UiFactory.positiveButton(
-                        this.screen
-                                .applyActionLabel()
-                                .copy()
-                                .append(" + ")
-                                .append(ItemEditorText.tr("editor.apply.save_storage")),
-                        UiFactory.ButtonTextPreset.COMPACT,
-                        button -> this.screen.requestPlaceAndSaveStorage());
+                        this.screen.applyActionLabel().copy().append(" + ").append(ItemEditorText.tr("editor.apply.save_storage")),
+                        UiFactory.ButtonTextPreset.COMPACT, button -> this.screen.requestPlaceAndSaveStorage());
                 saveStorageButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
                 placeAndSaveButton.verticalSizing(Sizing.fixed(controlLayout.actionButtonHeight()));
                 focusActions.add(saveStorageButton);
@@ -398,28 +297,12 @@ public final class RawEditorPanel implements EditorPanel {
             parseStatus.cursorStyle(CursorStyle.POINTER);
             this.setStatusText(parseStatus, Component.literal(STATUS_VALIDATING_TEXT), UiColors.MUTED, statusWidth);
             int rawTextLength = rawText.length();
-            boolean likelyIncomplete =
-                    rawTextLength < VERY_LARGE_TEXT_THRESHOLD && this.isLikelyIncompleteRawState(rawText);
-            long parseIdleDelay = this.resolveValidationDelay(
-                    rawTextLength,
-                    likelyIncomplete,
-                    RAW_VALIDATION_PARSE_IDLE_BASE_MS,
-                    RAW_VALIDATION_PARSE_IDLE_LARGE_MS,
-                    RAW_VALIDATION_PARSE_IDLE_VERY_LARGE_MS,
-                    RAW_VALIDATION_PARSE_IDLE_INCOMPLETE_MS);
-            long heavyIdleDelay = this.resolveValidationDelay(
-                    rawTextLength,
-                    likelyIncomplete,
-                    RAW_VALIDATION_IDLE_BASE_MS,
-                    RAW_VALIDATION_IDLE_LARGE_MS,
-                    RAW_VALIDATION_IDLE_VERY_LARGE_MS,
-                    RAW_VALIDATION_IDLE_INCOMPLETE_MS);
-            validationService.requestTwoPhase(
-                    rawText,
-                    validationOriginalStack,
-                    this.screen.session().registryAccess(),
-                    parseIdleDelay,
-                    heavyIdleDelay,
+            boolean likelyIncomplete = rawTextLength < VERY_LARGE_TEXT_THRESHOLD && this.isLikelyIncompleteRawState(rawText);
+            long parseIdleDelay = this.resolveValidationDelay(rawTextLength, likelyIncomplete, RAW_VALIDATION_PARSE_IDLE_BASE_MS,
+                    RAW_VALIDATION_PARSE_IDLE_LARGE_MS, RAW_VALIDATION_PARSE_IDLE_VERY_LARGE_MS, RAW_VALIDATION_PARSE_IDLE_INCOMPLETE_MS);
+            long heavyIdleDelay = this.resolveValidationDelay(rawTextLength, likelyIncomplete, RAW_VALIDATION_IDLE_BASE_MS, RAW_VALIDATION_IDLE_LARGE_MS,
+                    RAW_VALIDATION_IDLE_VERY_LARGE_MS, RAW_VALIDATION_IDLE_INCOMPLETE_MS);
+            validationService.requestTwoPhase(rawText, validationOriginalStack, this.screen.session().registryAccess(), parseIdleDelay, heavyIdleDelay,
                     parseResult -> {
                         if (!editor.getValue().equals(rawText)) return;
                         if (!parseResult.success()) {
@@ -427,12 +310,10 @@ public final class RawEditorPanel implements EditorPanel {
                             return;
                         }
 
-                        this.setParsedStatus(
-                                parseStatus, Component.literal(STATUS_VALIDATING_TEXT), UiColors.MUTED, statusWidth);
+                        this.setParsedStatus(parseStatus, Component.literal(STATUS_VALIDATING_TEXT), UiColors.MUTED, statusWidth);
                         editor.setErrorLocation(-1, -1, 0);
                         this.screen.session().rebuildRawPreview(rawText, parseResult.parsedStack());
-                    },
-                    result -> {
+                    }, result -> {
                         if (!editor.getValue().equals(rawText)) return;
                         if (!result.success()) {
                             this.applyParseFailure(ParseFailure.from(result), parseStatus, statusWidth, editor);
@@ -440,11 +321,7 @@ public final class RawEditorPanel implements EditorPanel {
                         }
 
                         if (result.diffError() != null) {
-                            this.setParsedStatus(
-                                    parseStatus,
-                                    ItemEditorText.tr("dialog.apply.diff_failed", result.diffError()),
-                                    UiColors.DANGER,
-                                    statusWidth);
+                            this.setParsedStatus(parseStatus, ItemEditorText.tr("dialog.apply.diff_failed", result.diffError()), UiColors.DANGER, statusWidth);
                         } else {
                             String diffText = result.diffEntries() == 0
                                     ? ItemEditorText.str("raw_editor.status.no_changes")
@@ -492,17 +369,9 @@ public final class RawEditorPanel implements EditorPanel {
         return root;
     }
 
-    private ButtonComponent rawActionButton(
-            Component label,
-            boolean compact,
-            int fixedWidth,
-            int fixedHeight,
-            boolean fillWidth,
-            UiFactory.ButtonTextPreset preset,
-            Consumer<ButtonComponent> onPress) {
-        int width = fixedWidth > 0
-                ? fixedWidth
-                : Math.max(ACTION_BUTTON_WIDTH_MIN, UiFactory.scaledPixels(ACTION_BUTTON_WIDTH_BASE));
+    private ButtonComponent rawActionButton(Component label, boolean compact, int fixedWidth, int fixedHeight, boolean fillWidth,
+            UiFactory.ButtonTextPreset preset, Consumer<ButtonComponent> onPress) {
+        int width = fixedWidth > 0 ? fixedWidth : Math.max(ACTION_BUTTON_WIDTH_MIN, UiFactory.scaledPixels(ACTION_BUTTON_WIDTH_BASE));
         ButtonComponent button = UiFactory.button(label, preset, onPress);
         button.tooltip(List.of(label));
         if (compact) {
@@ -534,12 +403,7 @@ public final class RawEditorPanel implements EditorPanel {
     private void restoreEditorUiState(ItemEditorState state, RawTextAreaComponent editor) {
         List<RawTextAreaComponent.HistorySnapshot> undoHistory = this.toHistorySnapshots(state.uiRawEditorUndoHistory);
         List<RawTextAreaComponent.HistorySnapshot> redoHistory = this.toHistorySnapshots(state.uiRawEditorRedoHistory);
-        editor.restoreEditorState(
-                state.uiRawEditorCursor,
-                state.uiRawEditorSelectionCursor,
-                state.uiRawEditorScrollAmount,
-                undoHistory,
-                redoHistory);
+        editor.restoreEditorState(state.uiRawEditorCursor, state.uiRawEditorSelectionCursor, state.uiRawEditorScrollAmount, undoHistory, redoHistory);
     }
 
     private void persistEditorUiState(ItemEditorState state, RawTextAreaComponent editor) {
@@ -552,8 +416,7 @@ public final class RawEditorPanel implements EditorPanel {
 
     private ControlLayout resolveControlLayout(int editorWidthHint) {
         int nonCompactButtonWidth = UiFactory.scaledPixels(ACTION_BUTTON_WIDTH_BASE);
-        int nonCompactActionRowMinWidth = (nonCompactButtonWidth * ACTION_ROW_BUTTON_COUNT)
-                + UiFactory.scaleProfile().spacing();
+        int nonCompactActionRowMinWidth = (nonCompactButtonWidth * ACTION_ROW_BUTTON_COUNT) + UiFactory.scaleProfile().spacing();
         int staticStackThreshold = UiFactory.scaledPixels(CONTROL_STACK_WIDTH_HINT);
         int stackThreshold = Math.max(nonCompactActionRowMinWidth, staticStackThreshold);
         boolean compactControls = editorWidthHint < stackThreshold;
@@ -561,53 +424,30 @@ public final class RawEditorPanel implements EditorPanel {
         int compactControlHeight = Math.max(12, (int) Math.round(baseControlHeight * CONTROL_COMPACT_HEIGHT_RATIO));
         int actionButtonHeight = compactControls ? compactControlHeight : baseControlHeight;
         int secondaryButtonWidth = compactControls
-                ? Math.clamp(
-                        editorWidthHint / CONTROL_SECONDARY_BUTTON_DIVISOR,
-                        CONTROL_SECONDARY_BUTTON_MIN,
-                        CONTROL_SECONDARY_BUTTON_MAX)
+                ? Math.clamp(editorWidthHint / CONTROL_SECONDARY_BUTTON_DIVISOR, CONTROL_SECONDARY_BUTTON_MIN, CONTROL_SECONDARY_BUTTON_MAX)
                 : -1;
-        int undoRedoButtonWidth = Math.clamp(
-                editorWidthHint / CONTROL_UNDO_REDO_BUTTON_DIVISOR,
-                CONTROL_UNDO_REDO_BUTTON_MIN,
-                CONTROL_UNDO_REDO_BUTTON_MAX);
-        return new ControlLayout(
-                compactControls,
-                compactControls,
-                actionButtonHeight,
-                actionButtonHeight,
-                secondaryButtonWidth,
-                undoRedoButtonWidth);
+        int undoRedoButtonWidth = Math.clamp(editorWidthHint / CONTROL_UNDO_REDO_BUTTON_DIVISOR, CONTROL_UNDO_REDO_BUTTON_MIN, CONTROL_UNDO_REDO_BUTTON_MAX);
+        return new ControlLayout(compactControls, compactControls, actionButtonHeight, actionButtonHeight, secondaryButtonWidth, undoRedoButtonWidth);
     }
 
-    private record ControlLayout(
-            boolean compactControls,
-            boolean stackActionRows,
-            int actionButtonHeight,
-            int undoRedoButtonHeight,
-            int secondaryButtonWidth,
+    private record ControlLayout(boolean compactControls, boolean stackActionRows, int actionButtonHeight, int undoRedoButtonHeight, int secondaryButtonWidth,
             int undoRedoButtonWidth) {}
 
-    private List<RawTextAreaComponent.HistorySnapshot> toHistorySnapshots(
-            List<ItemEditorState.RawEditorHistoryEntry> entries) {
+    private List<RawTextAreaComponent.HistorySnapshot> toHistorySnapshots(List<ItemEditorState.RawEditorHistoryEntry> entries) {
         if (entries == null || entries.isEmpty()) {
             return List.of();
         }
-        return entries.stream()
-                .filter(Objects::nonNull)
-                .map(entry -> new RawTextAreaComponent.HistorySnapshot(
-                        entry.text, entry.cursor, entry.selection, entry.scroll))
-                .toList();
+        return entries.stream().filter(Objects::nonNull)
+                .map(entry -> new RawTextAreaComponent.HistorySnapshot(entry.text, entry.cursor, entry.selection, entry.scroll)).toList();
     }
 
-    private void writeHistorySnapshots(
-            List<ItemEditorState.RawEditorHistoryEntry> target, List<RawTextAreaComponent.HistorySnapshot> snapshots) {
+    private void writeHistorySnapshots(List<ItemEditorState.RawEditorHistoryEntry> target, List<RawTextAreaComponent.HistorySnapshot> snapshots) {
         target.clear();
         if (snapshots == null || snapshots.isEmpty()) {
             return;
         }
         for (RawTextAreaComponent.HistorySnapshot snapshot : snapshots) {
-            target.add(ItemEditorState.RawEditorHistoryEntry.of(
-                    snapshot.text(), snapshot.cursor(), snapshot.selection(), snapshot.scroll()));
+            target.add(ItemEditorState.RawEditorHistoryEntry.of(snapshot.text(), snapshot.cursor(), snapshot.selection(), snapshot.scroll()));
         }
     }
 
@@ -620,10 +460,7 @@ public final class RawEditorPanel implements EditorPanel {
     private void setStatusText(LabelComponent label, Component fullText, int color, int fallbackWidth) {
         Component safeText = fullText == null ? Component.literal(STATUS_EMPTY_TEXT) : fullText;
         int measuredWidth = label.width();
-        int textWidth = Math.max(
-                1,
-                (measuredWidth > 0 ? measuredWidth : fallbackWidth)
-                        - UiFactory.scaledPixels(STATUS_TEXT_SAFETY_PADDING));
+        int textWidth = Math.max(1, (measuredWidth > 0 ? measuredWidth : fallbackWidth) - UiFactory.scaledPixels(STATUS_TEXT_SAFETY_PADDING));
         Component fitted = UiFactory.fitToWidth(safeText, textWidth);
         label.maxWidth(textWidth);
         label.text(fitted);
@@ -632,35 +469,22 @@ public final class RawEditorPanel implements EditorPanel {
     }
 
     private void setParsedStatus(LabelComponent label, Component detail, int detailColor, int width) {
-        Component text = ItemEditorText.tr("raw_editor.status.valid")
-                .copy()
-                .withColor(UiColors.SUCCESS)
-                .append(Component.literal(" | ").withStyle(ChatFormatting.GRAY))
-                .append(detail.copy().withColor(detailColor));
+        Component text = ItemEditorText.tr("raw_editor.status.valid").copy().withColor(UiColors.SUCCESS)
+                .append(Component.literal(" | ").withStyle(ChatFormatting.GRAY)).append(detail.copy().withColor(detailColor));
         this.setStatusText(label, text, UiColors.MUTED, width);
     }
 
-    private long resolveValidationDelay(
-            int textLength,
-            boolean likelyIncomplete,
-            long baseDelay,
-            long largeDelay,
-            long veryLargeDelay,
-            long incompleteDelay) {
-        long delay = textLength >= VERY_LARGE_TEXT_THRESHOLD
-                ? veryLargeDelay
-                : textLength >= LARGE_TEXT_THRESHOLD ? largeDelay : baseDelay;
+    private long resolveValidationDelay(int textLength, boolean likelyIncomplete, long baseDelay, long largeDelay, long veryLargeDelay, long incompleteDelay) {
+        long delay = textLength >= VERY_LARGE_TEXT_THRESHOLD ? veryLargeDelay : textLength >= LARGE_TEXT_THRESHOLD ? largeDelay : baseDelay;
         return likelyIncomplete ? Math.max(delay, incompleteDelay) : delay;
     }
 
     private String currentContextItemId() {
-        var id = BuiltInRegistries.ITEM.getKey(
-                this.screen.session().previewStack().getItem());
+        var id = BuiltInRegistries.ITEM.getKey(this.screen.session().previewStack().getItem());
         return id.toString();
     }
 
-    private int resolveEditorHeight(
-            int viewportHeight, ControlLayout controlLayout, boolean optionsExpanded, int editorWidthHint) {
+    private int resolveEditorHeight(int viewportHeight, ControlLayout controlLayout, boolean optionsExpanded, int editorWidthHint) {
         int availableHeight = Math.max(1, viewportHeight);
         int editorHeight = availableHeight - this.nonEditorHeight(controlLayout, optionsExpanded, editorWidthHint);
         return Math.clamp(editorHeight, Math.min(EDITOR_MIN_HEIGHT, availableHeight), availableHeight);
@@ -682,8 +506,7 @@ public final class RawEditorPanel implements EditorPanel {
         }
 
         if (optionsExpanded) {
-            topHeight += this.optionsPanelHeight(
-                    controlLayout, editorWidthHint >= UiFactory.scaledPixels(OPTIONS_INLINE_WIDTH_THRESHOLD));
+            topHeight += this.optionsPanelHeight(controlLayout, editorWidthHint >= UiFactory.scaledPixels(OPTIONS_INLINE_WIDTH_THRESHOLD));
             topChildCount++;
         }
 
@@ -692,8 +515,7 @@ public final class RawEditorPanel implements EditorPanel {
             topChildCount++;
         }
 
-        int bodyLineHeight = UiFactory.scaleProfile().bodyLineHeight()
-                + UiFactory.scaleProfile().bodyLineSpacing();
+        int bodyLineHeight = UiFactory.scaleProfile().bodyLineHeight() + UiFactory.scaleProfile().bodyLineSpacing();
         int statusHeight = (bodyLineHeight * STATUS_LINE_COUNT) + (sectionGap * STATUS_LINE_COUNT);
         int topSectionGaps = sectionGap * topChildCount;
         int safetyPadding = UiFactory.scaledPixels(EDITOR_HEIGHT_SAFETY_PADDING);
@@ -705,14 +527,9 @@ public final class RawEditorPanel implements EditorPanel {
         int subCardPadding = Math.max(4, UiFactory.scaleProfile().padding() - 1) * 2;
         int checkboxHeight = UiFactory.scaleProfile().controlHeight();
         int sliderHeight = UiFactory.scaleProfile().controlHeight();
-        int captionLineHeight = UiFactory.scaleProfile().captionLineHeight()
-                + UiFactory.scaleProfile().bodyLineSpacing();
-        return subCardPadding
-                + (checkboxHeight * (inlineOptions ? 1 : 3))
-                + sliderHeight
-                + (captionLineHeight * (inlineOptions ? 2 : 3))
-                + controlLayout.actionButtonHeight()
-                + (panelGap * (inlineOptions ? 4 : 7));
+        int captionLineHeight = UiFactory.scaleProfile().captionLineHeight() + UiFactory.scaleProfile().bodyLineSpacing();
+        return subCardPadding + (checkboxHeight * (inlineOptions ? 1 : 3)) + sliderHeight + (captionLineHeight * (inlineOptions ? 2 : 3))
+                + controlLayout.actionButtonHeight() + (panelGap * (inlineOptions ? 4 : 7));
     }
 
     private FlowLayout optionGroup(boolean inline, UIComponent... children) {
@@ -805,8 +622,7 @@ public final class RawEditorPanel implements EditorPanel {
             return ItemEditorText.str("raw.unknown_error");
         }
 
-        String message =
-                raw.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').trim();
+        String message = raw.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').trim();
         while (message.contains("  ")) {
             message = message.replace("  ", " ");
         }
@@ -823,18 +639,15 @@ public final class RawEditorPanel implements EditorPanel {
         return message.isBlank() ? ItemEditorText.str("raw.unknown_error") : message;
     }
 
-    private void applyParseFailure(
-            ParseFailure failure, LabelComponent parseStatus, int statusWidth, RawTextAreaComponent editor) {
+    private void applyParseFailure(ParseFailure failure, LabelComponent parseStatus, int statusWidth, RawTextAreaComponent editor) {
         ErrorHighlight highlight = this.resolveErrorHighlight(editor.getValue(), failure);
         String conciseError = this.compactError(failure.error(), MAX_STATUS_ERROR_LENGTH);
         String parseMessage = highlight.hasPosition()
-                ? ItemEditorText.str(
-                        "raw_editor.status.parse_error_position", highlight.line(), highlight.column(), conciseError)
+                ? ItemEditorText.str("raw_editor.status.parse_error_position", highlight.line(), highlight.column(), conciseError)
                 : ItemEditorText.str("raw_editor.status.parse_error", conciseError);
         String validationError = this.compactError(failure.error(), MAX_VALIDATION_ERROR_LENGTH);
         String validationMessage = highlight.hasPosition()
-                ? ItemEditorText.str(
-                        "dialog.apply.parse.error_position", validationError, highlight.line(), highlight.column())
+                ? ItemEditorText.str("dialog.apply.parse.error_position", validationError, highlight.line(), highlight.column())
                 : ItemEditorText.str("preview.validation.component_failed", validationError);
         this.setStatusText(parseStatus, Component.literal(parseMessage), UiColors.DANGER, statusWidth);
         parseStatus.cursorStyle(highlight.hasPosition() ? CursorStyle.HAND : CursorStyle.POINTER);
@@ -849,10 +662,7 @@ public final class RawEditorPanel implements EditorPanel {
         if (failure.hasPosition()) {
             return this.highlightFromLineColumn(rawText, failure.line(), failure.column());
         }
-        if (rawText == null
-                || rawText.isBlank()
-                || failure.error() == null
-                || failure.error().isBlank()) {
+        if (rawText == null || rawText.isBlank() || failure.error() == null || failure.error().isBlank()) {
             return ErrorHighlight.none();
         }
 
@@ -971,12 +781,7 @@ public final class RawEditorPanel implements EditorPanel {
     }
 
     private boolean isTokenChar(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '_'
-                || value == ':'
-                || value == '.'
-                || value == '-'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '.' || value == '-' || value == '/';
     }
 
     private record ParseFailure(String error, int line, int column) {

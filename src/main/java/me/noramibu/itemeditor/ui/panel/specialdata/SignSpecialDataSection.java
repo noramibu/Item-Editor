@@ -8,9 +8,7 @@ import io.wispforest.owo.ui.core.Insets;
 import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.VerticalAlignment;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,7 +17,7 @@ import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.ui.component.DyeColorSelectorSection;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
-import me.noramibu.itemeditor.ui.component.PickerFieldFactory;
+import me.noramibu.itemeditor.ui.component.FilteredTextControls;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
@@ -29,9 +27,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.HangingSignItem;
 import net.minecraft.world.item.ItemStack;
@@ -39,44 +36,34 @@ import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.storage.TagValueInput;
 
 public final class SignSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        var result = new ArrayList<>(SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, "special.sign.title", "sign", () -> {}, Field.values()));
+        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.sign.title", "sign", () -> {}, Field.values()));
         var sign = context.special().sign;
         for (var side : List.of(sign.front, sign.back)) {
             String title = side == sign.front ? "special.sign.front" : "special.sign.back";
-            result.addAll(SpecialDataSearch.targets(
-                    context,
-                    EditorCategory.SPECIAL_DATA,
-                    List.of(ItemEditorText.str("special.sign.title"), ItemEditorText.str(title)),
-                    SpecialDataSearch.scope("sign-side", side),
-                    () -> {},
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA,
+                    List.of(ItemEditorText.str("special.sign.title"), ItemEditorText.str(title)), SpecialDataSearch.scope("sign-side", side), () -> {},
                     SideField.values()));
             result.add(new EditorSearchDialog.Target(
-                    List.of(
-                            SpecialDataSearch.categoryTitle(context, EditorCategory.SPECIAL_DATA),
-                            ItemEditorText.str("special.sign.title"),
+                    List.of(SpecialDataSearch.categoryTitle(context, EditorCategory.SPECIAL_DATA), ItemEditorText.str("special.sign.title"),
                             ItemEditorText.str(title)),
-                    title + " text " + EditorSearchDialog.english(title),
-                    () -> context.screen()
-                            .revealSearchTarget(
-                                    EditorCategory.SPECIAL_DATA,
-                                    new EditorSearchDialog.Location(
-                                            SpecialDataSearch.scope("sign-side", side), "sign-text"))));
+                    title + " text " + EditorSearchDialog.english(title), () -> context.screen().revealSearchTarget(EditorCategory.SPECIAL_DATA,
+                            new EditorSearchDialog.Location(SpecialDataSearch.scope("sign-side", side), "sign-text"))));
         }
         return result;
     }
 
     private static final int COMPACT_LAYOUT_WIDTH_THRESHOLD = 620;
-    private static final int BOARD_STYLE_PICKER_WIDTH = 180;
+    private static final int SIGN_COLOR_PICKER_WIDTH = 180;
     private static final int SIGN_EDITOR_VERTICAL_PADDING_BASE = 12;
     private static final int SIGN_EDITOR_RIGHT_PADDING = 6;
     private static final int SIGN_PREVIEW_SIZE_MIN = 84;
@@ -96,75 +83,37 @@ public final class SignSpecialDataSection {
 
     public static FlowLayout build(SpecialDataPanelContext context) {
         ItemEditorState.SignData signData = context.special().sign;
-        boolean hangingSign = isHangingSign(context.originalStack());
-        boolean compactLayout = isCompactLayout(context);
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.sign.title"), Component.empty());
         section.id("sign");
-        section.child(UiFactory.checkbox(
-                Field.WAXED.text(), signData.waxed, context.bindToggle(value -> signData.waxed = value)));
+        section.child(UiFactory.checkbox(Field.WAXED.text(), signData.waxed, context.bindToggle(value -> signData.waxed = value)));
+        var allowOpFeatures = UiFactory.checkbox(Field.ALLOW_OP_FEATURES.text(), signData.allowOpFeatures,
+                context.bindToggle(value -> signData.allowOpFeatures = value));
+        allowOpFeatures.tooltip(UiFactory.tooltipLines(ItemEditorText.tr("special.sign.allow_op_features_hint"), 320));
+        section.child(allowOpFeatures);
 
-        SignBoardStyle activeStyle = resolveBoardStyle(signData.boardStyle);
-        section.child(PickerFieldFactory.dropdownField(
-                context,
-                Field.BOARD_STYLE.text(),
-                Component.empty(),
-                ItemEditorText.tr(activeStyle.labelKey()),
-                compactLayout ? -1 : BOARD_STYLE_PICKER_WIDTH,
-                Arrays.asList(SignBoardStyle.values()),
-                style -> ItemEditorText.str(style.labelKey()),
-                style -> context.mutateRefresh(() -> signData.boardStyle = style.id())));
-
-        section.child(buildSignSideSection(
-                context, ItemEditorText.tr("special.sign.front"), signData.front, activeStyle, hangingSign));
-        section.child(buildSignSideSection(
-                context, ItemEditorText.tr("special.sign.back"), signData.back, activeStyle, hangingSign));
+        section.child(buildSignSideSection(context, ItemEditorText.tr("special.sign.front"), signData.front));
+        section.child(buildSignSideSection(context, ItemEditorText.tr("special.sign.back"), signData.back));
         return section;
     }
 
-    private static FlowLayout buildSignSideSection(
-            SpecialDataPanelContext context,
-            Component title,
-            ItemEditorState.SignSideDraft sideDraft,
-            SignBoardStyle boardStyle,
-            boolean hangingSign) {
+    private static FlowLayout buildSignSideSection(SpecialDataPanelContext context, Component title, ItemEditorState.SignSideDraft sideDraft) {
         boolean compactLayout = isCompactLayout(context);
         ensureSignLineCount(sideDraft);
 
         FlowLayout card = UiFactory.subCard();
         card.id(SpecialDataSearch.scope("sign-side", sideDraft));
         card.child(UiFactory.title(title).shadow(false));
+        card.child(DyeColorSelectorSection.build(context, SideField.COLOR.text(), Component.empty(), SideField.COLOR.text(), sideDraft.color,
+                compactLayout ? -1 : SIGN_COLOR_PICKER_WIDTH, null, color -> sideDraft.color = color.name()));
+        card.child(UiFactory.checkbox(SideField.GLOWING.text(), sideDraft.glowing, value -> context.mutateRefresh(() -> sideDraft.glowing = value)));
 
-        card.child(DyeColorSelectorSection.build(
-                context,
-                SideField.COLOR.text(),
-                Component.empty(),
-                SideField.COLOR.text(),
-                sideDraft.color,
-                compactLayout ? -1 : BOARD_STYLE_PICKER_WIDTH,
-                null,
-                color -> sideDraft.color = color.name()));
-        card.child(UiFactory.checkbox(
-                SideField.GLOWING.text(),
-                sideDraft.glowing,
-                value -> context.mutateRefresh(() -> sideDraft.glowing = value)));
-
-        SignPreviewWidgets preview = buildPreviewWidgets(context, sideDraft, boardStyle, hangingSign);
+        SignPreviewWidgets preview = buildPreviewWidgets(context, sideDraft);
         AtomicBoolean normalizingDocument = new AtomicBoolean(false);
         AtomicReference<StyledTextFieldSection.BoundEditor> editorRef = new AtomicReference<>();
-        StyledTextFieldSection.BoundEditor editorSection = StyledTextFieldSection.create(
-                context.screen(),
-                documentFromSideDraft(sideDraft),
-                Sizing.fill(100),
-                Sizing.fixed(signEditorHeight()),
-                ItemEditorText.str("special.sign.placeholder"),
-                StyledTextFieldSection.StylePreset.signContent(),
-                ItemEditorText.str("special.sign.color_dialog"),
-                ItemEditorText.str("special.sign.gradient_dialog"),
-                "",
-                "",
-                null,
-                SignSpecialDataSection::validateSignDocument,
-                document -> {
+        StyledTextFieldSection.BoundEditor editorSection = StyledTextFieldSection.create(context.screen(), documentFromSideDraft(sideDraft), Sizing.fill(100),
+                Sizing.fixed(signEditorHeight()), ItemEditorText.str("special.sign.placeholder"), StyledTextFieldSection.StylePreset.signContent(),
+                ItemEditorText.str("special.sign.color_dialog"), ItemEditorText.str("special.sign.gradient_dialog"), "", "", null,
+                SignSpecialDataSection::validateSignDocument, document -> {
                     if (normalizingDocument.get()) {
                         return;
                     }
@@ -186,19 +135,30 @@ public final class SignSpecialDataSection {
                 });
         editorSection.editor().id("sign-text");
         editorSection.editor().lineWrap(false);
+        if (sideDraft.uiFiltered) {
+            var original = context.screen().session().originalValue(state -> {
+                var side = sideDraft == context.special().sign.front ? state.special.sign.front : state.special.sign.back;
+                return side.filteredLines.isEmpty() ? null : List.copyOf(side.filteredLines);
+            });
+            FilteredTextControls.bind(context.screen(), editorSection.editor(), title, () -> sideDraft.filteredLines.isEmpty() ? null : sideDraft.filteredLines,
+                    original, lines -> {
+                        sideDraft.filteredLines.clear();
+                        if (lines != null) sideDraft.filteredLines.addAll(lines);
+                    });
+        }
         boolean renderObjects = context.screen().session().state().uiRenderObjectsInSign;
         editorSection.editor().renderStructuredObjects(renderObjects);
         editorRef.set(editorSection);
 
         FlowLayout editorFrame = UiFactory.framedEditorCard();
         editorFrame.child(editorSection.toolbar());
-        editorFrame.child(UiFactory.checkbox(
-                SideField.RENDER_OBJECTS.text(),
-                renderObjects,
-                value -> context.mutateRefresh(() -> {
-                    context.screen().session().state().uiRenderObjectsInSign = value;
-                    editorSection.editor().renderStructuredObjects(value);
-                })));
+        editorFrame.child(FilteredTextControls.mode(UiFactory.checkbox(SideField.RENDER_OBJECTS.text(), renderObjects, value -> context.mutateRefresh(() -> {
+            context.screen().session().state().uiRenderObjectsInSign = value;
+            editorSection.editor().renderStructuredObjects(value);
+        })), sideDraft.uiFiltered, value -> {
+            sideDraft.uiFiltered = value;
+            context.screen().refreshCurrentPanel();
+        }));
         FlowLayout editorRow = UiFactory.row();
         editorRow.horizontalSizing(Sizing.fill(100));
         editorRow.verticalAlignment(VerticalAlignment.TOP);
@@ -250,56 +210,46 @@ public final class SignSpecialDataSection {
         ensureSignLineCount(sideDraft);
         List<Component> lines = new ArrayList<>(SIGN_LINE_COUNT);
         for (int index = 0; index < SIGN_LINE_COUNT; index++) {
-            lines.add(TextComponentUtil.parseMarkup(Objects.toString(sideDraft.lines.get(index), "")));
+            lines.add(TextComponentUtil.parseMarkup(Objects.toString(sideDraft.editingLines().get(index), "")));
         }
         return RichTextDocument.fromLines(lines);
     }
 
     private static void applyDocumentToSideDraft(ItemEditorState.SignSideDraft sideDraft, RichTextDocument document) {
-        sideDraft.lines.clear();
+        List<String> target = sideDraft.writableLines();
+        target.clear();
         String serialized = TextComponentUtil.serializeEditorDocument(document);
         if (TextComponentUtil.containsStructuredToken(serialized)) {
             String[] lines = serialized.split("\n", -1);
             for (int index = 0; index < SIGN_LINE_COUNT; index++) {
                 String line = index < lines.length ? lines[index] : "";
-                sideDraft.lines.add(TextComponentUtil.ensureLeadingWhiteForStructuredTokens(line));
+                target.add(TextComponentUtil.ensureLeadingWhiteForStructuredTokens(line));
             }
             return;
         }
         List<Component> lines = document.toLineComponents();
         for (int index = 0; index < SIGN_LINE_COUNT; index++) {
             Component lineComponent = index < lines.size() ? lines.get(index) : Component.empty();
-            sideDraft.lines.add(TextComponentUtil.toMarkup(lineComponent));
+            target.add(TextComponentUtil.toMarkup(lineComponent));
         }
     }
 
-    private static SignPreviewWidgets buildPreviewWidgets(
-            SpecialDataPanelContext context,
-            ItemEditorState.SignSideDraft sideDraft,
-            SignBoardStyle boardStyle,
-            boolean hangingSign) {
-        int previewSize = UiFactory.responsiveSquareSize(
-                context.panelWidthHint(),
-                context.screen().editorContentHeightHint(),
-                0.13,
-                0.24,
-                SIGN_PREVIEW_SIZE_MIN,
-                SIGN_PREVIEW_SIZE_MAX);
+    private static SignPreviewWidgets buildPreviewWidgets(SpecialDataPanelContext context, ItemEditorState.SignSideDraft sideDraft) {
+        int previewSize = UiFactory.responsiveSquareSize(context.panelWidthHint(), context.screen().editorContentHeightHint(), 0.13, 0.24,
+                SIGN_PREVIEW_SIZE_MIN, SIGN_PREVIEW_SIZE_MAX);
         FlowLayout previewCard = UiFactory.subCard();
         previewCard.child(UiFactory.title(ItemEditorText.tr("screen.preview")).shadow(false));
-        BlockState previewState =
-                orientedPreviewState(boardStyle.previewBlock(hangingSign).defaultBlockState());
-        SignBlockEntity previewEntity = (SignBlockEntity) Objects.requireNonNull(
-                ((EntityBlock) previewState.getBlock()).newBlockEntity(BlockPos.ZERO, previewState));
+        BlockState previewState = orientedPreviewState(previewBlock(context.originalStack()).defaultBlockState());
+        SignBlockEntity previewEntity = (SignBlockEntity) Objects
+                .requireNonNull(((EntityBlock) previewState.getBlock()).newBlockEntity(BlockPos.ZERO, previewState));
         var level = Minecraft.getInstance().level;
         if (level != null) {
             previewEntity.setLevel(level);
         }
         updatePreviewEntity(previewEntity, sideDraft);
         FlowLayout previewRow = UiFactory.row();
-        previewRow.child(UIComponents.block(previewState, previewEntity)
-                .horizontalSizing(UiFactory.fixed(previewSize))
-                .verticalSizing(UiFactory.fixed(previewSize)));
+        previewRow.child(
+                UIComponents.block(previewState, previewEntity).horizontalSizing(UiFactory.fixed(previewSize)).verticalSizing(UiFactory.fixed(previewSize)));
         previewRow.child(UiFactory.muted(ItemEditorText.tr("special.sign.preview_hint"), SIGN_PREVIEW_HINT_WIDTH));
         previewCard.child(previewRow);
         return new SignPreviewWidgets(previewCard, previewEntity);
@@ -324,24 +274,18 @@ public final class SignSpecialDataSection {
     }
 
     private static void updatePreviewEntity(SignBlockEntity entity, ItemEditorState.SignSideDraft sideDraft) {
-        var level = entity.getLevel();
-        if (level == null) {
+        if (entity.getLevel() == null) {
             return;
         }
         SignText text = buildSignText(sideDraft);
-        CompoundTag tag = new CompoundTag();
-        tag.store("front_text", SignText.CODEC, text);
-        tag.store("back_text", SignText.CODEC, text);
-        entity.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, level.registryAccess(), tag));
+        entity.setText(text, SignTextSlot.FRONT);
+        entity.setText(text, SignTextSlot.BACK);
     }
 
     private static SignText buildSignText(ItemEditorState.SignSideDraft sideDraft) {
-        SignText.Mutable signText = SignText.EMPTY
-                .asMutable()
-                .setColor(resolveSignColor(sideDraft.color))
-                .setTextGlowing(sideDraft.glowing);
+        SignText.Mutable signText = SignText.EMPTY.asMutable().setColor(resolveSignColor(sideDraft.color)).setTextGlowing(sideDraft.glowing);
         for (int index = 0; index < SIGN_LINE_COUNT; index++) {
-            String raw = Objects.toString(sideDraft.lines.get(index), "");
+            String raw = Objects.toString(sideDraft.editingLines().get(index), "");
             signText.setLine(index, TextComponentUtil.parseMarkup(raw));
         }
         return signText.asImmutable();
@@ -358,17 +302,11 @@ public final class SignSpecialDataSection {
         }
     }
 
-    private static SignBoardStyle resolveBoardStyle(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return SignBoardStyle.OAK;
+    private static Block previewBlock(ItemStack stack) {
+        if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof SignBlock) {
+            return item.getBlock();
         }
-        String normalized = raw.trim().toLowerCase(Locale.ROOT);
-        for (SignBoardStyle style : SignBoardStyle.values()) {
-            if (style.id().equals(normalized)) {
-                return style;
-            }
-        }
-        return SignBoardStyle.OAK;
+        return isHangingSign(stack) ? Blocks.OAK_WALL_HANGING_SIGN : Blocks.OAK_WALL_SIGN;
     }
 
     private static boolean isHangingSign(ItemStack stack) {
@@ -401,8 +339,7 @@ public final class SignSpecialDataSection {
             lineSlot.horizontalSizing(Sizing.fill(100));
             lineSlot.verticalSizing(UiFactory.fixed(SIGN_LINE_SLOT_HEIGHT));
             lineSlot.verticalAlignment(VerticalAlignment.TOP);
-            lineSlot.child(UiFactory.muted(Component.literal(Integer.toString(line)), SIGN_LINE_NUMBER_WIDTH)
-                    .shadow(false));
+            lineSlot.child(UiFactory.muted(Component.literal(Integer.toString(line)), SIGN_LINE_NUMBER_WIDTH).shadow(false));
             gutter.child(lineSlot);
         }
         gutter.margins(Insets.top(UiFactory.scaledPixels(SIGN_LINE_NUMBER_TOP_OFFSET)));
@@ -415,38 +352,8 @@ public final class SignSpecialDataSection {
 
     private record SignPreviewWidgets(FlowLayout card, SignBlockEntity entity) {}
 
-    private enum SignBoardStyle {
-        OAK("oak", "special.sign.board_style.oak", Blocks.OAK_WALL_SIGN, Blocks.OAK_WALL_HANGING_SIGN),
-        SPRUCE("spruce", "special.sign.board_style.spruce", Blocks.SPRUCE_WALL_SIGN, Blocks.SPRUCE_WALL_HANGING_SIGN);
-
-        private final String id;
-        private final String labelKey;
-        private final Block standingBlock;
-        private final Block hangingBlock;
-
-        SignBoardStyle(String id, String labelKey, Block standingBlock, Block hangingBlock) {
-            this.id = id;
-            this.labelKey = labelKey;
-            this.standingBlock = standingBlock;
-            this.hangingBlock = hangingBlock;
-        }
-
-        public String id() {
-            return this.id;
-        }
-
-        public String labelKey() {
-            return this.labelKey;
-        }
-
-        public Block previewBlock(boolean hangingSign) {
-            return hangingSign ? this.hangingBlock : this.standingBlock;
-        }
-    }
-
     private enum Field implements SpecialDataSearch.Field {
-        WAXED("special.sign.waxed"),
-        BOARD_STYLE("special.sign.board_style");
+        WAXED("special.sign.waxed"), ALLOW_OP_FEATURES("special.sign.allow_op_features");
 
         private final String key;
 
@@ -460,9 +367,7 @@ public final class SignSpecialDataSection {
     }
 
     private enum SideField implements SpecialDataSearch.Field {
-        COLOR("special.sign.color"),
-        GLOWING("special.sign.glowing"),
-        RENDER_OBJECTS("common.render_objects");
+        COLOR("special.sign.color"), GLOWING("special.sign.glowing"), RENDER_OBJECTS("common.render_objects");
 
         private final String key;
 

@@ -27,25 +27,7 @@ import net.minecraft.network.chat.ComponentSerialization;
 
 public final class EntityTagFields {
     public enum Kind {
-        BOOLEAN,
-        BYTE,
-        SHORT,
-        INT,
-        LONG,
-        FLOAT,
-        DOUBLE,
-        STRING,
-        UUID,
-        POSITION,
-        MOTION,
-        ROTATION,
-        STRINGS,
-        COMPOUND,
-        COMPOUNDS,
-        UUIDS,
-        LEASH,
-        STRING_OR_COMPOUND,
-        COMPONENT
+        BOOLEAN, BYTE, SHORT, INT, LONG, FLOAT, DOUBLE, STRING, UUID, POSITION, MOTION, ROTATION, STRINGS, COMPOUND, COMPOUNDS, UUIDS, LEASH, STRING_OR_COMPOUND, COMPONENT
     }
 
     public record Field(String key, Kind kind) {
@@ -83,49 +65,28 @@ public final class EntityTagFields {
                     yield DoubleTag.valueOf(value);
                 }
                 case STRING -> StringTag.valueOf(input);
-                case UUID ->
-                    UUIDUtil.CODEC
-                            .encodeStart(NbtOps.INSTANCE, UUID.fromString(raw))
-                            .getOrThrow();
+                case UUID -> UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, UUID.fromString(raw)).getOrThrow();
                 default -> parseStructured(raw);
             };
         }
 
         private Tag parseStructured(String raw) throws Exception {
             Tag value = TagParser.create(NbtOps.INSTANCE).parseFully(raw);
-            boolean valid =
-                    switch (kind) {
-                        case COMPOUND -> value instanceof CompoundTag;
-                        case COMPOUNDS ->
-                            value instanceof ListTag list && list.stream().allMatch(CompoundTag.class::isInstance);
-                        case UUIDS ->
-                            value instanceof ListTag list
-                                    && list.stream().allMatch(entry -> UUIDUtil.CODEC
-                                            .parse(NbtOps.INSTANCE, entry)
-                                            .result()
-                                            .isPresent());
-                        case LEASH ->
-                            value instanceof IntArrayTag array && array.size() == 3
-                                    || value instanceof CompoundTag compound
-                                            && compound.read("UUID", UUIDUtil.CODEC)
-                                                    .isPresent();
-                        case STRING_OR_COMPOUND -> value instanceof StringTag || value instanceof CompoundTag;
-                        case COMPONENT ->
-                            ComponentSerialization.CODEC
-                                    .parse(NbtOps.INSTANCE, value)
-                                    .result()
-                                    .isPresent();
-                        case POSITION -> value instanceof IntArrayTag array && array.size() == 3;
-                        case MOTION, ROTATION ->
-                            value instanceof ListTag list
-                                    && list.size() == (kind == Kind.MOTION ? 3 : 2)
-                                    && list.stream()
-                                            .allMatch(entry -> entry instanceof NumericTag number
-                                                    && Double.isFinite(number.doubleValue()));
-                        case STRINGS ->
-                            value instanceof ListTag list && list.stream().allMatch(StringTag.class::isInstance);
-                        default -> false;
-                    };
+            boolean valid = switch (kind) {
+                case COMPOUND -> value instanceof CompoundTag;
+                case COMPOUNDS -> value instanceof ListTag list && list.stream().allMatch(CompoundTag.class::isInstance);
+                case UUIDS ->
+                    value instanceof ListTag list && list.stream().allMatch(entry -> UUIDUtil.CODEC.parse(NbtOps.INSTANCE, entry).result().isPresent());
+                case LEASH -> value instanceof IntArrayTag array && array.size() == 3
+                        || value instanceof CompoundTag compound && compound.read("UUID", UUIDUtil.CODEC).isPresent();
+                case STRING_OR_COMPOUND -> value instanceof StringTag || value instanceof CompoundTag;
+                case COMPONENT -> ComponentSerialization.CODEC.parse(NbtOps.INSTANCE, value).result().isPresent();
+                case POSITION -> value instanceof IntArrayTag array && array.size() == 3;
+                case MOTION, ROTATION -> value instanceof ListTag list && list.size() == (kind == Kind.MOTION ? 3 : 2)
+                        && list.stream().allMatch(entry -> entry instanceof NumericTag number && Double.isFinite(number.doubleValue()));
+                case STRINGS -> value instanceof ListTag list && list.stream().allMatch(StringTag.class::isInstance);
+                default -> false;
+            };
             if (!valid) throw new IllegalArgumentException();
             if (kind == Kind.MOTION || kind == Kind.ROTATION) {
                 ListTag converted = new ListTag();
@@ -144,13 +105,10 @@ public final class EntityTagFields {
 
     public record Group(String id, List<Field> fields) {}
 
-    private static final List<Field> COMMON = List.of(
-            new Field("Air", Kind.SHORT), new Field("data", Kind.COMPOUND),
-            new Field("fall_distance", Kind.DOUBLE), new Field("Fire", Kind.SHORT),
-            new Field("Motion", Kind.MOTION), new Field("OnGround", Kind.BOOLEAN),
-            new Field("Tags", Kind.STRINGS), new Field("PortalCooldown", Kind.INT),
-            new Field("Pos", Kind.MOTION), new Field("Rotation", Kind.ROTATION),
-            new Field("TicksFrozen", Kind.INT), new Field("UUID", Kind.UUID));
+    private static final List<Field> COMMON = List.of(new Field("Air", Kind.SHORT), new Field("data", Kind.COMPOUND), new Field("fall_distance", Kind.DOUBLE),
+            new Field("Fire", Kind.SHORT), new Field("Motion", Kind.MOTION), new Field("OnGround", Kind.BOOLEAN), new Field("Tags", Kind.STRINGS),
+            new Field("PortalCooldown", Kind.INT), new Field("Pos", Kind.MOTION), new Field("Rotation", Kind.ROTATION), new Field("TicksFrozen", Kind.INT),
+            new Field("UUID", Kind.UUID), new Field("invulnerable_time", Kind.INT));
 
     private EntityTagFields() {}
 
@@ -198,41 +156,28 @@ public final class EntityTagFields {
                     String selected = field.key().equals("Variant")
                             ? Integer.toString(Integer.parseInt(entry.getValue().trim()) & 65535)
                             : entry.getValue().trim();
-                    if (!choices.isEmpty()
-                            && choices.stream()
-                                    .noneMatch(choice -> choice.value().equals(selected))) {
+                    if (!choices.isEmpty() && choices.stream().noneMatch(choice -> choice.value().equals(selected))) {
                         throw new IllegalArgumentException();
                     }
                 }
                 Tag parsed = entry.getValue().isBlank() ? null : field.parse(entry.getValue());
-                if (parsed != null)
-                    EntityTagValues.validate(
-                            draft.entityId, field.key(), parsed, draft.originalEntityTag, context.registryAccess());
+                if (parsed != null) EntityTagValues.validate(draft.entityId, field.key(), parsed, draft.originalEntityTag, context.registryAccess());
                 put(target, field.key(), parsed);
             } catch (Exception exception) {
                 context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "special.entity.tags.invalid",
-                                entry.getKey(),
+                        .add(ValidationMessage.error(ItemEditorText.str("special.entity.tags.invalid", entry.getKey(),
                                 exception.getMessage() == null
-                                        ? ItemEditorText.str(
-                                                "special.entity.tags.expected",
-                                                field == null
-                                                        ? "?"
-                                                        : field.kind().name())
+                                        ? ItemEditorText.str("special.entity.tags.expected", field == null ? "?" : field.kind().name())
                                         : exception.getMessage())));
                 valid = false;
             }
         }
         for (String key : List.of("Items", "Inventory")) {
             if (fields.containsKey(key)
-                    && (draft.entityTagEdits.containsKey(key)
-                            || draft.entityTagEdits.containsKey("Strength")
-                            || draft.entityTagEdits.containsKey("ChestedHorse")
-                            || draft.entityTagEdits.containsKey("LootTable"))
+                    && (draft.entityTagEdits.containsKey(key) || draft.entityTagEdits.containsKey("Strength")
+                            || draft.entityTagEdits.containsKey("ChestedHorse") || draft.entityTagEdits.containsKey("LootTable"))
                     && !EntityTagValues.validInventory(draft.entityId, key, target)) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str("special.entity.tags.inventory_invalid", key)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("special.entity.tags.inventory_invalid", key)));
                 valid = false;
             }
         }

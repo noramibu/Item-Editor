@@ -76,10 +76,7 @@ public final class RichTextDocument {
         for (int index = 0; index < lines.size(); index++) {
             document.segments.addAll(fromComponent(lines.get(index)).segments);
             if (index < lines.size() - 1) {
-                document.segments.add(new Segment(
-                        "\n",
-                        RichTextStyle.fromStyle(
-                                Style.EMPTY.withFont(lines.get(index).getStyle().getFont()))));
+                document.segments.add(new Segment("\n", RichTextStyle.fromStyle(Style.EMPTY.withFont(lines.get(index).getStyle().getFont()))));
             }
         }
         document.normalize();
@@ -162,15 +159,13 @@ public final class RichTextDocument {
             if (index == end) {
                 if (segmentIndex + 1 < this.segments.size()) {
                     Segment next = this.segments.get(segmentIndex + 1);
-                    boolean nextStartsWithNewline =
-                            !next.text().isEmpty() && next.text().charAt(0) == '\n';
+                    boolean nextStartsWithNewline = !next.text().isEmpty() && next.text().charAt(0) == '\n';
                     if (nextStartsWithNewline) {
                         return segment.style();
                     }
 
                     RichTextStyle nextStyle = next.style();
-                    if (nextStyle.equals(RichTextStyle.EMPTY)
-                            && !segment.style().equals(RichTextStyle.EMPTY)) {
+                    if (nextStyle.equals(RichTextStyle.EMPTY) && !segment.style().equals(RichTextStyle.EMPTY)) {
                         return segment.style();
                     }
                     return nextStyle;
@@ -234,12 +229,10 @@ public final class RichTextDocument {
     }
 
     public void applyShadowGradient(int start, int end, List<Integer> colors) {
-        this.applyPerCharacterGradient(
-                start, end, colors, (style, color) -> style.withShadowColor((color & 0xFFFFFF) | 0xFF000000));
+        this.applyPerCharacterGradient(start, end, colors, (style, color) -> style.withShadowColor((color & 0xFFFFFF) | 0xFF000000));
     }
 
-    private void applyPerCharacterGradient(
-            int start, int end, List<Integer> colors, GradientStyleApplier styleApplier) {
+    private void applyPerCharacterGradient(int start, int end, List<Integer> colors, GradientStyleApplier styleApplier) {
         List<Integer> gradientColors = this.normalizedGradientColors(colors);
         IntRange range = this.clampRange(start, end);
         if (range.start() == range.end()) {
@@ -257,7 +250,7 @@ public final class RichTextDocument {
         int colorIndex = 0;
         for (Segment segment : selectedSegments) {
             String text = segment.text();
-            for (int index = 0; index < text.length(); ) {
+            for (int index = 0; index < text.length();) {
                 int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, index);
                 if (tokenLength > 0) {
                     updated.add(new Segment(text.substring(index, index + tokenLength), segment.style()));
@@ -274,10 +267,8 @@ public final class RichTextDocument {
                 }
 
                 float progress = gradientSteps == 1 ? 0f : (float) colorIndex / (gradientSteps - 1);
-                updated.add(new Segment(
-                        Character.toString(codePoint),
-                        styleApplier.apply(
-                                segment.style(), ColorInterpolationUtil.interpolateRgb(gradientColors, progress))));
+                updated.add(new Segment(Character.toString(codePoint),
+                        styleApplier.apply(segment.style(), ColorInterpolationUtil.interpolateRgb(gradientColors, progress))));
                 colorIndex++;
                 index += Character.charCount(codePoint);
             }
@@ -342,8 +333,7 @@ public final class RichTextDocument {
     public Component toComponent() {
         MutableComponent root = Component.empty();
         for (Segment segment : this.segments) {
-            root.append(
-                    Component.literal(segment.text()).withStyle(segment.style().toStyle()));
+            root.append(Component.literal(segment.text()).withStyle(segment.style().toStyle()));
         }
         return root;
     }
@@ -351,8 +341,7 @@ public final class RichTextDocument {
     public Component sliceToComponent(int start, int end) {
         MutableComponent root = Component.empty();
         for (Segment segment : this.sliceSegments(start, end)) {
-            root.append(
-                    Component.literal(segment.text()).withStyle(segment.style().toStyle()));
+            root.append(Component.literal(segment.text()).withStyle(segment.style().toStyle()));
         }
         return root;
     }
@@ -379,8 +368,7 @@ public final class RichTextDocument {
                 }
 
                 if (index > lastBreak) {
-                    current.append(Component.literal(text.substring(lastBreak, index))
-                            .withStyle(segment.style().toStyle()));
+                    current.append(Component.literal(text.substring(lastBreak, index)).withStyle(segment.style().toStyle()));
                 }
                 lines.add(current);
                 current = Component.empty();
@@ -388,8 +376,7 @@ public final class RichTextDocument {
             }
 
             if (lastBreak < text.length()) {
-                current.append(Component.literal(text.substring(lastBreak))
-                        .withStyle(segment.style().toStyle()));
+                current.append(Component.literal(text.substring(lastBreak)).withStyle(segment.style().toStyle()));
             }
         }
 
@@ -458,7 +445,7 @@ public final class RichTextDocument {
         int count = 0;
         for (Segment segment : segments) {
             String text = segment.text();
-            for (int index = 0; index < text.length(); ) {
+            for (int index = 0; index < text.length();) {
                 int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, index);
                 if (tokenLength > 0) {
                     index += tokenLength;
@@ -481,8 +468,7 @@ public final class RichTextDocument {
         return new IntRange(clampedStart, clampedEnd);
     }
 
-    private static void collectSegments(
-            Component component, Style parentStyle, List<Segment> out, ObjectContentMode mode) {
+    private static void collectSegments(Component component, Style parentStyle, List<Segment> out, ObjectContentMode mode) {
         ComponentContents contents = component.getContents();
         Style effectiveStyle = component.getStyle().applyTo(parentStyle);
         String text = textFromContents(contents, mode, effectiveStyle);
@@ -504,8 +490,7 @@ public final class RichTextDocument {
                 return OBJECT_LAYOUT_PLACEHOLDER;
             }
             ObjectInfo object = objectContents.contents();
-            Component objectComponent =
-                    Component.object(object).withStyle(style -> style.withColor(effectiveStyle.getColor()));
+            Component objectComponent = Component.object(object).withStyle(style -> style.withColor(effectiveStyle.getColor()));
             return TextComponentUtil.toMarkup(objectComponent);
         }
         if (mode == ObjectContentMode.TOKEN_TEXT && contents instanceof TranslatableContents) {
@@ -524,7 +509,6 @@ public final class RichTextDocument {
     private record IntRange(int start, int end) {}
 
     private enum ObjectContentMode {
-        TOKEN_TEXT,
-        LAYOUT_PLACEHOLDER
+        TOKEN_TEXT, LAYOUT_PLACEHOLDER
     }
 }

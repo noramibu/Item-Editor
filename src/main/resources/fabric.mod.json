@@ -25,12 +25,18 @@
       "me.noramibu.itemeditor.compat.rei.ItemEditorReiClientPlugin"
     ]
   },
+  "mixins": [
+    "itemeditor.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.19.3",
     "minecraft": "~26.3",
     "java": ">=25",
     "fabric-api": "*",
     "owo": ">=0.13.0"
+  },
+  "suggests": {
+    "lumen_tooltips": ">=9"
   },
   "custom": {
     "itemeditor": {

@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import me.noramibu.itemeditor.editor.ItemEditorState;
-import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RegistryUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
@@ -27,67 +26,41 @@ final class PotionSpecialDataApplier extends AbstractPreviewApplierSupport imple
 
     private void applyPotionContents(SpecialDataApplyContext context) {
         if (this.samePotionContents(context.state(), context.baselineState())) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.POTION_CONTENTS);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.POTION_CONTENTS);
             return;
         }
 
         Registry<Potion> potionRegistry = context.registryAccess().lookupOrThrow(Registries.POTION);
-        Optional<Holder<Potion>> potionHolder = RegistryUtil.resolveOptionalHolder(
-                potionRegistry,
-                context.special().potionId,
-                ItemEditorText.str("special.potion.potion_id"),
-                context.messages());
-        Optional<Integer> customColor = ValidationUtil.parseOptionalColor(
-                context.special().potionCustomColor, ItemEditorText.str("special.potion.color"), context.messages());
+        Optional<Holder<Potion>> potionHolder = RegistryUtil.resolveOptionalHolder(potionRegistry, context.special().potionId,
+                ItemEditorText.str("special.potion.potion_id"), context.messages());
+        PotionContents original = context.originalStack().get(DataComponents.POTION_CONTENTS);
+        Optional<Integer> customColor = original != null && Objects.equals(context.special().potionCustomColor, context.baselineSpecial().potionCustomColor)
+                ? original.customColor()
+                : ValidationUtil.parseOptionalColor(context.special().potionCustomColor, ItemEditorText.str("special.potion.color"), context.messages());
+        Optional<String> customName = original != null && Objects.equals(context.special().potionCustomName, context.baselineSpecial().potionCustomName)
+                ? original.customName()
+                : context.special().potionCustomName.isBlank() ? Optional.empty() : Optional.of(context.special().potionCustomName);
 
         Registry<MobEffect> effectRegistry = context.registryAccess().lookupOrThrow(Registries.MOB_EFFECT);
-        List<MobEffectInstance> effects =
-                this.parsePotionEffectInstances(context.special().potionEffects, effectRegistry, context.messages());
+        List<MobEffectInstance> effects = this.parsePotionEffectInstances(context.special().potionEffects, effectRegistry, context.messages());
 
-        if (potionHolder.isEmpty()
-                && customColor.isEmpty()
-                && effects.isEmpty()
-                && context.special().potionCustomName.isBlank()) {
+        if (potionHolder.isEmpty() && customColor.isEmpty() && effects.isEmpty() && customName.isEmpty()) {
             this.clearToPrototype(context.previewStack(), DataComponents.POTION_CONTENTS);
             return;
         }
 
-        context.previewStack()
-                .set(
-                        DataComponents.POTION_CONTENTS,
-                        new PotionContents(
-                                potionHolder,
-                                customColor,
-                                effects,
-                                context.special().potionCustomName.isBlank()
-                                        ? Optional.empty()
-                                        : Optional.of(context.special().potionCustomName)));
+        context.previewStack().set(DataComponents.POTION_CONTENTS, new PotionContents(potionHolder, customColor, effects, customName));
     }
 
     private void applyPotionDurationScale(SpecialDataApplyContext context) {
-        if (Objects.equals(context.special().potionDurationScale, context.baselineSpecial().potionDurationScale)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.POTION_DURATION_SCALE);
+        boolean unchanged = Objects.equals(context.special().potionDurationScale, context.baselineSpecial().potionDurationScale);
+        if (this.handleUnchangedOrCleared(context, DataComponents.POTION_DURATION_SCALE, unchanged,
+                !unchanged && context.special().potionDurationScale.isBlank()))
             return;
-        }
 
-        if (context.special().potionDurationScale.isBlank()) {
-            this.clearToPrototype(context.previewStack(), DataComponents.POTION_DURATION_SCALE);
-            return;
-        }
-
-        Float scale = ValidationUtil.parseFloat(
-                context.special().potionDurationScale,
-                ItemEditorText.str("special.potion.duration_scale"),
+        Float scale = ValidationUtil.parseNonNegativeFloat(context.special().potionDurationScale, ItemEditorText.str("special.potion.duration_scale"),
                 context.messages());
         if (scale == null) {
-            return;
-        }
-        if (!Float.isFinite(scale) || scale <= 0.0F) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.positive_decimal", ItemEditorText.str("special.potion.duration_scale"))));
             return;
         }
         context.previewStack().set(DataComponents.POTION_DURATION_SCALE, scale);
@@ -97,9 +70,6 @@ final class PotionSpecialDataApplier extends AbstractPreviewApplierSupport imple
         return Objects.equals(state.special.potionId, baselineState.special.potionId)
                 && Objects.equals(state.special.potionCustomColor, baselineState.special.potionCustomColor)
                 && Objects.equals(state.special.potionCustomName, baselineState.special.potionCustomName)
-                && this.sameList(
-                        state.special.potionEffects,
-                        baselineState.special.potionEffects,
-                        ItemEditorState.PotionEffectDraft::hasSameValues);
+                && sameList(state.special.potionEffects, baselineState.special.potionEffects, ItemEditorState.PotionEffectDraft::hasSameValues);
     }
 }

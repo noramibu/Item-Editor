@@ -8,24 +8,26 @@ import java.util.function.ToIntFunction;
 import me.noramibu.itemeditor.storage.StorageSortMode;
 import me.noramibu.itemeditor.storage.model.SavedIndexEntryUtil;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
+import me.noramibu.itemeditor.storage.search.StorageSearchQuery.NumericFilter;
 
 public final class StorageSearchEngine {
 
     private StorageSearchEngine() {}
 
-    public static List<SavedIndexItemEntry> filterAndSort(
-            List<SavedIndexItemEntry> source,
-            StorageSearchQuery query,
-            StorageSortMode sortMode,
-            boolean reverseSort,
-            long now) {
+    public static List<SavedIndexItemEntry> filterAndSort(List<SavedIndexItemEntry> source, StorageSearchQuery query, StorageSortMode sortMode,
+            boolean reverseSort, long now) {
+        List<SavedIndexItemEntry> copies = new ArrayList<>();
+        for (var entry : filterAndSortReferences(source, query, sortMode, reverseSort, now))
+            copies.add(SavedIndexEntryUtil.copy(entry));
+        return copies;
+    }
+
+    public static List<SavedIndexItemEntry> filterAndSortReferences(List<SavedIndexItemEntry> source, StorageSearchQuery query, StorageSortMode sortMode,
+            boolean reverseSort, long now) {
         List<SavedIndexItemEntry> matches = new ArrayList<>();
         for (SavedIndexItemEntry entry : source) {
-            if (entry == null) {
-                continue;
-            }
-            if (matchesQuery(entry, query, now)) {
-                matches.add(SavedIndexEntryUtil.copy(entry));
+            if (entry != null && matchesQuery(entry, query, now)) {
+                matches.add(entry);
             }
         }
         matches.sort(bySortMode(sortMode, reverseSort));
@@ -34,27 +36,22 @@ public final class StorageSearchEngine {
 
     public static Comparator<SavedIndexItemEntry> bySortMode(StorageSortMode mode, boolean reverseSort) {
         StorageSortMode sortMode = mode == null ? StorageSortMode.SAVED_AT_DESC : mode;
-        Comparator<SavedIndexItemEntry> comparator =
-                switch (sortMode) {
-                    case REGULAR ->
-                        Comparator.comparingInt((SavedIndexItemEntry entry) -> Math.max(1, entry.page))
-                                .thenComparingInt(entry -> Math.max(0, entry.slotInPage));
-                    case NAME_ASC ->
-                        Comparator.comparing((SavedIndexItemEntry entry) -> safeLower(entry.customNamePlain))
-                                .thenComparingLong(entry -> -entry.savedAt);
-                    case AMOUNT_DESC -> byDescendingNumber(entry -> Math.max(1, entry == null ? 1 : entry.stackCount));
-                    case NBT_SIZE_DESC -> byDescendingNumber(entry -> Math.max(1, entry == null ? 1 : entry.nbtBytes));
-                    case SAVED_AT_DESC ->
-                        Comparator.comparingLong((SavedIndexItemEntry entry) -> -entry.savedAt)
-                                .thenComparing(entry -> safeLower(entry.customNamePlain));
-                };
+        Comparator<SavedIndexItemEntry> comparator = switch (sortMode) {
+            case REGULAR ->
+                Comparator.comparingInt((SavedIndexItemEntry entry) -> Math.max(1, entry.page)).thenComparingInt(entry -> Math.max(0, entry.slotInPage));
+            case NAME_ASC -> Comparator.comparing((SavedIndexItemEntry entry) -> safeLower(entry.customNamePlain)).thenComparingLong(entry -> -entry.savedAt);
+            case AMOUNT_DESC -> byDescendingNumber(entry -> Math.max(1, entry == null ? 1 : entry.stackCount));
+            case NBT_SIZE_DESC -> byDescendingNumber(entry -> Math.max(1, entry == null ? 1 : entry.nbtBytes));
+            case SAVED_AT_DESC ->
+                Comparator.comparingLong((SavedIndexItemEntry entry) -> -entry.savedAt).thenComparing(entry -> safeLower(entry.customNamePlain));
+        };
         return reverseSort && sortMode != StorageSortMode.REGULAR ? comparator.reversed() : comparator;
     }
 
     public static boolean matchesQuery(SavedIndexItemEntry entry, StorageSearchQuery query, long now) {
-        String itemKey = safeLower(entry.itemRegistryKey);
-        String name = safeLower(entry.customNamePlain);
-        String loreJoined = safeLower(String.join("\n", entry.lorePlain));
+        String itemKey = query.itemTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(entry.itemRegistryKey);
+        String name = query.nameTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(entry.customNamePlain);
+        String loreJoined = query.loreTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(String.join("\n", entry.lorePlain));
 
         for (String itemToken : query.itemTokens) {
             if (!matchesItemToken(itemKey, itemToken)) {
@@ -81,19 +78,17 @@ public final class StorageSearchEngine {
                 return false;
             }
         }
-        int stackCount = Math.max(1, entry.stackCount);
-        for (StorageSearchQuery.NumericFilter amountFilter : query.amountFilters) {
-            if (amountFilter == null || amountFilter.matches(stackCount)) {
-                continue;
+        int stackCount = entry.stackCount;
+        for (NumericFilter amountFilter : query.amountFilters) {
+            if (amountFilter != null && !amountFilter.matches(stackCount)) {
+                return false;
             }
-            return false;
         }
-        int nbtBytes = Math.max(1, entry.nbtBytes);
-        for (StorageSearchQuery.NumericFilter sizeFilter : query.nbtSizeFilters) {
-            if (sizeFilter == null || sizeFilter.matches(nbtBytes)) {
-                continue;
+        int nbtBytes = entry.nbtBytes;
+        for (NumericFilter sizeFilter : query.nbtSizeFilters) {
+            if (sizeFilter != null && !sizeFilter.matches(nbtBytes)) {
+                return false;
             }
-            return false;
         }
         for (String free : query.freeTokens) {
             boolean matched = matchesItemToken(itemKey, free) || name.contains(free) || loreJoined.contains(free);
@@ -112,10 +107,7 @@ public final class StorageSearchEngine {
         if (token.indexOf('*') >= 0) {
             return wildcardMatch(itemKey, token) || wildcardMatch(itemPath, token);
         }
-        return itemKey.equals(token)
-                || itemKey.startsWith(token)
-                || itemPath.equals(token)
-                || itemPath.startsWith(token);
+        return itemKey.startsWith(token) || itemPath.startsWith(token);
     }
 
     private static String itemPath(String itemKey) {
@@ -158,8 +150,7 @@ public final class StorageSearchEngine {
     }
 
     private static Comparator<SavedIndexItemEntry> byDescendingNumber(ToIntFunction<SavedIndexItemEntry> value) {
-        return Comparator.comparingInt((SavedIndexItemEntry entry) -> -value.applyAsInt(entry))
-                .thenComparingLong(entry -> -entry.savedAt)
+        return Comparator.comparingInt((SavedIndexItemEntry entry) -> -value.applyAsInt(entry)).thenComparingLong(entry -> -entry.savedAt)
                 .thenComparing(entry -> safeLower(entry.customNamePlain));
     }
 

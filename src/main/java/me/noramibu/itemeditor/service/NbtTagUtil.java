@@ -25,6 +25,7 @@ final class NbtTagUtil {
     }
 
     static void setTextComponentKey(CompoundTag tag, String key, String rawText) {
+        if (tag.read(key, ComponentSerialization.CODEC).map(TextComponentUtil::toMarkup).filter(text -> text.equals(rawText)).isPresent()) return;
         if (rawText == null || rawText.isBlank()) {
             tag.remove(key);
             return;

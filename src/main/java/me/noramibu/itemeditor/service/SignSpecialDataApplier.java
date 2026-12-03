@@ -1,18 +1,23 @@
 package me.noramibu.itemeditor.service;
 
-import static me.noramibu.itemeditor.util.ItemEditorTypes.*;
+import static me.noramibu.itemeditor.util.ItemEditorTypes.HANGING_SIGN;
+import static me.noramibu.itemeditor.util.ItemEditorTypes.SIGN;
 
 import java.util.List;
 import java.util.Objects;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.ValidationMessage;
+import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import me.noramibu.itemeditor.util.SignDataUtil;
 import me.noramibu.itemeditor.util.TextComponentUtil;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Unit;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.item.HangingSignItem;
-import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.SignText;
@@ -21,64 +26,79 @@ final class SignSpecialDataApplier extends AbstractPreviewApplierSupport impleme
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (this.sameSignData(context.special().sign, context.baselineSpecial().sign)) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
+        if (!ItemEditorCapabilities.supportsSignData(context.originalStack())) {
             return;
         }
 
-        if (this.isSignDataDefault(context.special().sign)) {
-            this.clearToPrototype(context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
+        CompoundTag legacyTag = SignDataUtil.legacyTag(context.originalStack());
+        if (!this.applySide(context, DataComponents.SIGN_TEXT_FRONT, "front_text", context.special().sign.front, context.baselineSpecial().sign.front,
+                legacyTag)
+                || !this.applySide(context, DataComponents.SIGN_TEXT_BACK, "back_text", context.special().sign.back, context.baselineSpecial().sign.back,
+                        legacyTag)) {
             return;
         }
-
-        BlockEntityType<?> signType = this.resolveSignBlockEntityType(context);
-        if (signType == null) {
-            return;
+        if (context.special().sign.waxed) {
+            context.previewStack().set(DataComponents.WAXED, Unit.INSTANCE);
+        } else if (context.special().sign.waxed == context.baselineSpecial().sign.waxed && !legacyTag.contains("is_waxed")) {
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.WAXED);
+        } else {
+            this.clearToPrototype(context.previewStack(), DataComponents.WAXED);
         }
 
-        CompoundTag blockEntityTag = new CompoundTag();
-        TypedEntityData<BlockEntityType<?>> blockEntityData =
-                context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
-        if (blockEntityData != null && blockEntityData.type() == signType) {
-            blockEntityTag = blockEntityData.copyTagWithoutId();
+        boolean opFeaturesChanged = context.special().sign.allowOpFeatures != context.baselineSpecial().sign.allowOpFeatures;
+        if (legacyTag.contains("front_text") || legacyTag.contains("back_text") || legacyTag.contains("is_waxed") || opFeaturesChanged) {
+            legacyTag.remove("front_text");
+            legacyTag.remove("back_text");
+            legacyTag.remove("is_waxed");
+            if (opFeaturesChanged) {
+                legacyTag.putBoolean("allow_op_features", context.special().sign.allowOpFeatures);
+            }
+            if (legacyTag.isEmpty()) {
+                this.clearToPrototype(context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
+            } else {
+                var data = context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
+                if (data != null && data.type() != SIGN && data.type() != HANGING_SIGN) {
+                    context.messages().add(ValidationMessage
+                            .error(ItemEditorText.str("preview.validation.component_failed", ItemEditorText.str("special.sign.allow_op_features"))));
+                    return;
+                }
+                BlockEntityType<?> type = data != null
+                        ? data.type()
+                        : context.originalStack().getItem() instanceof BlockItem item && HANGING_SIGN.isValid(item.getBlock().defaultBlockState())
+                                ? HANGING_SIGN
+                                : SIGN;
+                context.previewStack().set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(type, legacyTag));
+            }
         }
-
-        blockEntityTag.store(
-                "front_text", SignText.CODEC, this.buildSignText(context.special().sign.front, context.messages()));
-        blockEntityTag.store(
-                "back_text", SignText.CODEC, this.buildSignText(context.special().sign.back, context.messages()));
-
-        context.previewStack().set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(signType, blockEntityTag));
     }
 
-    private BlockEntityType<?> resolveSignBlockEntityType(SpecialDataApplyContext context) {
-        if (context.previewStack().getItem() instanceof HangingSignItem) {
-            return HANGING_SIGN;
+    private boolean applySide(SpecialDataApplyContext context, DataComponentType<SignText> type, String legacyKey, ItemEditorState.SignSideDraft current,
+            ItemEditorState.SignSideDraft baseline, CompoundTag legacyTag) {
+        var original = SignDataUtil.text(context.originalStack(), type, legacyKey, context.registryAccess());
+        boolean unchanged = this.sameSignSide(current, baseline);
+        if (original.isEmpty() && legacyTag.contains(legacyKey) && unchanged) {
+            context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", legacyKey)));
+            return false;
         }
-        if (context.previewStack().getItem() instanceof StandingAndWallBlockItem) {
-            return SIGN;
+        if (unchanged) {
+            if (context.originalStack().has(type) || legacyTag.contains(legacyKey)) {
+                context.previewStack().set(type, original.orElse(SignText.EMPTY));
+            } else {
+                this.restoreOriginalComponent(context.originalStack(), context.previewStack(), type);
+            }
+            return true;
         }
-
-        TypedEntityData<BlockEntityType<?>> previewData = context.previewStack().get(DataComponents.BLOCK_ENTITY_DATA);
-        if (previewData != null && this.isSignBlockEntityType(previewData.type())) {
-            return previewData.type();
+        SignText text = this.buildSignText(current, baseline, original.orElse(SignText.EMPTY), context.messages());
+        if (text.equals(SignText.EMPTY)) {
+            this.clearToPrototype(context.previewStack(), type);
+        } else {
+            context.previewStack().set(type, text);
         }
-
-        TypedEntityData<BlockEntityType<?>> originalData =
-                context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
-        if (originalData != null && this.isSignBlockEntityType(originalData.type())) {
-            return originalData.type();
-        }
-
-        return null;
+        return true;
     }
 
-    private boolean isSignBlockEntityType(BlockEntityType<?> blockEntityType) {
-        return blockEntityType == SIGN || blockEntityType == HANGING_SIGN;
-    }
-
-    private SignText buildSignText(ItemEditorState.SignSideDraft sideDraft, List<ValidationMessage> messages) {
+    private SignText buildSignText(ItemEditorState.SignSideDraft sideDraft, ItemEditorState.SignSideDraft baseline, SignText original,
+            List<ValidationMessage> messages) {
         SignText.Mutable signText = SignText.EMPTY.asMutable();
         DyeColor color = DyeColor.BLACK;
 
@@ -86,43 +106,34 @@ final class SignSpecialDataApplier extends AbstractPreviewApplierSupport impleme
             try {
                 color = DyeColor.valueOf(sideDraft.color);
             } catch (IllegalArgumentException exception) {
-                messages.add(ValidationMessage.error(ItemEditorText.str(
-                        "validation.registry_missing", ItemEditorText.str("special.sign.color"), sideDraft.color)));
+                messages.add(
+                        ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.sign.color"), sideDraft.color)));
             }
         }
 
         signText.setColor(color).setTextGlowing(sideDraft.glowing);
         for (int index = 0; index < 4; index++) {
             String line = index < sideDraft.lines.size() ? Objects.toString(sideDraft.lines.get(index), "") : "";
-            signText.setLine(index, TextComponentUtil.parseMarkup(line));
+            String before = index < baseline.lines.size() ? Objects.toString(baseline.lines.get(index), "") : "";
+            boolean sameColor = Objects.equals(sideDraft.color, baseline.color);
+            var text = rebuildSignLine(line, before, original.getMessages(false).get(index), sameColor, original.getColor().getTextColor());
+            String filteredLine = sideDraft.filteredLines.isEmpty() ? null : sideDraft.filteredLines.get(index);
+            String beforeFiltered = baseline.filteredLines.isEmpty() ? null : baseline.filteredLines.get(index);
+            var filtered = filteredLine == null
+                    ? text
+                    : rebuildSignLine(filteredLine, beforeFiltered, original.getMessages(true).get(index), sameColor, original.getColor().getTextColor());
+            signText.setLine(index, text, filtered);
         }
         return signText.asImmutable();
     }
 
-    private boolean isSignDataDefault(ItemEditorState.SignData signData) {
-        return !signData.waxed && this.isSignSideDefault(signData.front) && this.isSignSideDefault(signData.back);
-    }
-
-    private boolean isSignSideDefault(ItemEditorState.SignSideDraft sideDraft) {
-        if (!DyeColor.BLACK.name().equals(sideDraft.color) || sideDraft.glowing) {
-            return false;
-        }
-        for (String line : sideDraft.lines) {
-            if (line != null && !line.isBlank()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean sameSignData(ItemEditorState.SignData current, ItemEditorState.SignData baseline) {
-        return current.waxed == baseline.waxed
-                && this.sameSignSide(current.front, baseline.front)
-                && this.sameSignSide(current.back, baseline.back);
+    private static Component rebuildSignLine(String current, String baseline, Component original, boolean sameColor, int baseColor) {
+        if (!Objects.equals(current, baseline)) return TextComponentUtil.parseMarkup(current);
+        return sameColor ? original : TextComponentUtil.stripBaseSignColor(original, baseColor);
     }
 
     private boolean sameSignSide(ItemEditorState.SignSideDraft current, ItemEditorState.SignSideDraft baseline) {
-        if (!Objects.equals(current.color, baseline.color) || current.glowing != baseline.glowing) {
+        if (!Objects.equals(current.color, baseline.color) || current.glowing != baseline.glowing || !current.filteredLines.equals(baseline.filteredLines)) {
             return false;
         }
 

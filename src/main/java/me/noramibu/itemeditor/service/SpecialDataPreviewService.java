@@ -8,37 +8,17 @@ import net.minecraft.world.item.ItemStack;
 
 public final class SpecialDataPreviewService {
 
-    private static final List<SpecialDataApplier> APPLIERS = List.of(
-            new ContainerSpecialDataApplier(),
-            new BundleSpecialDataApplier(),
-            new SignSpecialDataApplier(),
-            new CommandBlockSpecialDataApplier(),
-            new SpawnerSpecialDataApplier(),
-            new ArmorStandSpecialDataApplier(),
-            new ItemFrameSpecialDataApplier(),
-            new SpawnEggSpecialDataApplier(),
-            new EntityVariantSpecialDataApplier(),
-            new PotionSpecialDataApplier(),
-            new StewSpecialDataApplier(),
-            new FireworkSpecialDataApplier(),
-            new BannerSpecialDataApplier(),
-            new BucketCreatureSpecialDataApplier(),
-            new DyedColorSpecialDataApplier(),
-            new TrimSpecialDataApplier(),
-            new ProfileSpecialDataApplier(),
-            new InstrumentSpecialDataApplier(),
-            new MapSpecialDataApplier(),
-            new AdvancedItemSpecialDataApplier());
+    private static final List<SpecialDataApplier> APPLIERS = List.of(new ContainerSpecialDataApplier(), new BundleSpecialDataApplier(),
+            new SignSpecialDataApplier(), new CommandBlockSpecialDataApplier(), new SpawnerSpecialDataApplier(), new ArmorStandSpecialDataApplier(),
+            new ItemFrameSpecialDataApplier(), new SpawnEggSpecialDataApplier(), new EntityVariantSpecialDataApplier(), new PotionSpecialDataApplier(),
+            new StewSpecialDataApplier(), new FireworkSpecialDataApplier(), new BannerSpecialDataApplier(), new BucketCreatureSpecialDataApplier(),
+            new DyedColorSpecialDataApplier(), new TrimSpecialDataApplier(), new ProfileSpecialDataApplier(), new InstrumentSpecialDataApplier(),
+            new MapSpecialDataApplier(), new AdvancedItemSpecialDataApplier(), new ItemBehaviorSpecialDataApplier(), new MachineSpecialDataApplier(),
+            new SulfurCubeContentSpecialDataApplier());
 
-    public void applySpecialData(
-            ItemStack originalStack,
-            ItemStack preview,
-            ItemEditorState state,
-            ItemEditorState baselineState,
-            RegistryAccess registryAccess,
-            List<ValidationMessage> messages) {
-        SpecialDataApplyContext context =
-                new SpecialDataApplyContext(originalStack, preview, state, baselineState, registryAccess, messages);
+    public void applySpecialData(ItemStack originalStack, ItemStack preview, ItemEditorState state, ItemEditorState baselineState,
+            RegistryAccess registryAccess, List<ValidationMessage> messages) {
+        SpecialDataApplyContext context = new SpecialDataApplyContext(originalStack, preview, state, baselineState, registryAccess, messages);
 
         for (SpecialDataApplier applier : APPLIERS) {
             applier.apply(context);

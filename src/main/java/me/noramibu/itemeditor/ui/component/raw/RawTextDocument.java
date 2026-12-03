@@ -15,7 +15,7 @@ public final class RawTextDocument {
     private String text;
     private int caret;
     private int anchor;
-    private int[] lineStarts = new int[] {0};
+    private int[] lineStarts = new int[]{0};
 
     public RawTextDocument(String value, int historyLimit, int historyCharBudget) {
         this.historyLimit = Math.max(0, historyLimit);
@@ -194,15 +194,13 @@ public final class RawTextDocument {
     }
 
     public EditResult pasteReplacingSelection(String clipboard, double scroll) {
-        String normalized =
-                clipboard == null ? "" : clipboard.replace("\r\n", "\n").replace('\r', '\n');
+        String normalized = clipboard == null ? "" : clipboard.replace("\r\n", "\n").replace('\r', '\n');
         return this.replaceSelection(normalized, scroll);
     }
 
     public CutResult cutSelection(double scroll) {
         String selected = this.selectedText();
-        EditResult edit =
-                selected.isEmpty() ? EditResult.unchanged(this.text.length()) : this.replaceSelection("", scroll);
+        EditResult edit = selected.isEmpty() ? EditResult.unchanged(this.text.length()) : this.replaceSelection("", scroll);
         return new CutResult(selected, edit);
     }
 
@@ -237,14 +235,7 @@ public final class RawTextDocument {
         return this.replaceContent(nextText, nextCaret, nextCaret, scroll, safeStart, safeEnd, safeReplacement);
     }
 
-    public EditResult replaceContent(
-            String nextText,
-            int nextCaret,
-            int nextAnchor,
-            double scroll,
-            int editStart,
-            int editEnd,
-            String replacement) {
+    public EditResult replaceContent(String nextText, int nextCaret, int nextAnchor, double scroll, int editStart, int editEnd, String replacement) {
         String safeNextText = nextText == null ? "" : nextText;
         String previousText = this.text;
         int previousLength = previousText.length();
@@ -269,25 +260,14 @@ public final class RawTextDocument {
         this.caret = Math.clamp(nextCaret, 0, this.text.length());
         this.anchor = Math.clamp(nextAnchor, 0, this.text.length());
 
-        boolean incremental = changed
-                && safeEditStart >= 0
-                && !touchesLineBreak(removed, safeReplacement)
+        boolean incremental = changed && safeEditStart >= 0 && !touchesLineBreak(removed, safeReplacement)
                 && this.rebuildLineStartsIncremental(previousLength, safeEditStart, safeEditEnd, safeReplacement);
         if (!incremental) {
             this.rebuildLineStarts();
         }
 
-        return new EditResult(
-                previousText,
-                previousLength,
-                changed,
-                safeEditStart,
-                safeEditEnd,
-                safeReplacement,
-                removed,
-                startLineBefore,
-                newlineCount(safeReplacement) - newlineCount(removed),
-                changed && safeEditStart >= 0 && newlineCount(safeReplacement) != newlineCount(removed),
+        return new EditResult(previousText, previousLength, changed, safeEditStart, safeEditEnd, safeReplacement, removed, startLineBefore,
+                newlineCount(safeReplacement) - newlineCount(removed), changed && safeEditStart >= 0 && newlineCount(safeReplacement) != newlineCount(removed),
                 incremental);
     }
 
@@ -323,8 +303,7 @@ public final class RawTextDocument {
         this.trimHistory(this.redoHistory);
         HistoryState restored = this.undoHistory.removeLast();
         this.restore(restored);
-        return Optional.of(new RestoredState(
-                restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
+        return Optional.of(new RestoredState(restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
     }
 
     public Optional<RestoredState> redo(double currentScroll) {
@@ -336,8 +315,7 @@ public final class RawTextDocument {
         this.trimHistory(this.undoHistory);
         HistoryState restored = this.redoHistory.removeLast();
         this.restore(restored);
-        return Optional.of(new RestoredState(
-                restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
+        return Optional.of(new RestoredState(restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
     }
 
     public List<HistorySnapshot> undoHistorySnapshot() {
@@ -348,8 +326,7 @@ public final class RawTextDocument {
         return this.historySnapshot(this.redoHistory);
     }
 
-    public void restoreEditorState(
-            int caret, int anchor, List<HistorySnapshot> undoHistory, List<HistorySnapshot> redoHistory) {
+    public void restoreEditorState(int caret, int anchor, List<HistorySnapshot> undoHistory, List<HistorySnapshot> redoHistory) {
         this.caret = Math.clamp(caret, 0, this.text.length());
         this.anchor = Math.clamp(anchor, 0, this.text.length());
         this.undoHistory.clear();
@@ -490,12 +467,7 @@ public final class RawTextDocument {
     }
 
     private static boolean isWordCharacter(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '_'
-                || value == ':'
-                || value == '-'
-                || value == '.'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '-' || value == '.' || value == '/';
     }
 
     private static boolean isLineBreak(char value) {
@@ -514,18 +486,8 @@ public final class RawTextDocument {
 
     public record CutResult(String text, EditResult edit) {}
 
-    public record EditResult(
-            String previousText,
-            int previousLength,
-            boolean changed,
-            int start,
-            int end,
-            String replacement,
-            String removedText,
-            int startLineBefore,
-            int lineDelta,
-            boolean lineCountChanged,
-            boolean incrementalLineStarts) {
+    public record EditResult(String previousText, int previousLength, boolean changed, int start, int end, String replacement, String removedText,
+            int startLineBefore, int lineDelta, boolean lineCountChanged, boolean incrementalLineStarts) {
         public EditResult {
             previousText = previousText == null ? "" : previousText;
             replacement = replacement == null ? "" : replacement;

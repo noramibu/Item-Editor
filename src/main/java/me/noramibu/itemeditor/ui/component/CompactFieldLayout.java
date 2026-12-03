@@ -11,7 +11,6 @@ import io.wispforest.owo.ui.core.UIComponent;
 import io.wispforest.owo.ui.core.VerticalAlignment;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.IntUnaryOperator;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
 import net.minecraft.client.Minecraft;
@@ -42,19 +41,8 @@ public final class CompactFieldLayout extends FlowLayout {
     }
 
     public enum Width {
-        NUMERIC(0.065, 64, 104),
-        TINY(0.05, 54, 80),
-        ID(0.22, 104, 220),
-        GROUP(0.18, 96, 190),
-        PICKER(0.16, 86, 150),
-        LONG(0.26, 136, 280),
-        NARROW_ID(0.14, 130, 220),
-        HOLDER_KIND(0, 34, 42),
-        HOLDER_REMOVE(0, 34, 40),
-        ICON(0, 36, 42),
-        CLEAR(0, 52, 68),
-        REMOVE(0, 72, 88),
-        FIXED_PICK(0, 46, 56);
+        NUMERIC(0.065, 64, 104), TINY(0.05, 54, 80), ID(0.22, 104, 220), GROUP(0.18, 96, 190), PICKER(0.16, 86, 150), LONG(0.26, 136, 280), NARROW_ID(0.14, 130,
+                220), HOLDER_KIND(0, 34, 42), HOLDER_REMOVE(0, 34, 40), ICON(0, 36, 42), CLEAR(0, 52, 68), REMOVE(0, 72, 88), FIXED_PICK(0, 46, 56);
 
         private final double ratio;
         private final int min;
@@ -71,9 +59,7 @@ public final class CompactFieldLayout extends FlowLayout {
         }
 
         int pixels(int available, IntUnaryOperator scale) {
-            int preferred = ratio == 0
-                    ? Math.max(min, scale.applyAsInt(max))
-                    : Math.clamp((int) Math.round(available * ratio), min, max);
+            int preferred = ratio == 0 ? Math.max(min, scale.applyAsInt(max)) : Math.clamp((int) Math.round(available * ratio), min, max);
             return Math.clamp(preferred, 1, Math.max(1, available));
         }
     }
@@ -81,21 +67,12 @@ public final class CompactFieldLayout extends FlowLayout {
     public static FlowLayout compactField(Component label, UIComponent input, int labelWidth) {
         FlowLayout field = UiFactory.column();
         field.gap(2);
-        int panelWidth = guiWidth();
-        int availableLabelWidth = Math.max(80, panelWidth - UiFactory.scaledPixels(44));
-        int preferredLabelWidth = prefersStackedCompactRows()
-                ? availableLabelWidth
-                : Math.clamp(availableLabelWidth, 40, Math.max(40, labelWidth));
-        int effectiveLabelWidth = Math.clamp(preferredLabelWidth, 1, Math.max(1, panelWidth));
-        Component fittedLabel = UiFactory.fitToWidth(label, effectiveLabelWidth);
-        var labelComponent = UiFactory.muted(fittedLabel, effectiveLabelWidth);
+        var labelComponent = UiFactory.muted(label, Math.max(1, labelWidth));
         if (label.getContents() instanceof TranslatableContents translation) {
             labelComponent.id(translation.getKey());
         }
         labelComponent.horizontalSizing(Sizing.fill(100));
-        if (!Objects.equals(fittedLabel.getString(), label.getString())) {
-            labelComponent.tooltip(List.of(label));
-        }
+        labelComponent.tooltip(List.of(label));
         field.child(UiFactory.bindField(label, labelComponent));
         field.child(UiFactory.bindField(label, input).horizontalSizing(Sizing.fill(100)));
         return field;
@@ -119,14 +96,9 @@ public final class CompactFieldLayout extends FlowLayout {
             @Override
             public void layout(Size space) {
                 int available = Math.max(1, calculateChildSpace(space).width());
-                SelectorWidths widths = selectorWidths(
-                        available,
-                        Math.min(
-                                UiFactory.scaledPixels(140),
-                                Minecraft.getInstance().font.width(name.text())
-                                        + UiFactory.scaleProfile().tightSpacing()),
-                        selectorWidth(available, preferredWidth, UiFactory.scaledPixels(120)),
-                        preferredGap);
+                SelectorWidths widths = selectorWidths(available,
+                        Math.min(UiFactory.scaledPixels(140), Minecraft.getInstance().font.width(name.text()) + UiFactory.scaleProfile().tightSpacing()),
+                        selectorWidth(available, preferredWidth, UiFactory.scaledPixels(120)), preferredGap);
                 name.maxWidth(widths.label());
                 name.horizontalSizing(Sizing.fixed(widths.label()));
                 button.horizontalSizing(Sizing.fixed(widths.button()));
@@ -195,13 +167,8 @@ public final class CompactFieldLayout extends FlowLayout {
     }
 
     public static FlowLayout compactCheckboxRow(UIComponent... children) {
-        int preferredWidth = Arrays.stream(children)
-                        .filter(CheckboxComponent.class::isInstance)
-                        .map(CheckboxComponent.class::cast)
-                        .mapToInt(checkbox -> Minecraft.getInstance().font.width(checkbox.getMessage()))
-                        .max()
-                        .orElse(0)
-                + UiFactory.scaleProfile().controlHeight()
+        int preferredWidth = Arrays.stream(children).filter(CheckboxComponent.class::isInstance).map(CheckboxComponent.class::cast)
+                .mapToInt(checkbox -> Minecraft.getInstance().font.width(checkbox.getMessage())).max().orElse(0) + UiFactory.scaleProfile().controlHeight()
                 + UiFactory.scaleProfile().padding() * 2;
         return new CompactFieldLayout(List.of(children), preferredWidth);
     }
@@ -219,8 +186,7 @@ public final class CompactFieldLayout extends FlowLayout {
 
     static int cellWidth(int availableWidth, int preferredWidth, int gap, int fieldCount) {
         int available = Math.max(1, availableWidth);
-        int columns =
-                Math.clamp((available + gap) / (Math.max(1, preferredWidth) + gap), 1, Math.clamp(fieldCount, 1, 4));
+        int columns = Math.clamp((available + gap) / (Math.max(1, preferredWidth) + gap), 1, Math.clamp(fieldCount, 1, 4));
         return Math.max(1, (available - gap * (columns - 1)) / columns);
     }
 }

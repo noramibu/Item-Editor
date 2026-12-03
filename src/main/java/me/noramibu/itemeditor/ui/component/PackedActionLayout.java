@@ -15,16 +15,13 @@ final class PackedActionLayout extends FlowLayout {
 
     private final List<ButtonComponent> buttons;
     private final List<Integer> preferredWidths;
-    private final List<Integer> indexes;
     private final boolean forceSingleRow;
     private final boolean fillRows;
 
     PackedActionLayout(List<ButtonComponent> buttons, int gap, boolean forceSingleRow, boolean fillRows) {
         super(Sizing.fill(100), Sizing.content(), FlowLayout.Algorithm.LTR_TEXT);
         this.buttons = List.copyOf(buttons);
-        this.indexes = IntStream.range(0, buttons.size()).boxed().toList();
-        this.preferredWidths =
-                buttons.stream().map(PackedActionLayout::preferredWidth).toList();
+        this.preferredWidths = buttons.stream().map(PackedActionLayout::preferredWidth).toList();
         this.forceSingleRow = forceSingleRow;
         this.fillRows = fillRows;
         this.gap(gap);
@@ -34,10 +31,7 @@ final class PackedActionLayout extends FlowLayout {
     @Override
     public void layout(Size space) {
         int availableWidth = Math.max(1, this.calculateChildSpace(space).width());
-        List<List<Integer>> rows =
-                this.forceSingleRow && availableWidth >= this.buttons.size() + this.gap() * (this.buttons.size() - 1)
-                        ? List.of(this.indexes)
-                        : packedRows(availableWidth, this.gap(), this.preferredWidths);
+        List<List<Integer>> rows = actionRows(availableWidth, this.gap(), this.preferredWidths, this.forceSingleRow);
 
         for (List<Integer> row : rows) {
             applyRowWidths(row, availableWidth);
@@ -70,6 +64,13 @@ final class PackedActionLayout extends FlowLayout {
         button.margins(Insets.bottom(this.gap()));
     }
 
+    static List<List<Integer>> actionRows(int available, int gap, List<Integer> preferred, boolean singleRow) {
+        if (preferred.isEmpty()) return List.of();
+        int minimumButtonWidth = preferred.stream().mapToInt(width -> Math.clamp(width, 1, 44)).max().orElse(1);
+        long minimum = (long) minimumButtonWidth * preferred.size() + (long) gap * (preferred.size() - 1);
+        return singleRow && minimum <= available ? List.of(IntStream.range(0, preferred.size()).boxed().toList()) : packedRows(available, gap, preferred);
+    }
+
     static List<List<Integer>> packedRows(int availableWidth, int gap, List<Integer> preferredWidths) {
         List<List<Integer>> rows = new ArrayList<>();
         List<Integer> row = new ArrayList<>();
@@ -96,6 +97,6 @@ final class PackedActionLayout extends FlowLayout {
         Sizing sizing = button.horizontalSizing().get();
         int configuredWidth = sizing.method == Sizing.Method.FIXED ? sizing.value : 0;
         int labelWidth = Minecraft.getInstance().font.width(button.getMessage()) + LABEL_PADDING;
-        return Math.max(configuredWidth, labelWidth);
+        return configuredWidth > 0 ? configuredWidth : labelWidth;
     }
 }

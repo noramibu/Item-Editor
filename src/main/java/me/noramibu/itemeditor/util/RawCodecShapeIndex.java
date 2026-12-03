@@ -7,7 +7,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,12 +20,7 @@ final class RawCodecShapeIndex {
     private static final int MAX_REFLECTION_DEPTH = 8;
     private static final int MAX_KEYS = 32;
 
-    private final Map<String, List<String>> cache = new LinkedHashMap<>(CACHE_LIMIT + 1, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, List<String>> eldest) {
-            return this.size() > CACHE_LIMIT;
-        }
-    };
+    private final Map<String, List<String>> cache = LruCacheUtil.create(CACHE_LIMIT + 1, CACHE_LIMIT);
 
     List<String> fieldsFor(String componentId, DataComponentType<?> type) {
         if (type == null) {
@@ -91,8 +85,7 @@ final class RawCodecShapeIndex {
             case Optional<?> optional -> {
                 return optional.map(entry -> findFields(entry, seen, depth + 1)).orElse(List.of());
             }
-            case Object array
-            when array.getClass().isArray() -> {
+            case Object array when array.getClass().isArray() -> {
                 int length = Array.getLength(array);
                 for (int index = 0; index < length; index++) {
                     List<String> fields = findFields(Array.get(array, index), seen, depth + 1);
@@ -102,7 +95,8 @@ final class RawCodecShapeIndex {
                 }
                 return List.of();
             }
-            default -> {}
+            default -> {
+            }
         }
         if (!shouldInspectFields(value.getClass())) {
             return List.of();
@@ -128,13 +122,8 @@ final class RawCodecShapeIndex {
             return codec.keys(JsonOps.INSTANCE)
                     .map(element -> element == null || !element.isJsonPrimitive()
                             ? ""
-                            : Objects.requireNonNullElse(element.getAsString(), "")
-                                    .trim()
-                                    .toLowerCase(Locale.ROOT))
-                    .filter(key -> !key.isBlank())
-                    .distinct()
-                    .limit(MAX_KEYS)
-                    .toList();
+                            : Objects.requireNonNullElse(element.getAsString(), "").trim().toLowerCase(Locale.ROOT))
+                    .filter(key -> !key.isBlank()).distinct().limit(MAX_KEYS).toList();
         } catch (RuntimeException ignored) {
             return List.of();
         }
@@ -155,8 +144,6 @@ final class RawCodecShapeIndex {
         }
 
         String name = type.getName();
-        return name.startsWith("com.mojang.serialization.")
-                || name.startsWith("com.mojang.datafixers.")
-                || name.startsWith("net.minecraft.");
+        return name.startsWith("com.mojang.serialization.") || name.startsWith("com.mojang.datafixers.") || name.startsWith("net.minecraft.");
     }
 }

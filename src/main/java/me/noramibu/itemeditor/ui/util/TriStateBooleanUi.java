@@ -10,16 +10,9 @@ import net.minecraft.network.chat.Component;
 public final class TriStateBooleanUi {
     private TriStateBooleanUi() {}
 
-    public static FlowLayout field(
-            Component label, String value, boolean changed, int width, Consumer<String> onChange) {
-        return CompactFieldLayout.selectorRow(
-                label,
-                UiFactory.actionToneButton(
-                        label(value),
-                        UiFactory.ButtonTextPreset.STANDARD,
-                        tone(value),
-                        button -> onChange.accept(next(value))),
-                changed,
+    public static FlowLayout field(Component label, String value, boolean changed, int width, Consumer<String> onChange) {
+        return CompactFieldLayout.selectorRow(label,
+                UiFactory.actionToneButton(label(value), UiFactory.ButtonTextPreset.STANDARD, tone(value), button -> onChange.accept(next(value))), changed,
                 width);
     }
 

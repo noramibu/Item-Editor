@@ -1,6 +1,7 @@
 package me.noramibu.itemeditor.storage;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
@@ -11,21 +12,28 @@ final class SavedChunkCodec {
     private SavedChunkCodec() {}
 
     static SavedChunkData fromTag(CompoundTag root, String fallbackChunkId) {
-        String chunkId = root.getStringOr("chunkId", fallbackChunkId);
-        Map<Integer, SavedChunkEntry> entries = new HashMap<>();
-        for (int slot = 0; slot < StorageConstants.CHUNK_SIZE; slot++) {
-            CompoundTag entryTag = root.getCompoundOrEmpty("slot_" + slot);
-            String id = entryTag.getStringOr("id", "");
-            if (id.isBlank()) {
-                continue;
+        int version = root.getIntOr("schemaVersion", root.contains("schemaVersion") ? 0 : 1);
+        if (version < 1 || version > StorageConstants.SAVED_CHUNK_SCHEMA_VERSION) {
+            throw new IllegalStateException("Unsupported saved chunk schema: " + version);
+        }
+        String chunkId = root.getStringOr("chunkId", root.contains("chunkId") ? "" : fallbackChunkId);
+        if (!chunkId.equals(fallbackChunkId)) throw new IllegalStateException("Saved chunk identifier does not match its file");
+        for (String key : root.keySet()) {
+            if (key.startsWith("slot_") && !key.matches("slot_([0-9]|[1-4][0-9]|5[0-3])")) {
+                throw new IllegalStateException("Invalid saved chunk slot: " + key);
             }
-            entries.put(
-                    slot,
-                    new SavedChunkEntry(
-                            id,
-                            entryTag.getLongOr("savedAt", 0L),
-                            entryTag.getLongOr("updatedAt", 0L),
-                            entryTag.getCompoundOrEmpty("item")));
+        }
+        Map<Integer, SavedChunkEntry> entries = new HashMap<>();
+        var ids = new HashSet<String>();
+        for (int slot = 0; slot < StorageConstants.CHUNK_SIZE; slot++) {
+            var value = root.get("slot_" + slot);
+            if (value == null) continue;
+            if (!(value instanceof CompoundTag entryTag)) throw new IllegalStateException("Invalid saved chunk slot: " + slot);
+            String id = entryTag.getStringOr("id", "");
+            if (id.isBlank() || !ids.add(id) || !(entryTag.get("item") instanceof CompoundTag item)) {
+                throw new IllegalStateException("Invalid saved chunk entry: " + slot);
+            }
+            entries.put(slot, new SavedChunkEntry(id, entryTag.getLongOr("savedAt", 0L), entryTag.getLongOr("updatedAt", 0L), item));
         }
         return new SavedChunkData(chunkId, entries);
     }
@@ -49,17 +57,6 @@ final class SavedChunkCodec {
         return root;
     }
 
-    static DecodeKey decodeKey(CompoundTag itemTag) {
-        if (itemTag == null) {
-            return new DecodeKey(0, "");
-        }
-        int hash = itemTag.hashCode();
-        String id = itemTag.getStringOr("id", "");
-        int count = itemTag.getIntOr("count", 1);
-        int componentsHash = itemTag.getCompoundOrEmpty("components").hashCode();
-        return new DecodeKey(hash, id + "|" + count + "|" + componentsHash);
-    }
-
     static long entriesSignature(List<SavedIndexItemEntry> entries) {
         long signature = 1125899906842597L;
         if (entries == null) {
@@ -76,7 +73,7 @@ final class SavedChunkCodec {
         return signature;
     }
 
-    record DecodeKey(int tagHash, String fingerprint) {}
+    record DecodeKey(CompoundTag itemTag, int dataVersion) {}
 
     record SavedChunkData(String chunkId, Map<Integer, SavedChunkEntry> entries) {}
 

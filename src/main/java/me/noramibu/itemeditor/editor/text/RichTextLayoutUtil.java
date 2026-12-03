@@ -22,72 +22,39 @@ public final class RichTextLayoutUtil {
 
     private RichTextLayoutUtil() {}
 
-    public static List<LineLayout> layout(
-            RichTextDocument document, Font font, int maxWidth, boolean collapseStructuredTokens) {
+    public static List<LineLayout> layout(RichTextDocument document, Font font, int maxWidth, boolean collapseStructuredTokens) {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(font, "font");
 
         String source = document.plainText();
         int safeWidth = Math.max(1, maxWidth);
         if (!collapseStructuredTokens) {
-            return layoutRawSourceInternal(
-                    source,
-                    safeWidth,
-                    (text, index) -> styledCodePointWidth(document, font, text, index),
-                    document::sliceToComponent,
+            return layoutRawSourceInternal(source, safeWidth, (text, index) -> styledCodePointWidth(document, font, text, index), document::sliceToComponent,
                     false);
         }
 
-        return layoutStructuredSourceInternal(
-                source,
-                safeWidth,
-                (text, index) -> styledCodePointWidth(document, font, text, index),
-                (fullText, tokenStart, tokenLength) -> objectTokenWidth(fullText, tokenStart, tokenLength, font),
-                true,
-                true,
-                document::sliceToComponent);
+        return layoutStructuredSourceInternal(source, safeWidth, (text, index) -> styledCodePointWidth(document, font, text, index),
+                (fullText, tokenStart, tokenLength) -> objectTokenWidth(fullText, tokenStart, tokenLength, font), true, true, document::sliceToComponent);
     }
 
-    public static List<LineLayout> layoutDocumentSource(
-            RichTextDocument document,
-            Font font,
-            int maxWidth,
-            boolean renderStructuredEvents,
+    public static List<LineLayout> layoutDocumentSource(RichTextDocument document, Font font, int maxWidth, boolean renderStructuredEvents,
             boolean renderStructuredObjects) {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(font, "font");
         if (!renderStructuredEvents && !renderStructuredObjects) {
-            return layoutRawSourceInternal(
-                    document.plainText(),
-                    Math.max(1, maxWidth),
-                    (text, index) -> styledCodePointWidth(document, font, text, index),
-                    document::sliceToComponent,
-                    true);
+            return layoutRawSourceInternal(document.plainText(), Math.max(1, maxWidth), (text, index) -> styledCodePointWidth(document, font, text, index),
+                    document::sliceToComponent, true);
         }
-        return layoutSourceInternal(
-                document.plainText(),
-                maxWidth,
-                (text, index) -> styledCodePointWidth(document, font, text, index),
-                (fullText, tokenStart, tokenLength) -> objectTokenWidth(fullText, tokenStart, tokenLength, font),
-                renderStructuredEvents,
+        return layoutSourceInternal(document.plainText(), maxWidth, (text, index) -> styledCodePointWidth(document, font, text, index),
+                (fullText, tokenStart, tokenLength) -> objectTokenWidth(fullText, tokenStart, tokenLength, font), renderStructuredEvents,
                 renderStructuredObjects,
-                (start, end) -> renderedDocumentComponentForRange(
-                        document, start, end, renderStructuredEvents, renderStructuredObjects));
+                (start, end) -> renderedDocumentComponentForRange(document, start, end, renderStructuredEvents, renderStructuredObjects));
     }
 
     public static List<LineLayout> layoutBookDocument(RichTextDocument document, Font font, int maxWidth) {
-        return layoutLogicalLines(
-                document.plainText(),
-                Math.max(1, maxWidth),
-                (start, end) -> renderedBookDocumentForRange(document, start, end),
-                (text, start, end) -> buildStructuredUnits(
-                        text,
-                        start,
-                        end,
-                        (source, index) -> styledCodePointWidth(document, font, source, index),
-                        (source, index, length) -> objectTokenWidth(source, index, length, font),
-                        true,
-                        true),
+        return layoutLogicalLines(document.plainText(), Math.max(1, maxWidth), (start, end) -> renderedBookDocumentForRange(document, start, end),
+                (text, start, end) -> buildStructuredUnits(text, start, end, (source, index) -> styledCodePointWidth(document, font, source, index),
+                        (source, index, length) -> objectTokenWidth(source, index, length, font), true, true),
                 true);
     }
 
@@ -96,8 +63,7 @@ public final class RichTextLayoutUtil {
         if (!TextComponentUtil.containsStructuredToken(document.plainText().substring(start, end))) {
             return slice;
         }
-        return TextComponentUtil.parseMarkup(
-                TextComponentUtil.serializeBookDocument(RichTextDocument.fromComponent(slice)));
+        return TextComponentUtil.parseMarkup(TextComponentUtil.serializeBookDocument(RichTextDocument.fromComponent(slice)));
     }
 
     public static LogicalMetrics logicalMetricsForEventPayload(String sourceText) {
@@ -107,7 +73,7 @@ public final class RichTextLayoutUtil {
         int logicalChars = 0;
         int logicalLines = 1;
 
-        for (int cursor = 0; cursor < sourceText.length(); ) {
+        for (int cursor = 0; cursor < sourceText.length();) {
             int tokenLength = TextComponentUtil.renderableTokenLengthAt(sourceText, cursor);
             if (tokenLength > 0) {
                 if (TextComponentUtil.objectTokenLengthAt(sourceText, cursor) > 0) {
@@ -139,7 +105,7 @@ public final class RichTextLayoutUtil {
         String rangeToken = "";
         boolean malformed = false;
 
-        for (int cursor = 0; cursor < sourceText.length(); ) {
+        for (int cursor = 0; cursor < sourceText.length();) {
             int tokenLength = TextComponentUtil.structuredTokenLengthAt(sourceText, cursor);
             if (tokenLength > 0) {
                 if (rangeStart >= 0 && cursor > rangeStart) {
@@ -230,13 +196,8 @@ public final class RichTextLayoutUtil {
         return List.copyOf(ranges);
     }
 
-    public static List<VisualSpan> selectionVisualSpans(
-            String sourceText,
-            LineLayout line,
-            int selectionStart,
-            int selectionEnd,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
+    public static List<VisualSpan> selectionVisualSpans(String sourceText, LineLayout line, int selectionStart, int selectionEnd,
+            boolean renderStructuredEvents, boolean renderStructuredObjects) {
         if (line == null || selectionEnd <= line.start() || selectionStart >= line.end()) {
             return List.of();
         }
@@ -256,12 +217,7 @@ public final class RichTextLayoutUtil {
         return List.copyOf(spans);
     }
 
-    public static float caretVisualX(
-            String sourceText,
-            LineLayout line,
-            int cursor,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
+    public static float caretVisualX(String sourceText, LineLayout line, int cursor, boolean renderStructuredEvents, boolean renderStructuredObjects) {
         if (line == null) {
             return 0f;
         }
@@ -282,12 +238,7 @@ public final class RichTextLayoutUtil {
         return line.xForPosition(clamped);
     }
 
-    public static int positionForVisualX(
-            String sourceText,
-            LineLayout line,
-            double x,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
+    public static int positionForVisualX(String sourceText, LineLayout line, double x, boolean renderStructuredEvents, boolean renderStructuredObjects) {
         if (line == null) {
             return 0;
         }
@@ -323,17 +274,12 @@ public final class RichTextLayoutUtil {
         return visualBoundaryEnd(allUnits, lastVisibleIndex);
     }
 
-    public static SourceRange wordRangeAtVisualPosition(
-            String sourceText,
-            LineLayout line,
-            int cursor,
-            boolean renderStructuredEvents,
+    public static SourceRange wordRangeAtVisualPosition(String sourceText, LineLayout line, int cursor, boolean renderStructuredEvents,
             boolean renderStructuredObjects) {
         if (line == null) {
             return new SourceRange(0, 0);
         }
-        List<VisualUnit> units = visualUnits(sourceText, line, renderStructuredEvents, renderStructuredObjects).stream()
-                .filter(unit -> !unit.hidden())
+        List<VisualUnit> units = visualUnits(sourceText, line, renderStructuredEvents, renderStructuredObjects).stream().filter(unit -> !unit.hidden())
                 .toList();
         if (units.isEmpty()) {
             return new SourceRange(line.start(), line.start());
@@ -343,8 +289,7 @@ public final class RichTextLayoutUtil {
         int selectedUnitIndex = -1;
         for (int index = 0; index < units.size(); index++) {
             VisualUnit unit = units.get(index);
-            if ((clamped >= unit.start() && clamped < unit.end())
-                    || (clamped == line.end() && index == units.size() - 1)) {
+            if ((clamped >= unit.start() && clamped < unit.end()) || (clamped == line.end() && index == units.size() - 1)) {
                 selectedUnitIndex = index;
                 break;
             }
@@ -367,9 +312,7 @@ public final class RichTextLayoutUtil {
         int startIndex = selectedUnitIndex;
         while (startIndex > 0) {
             VisualUnit previous = units.get(startIndex - 1);
-            if (previous.atomic()
-                    || previous.end() != units.get(startIndex).start()
-                    || isWordBoundaryCodePoint(codePointAtUnit(sourceText, previous))) {
+            if (previous.atomic() || previous.end() != units.get(startIndex).start() || isWordBoundaryCodePoint(codePointAtUnit(sourceText, previous))) {
                 break;
             }
             startIndex--;
@@ -378,84 +321,43 @@ public final class RichTextLayoutUtil {
         int endIndex = selectedUnitIndex;
         while (endIndex + 1 < units.size()) {
             VisualUnit next = units.get(endIndex + 1);
-            if (next.atomic()
-                    || units.get(endIndex).end() != next.start()
-                    || isWordBoundaryCodePoint(codePointAtUnit(sourceText, next))) {
+            if (next.atomic() || units.get(endIndex).end() != next.start() || isWordBoundaryCodePoint(codePointAtUnit(sourceText, next))) {
                 break;
             }
             endIndex++;
         }
 
-        return new SourceRange(
-                units.get(startIndex).start(), units.get(endIndex).end());
+        return new SourceRange(units.get(startIndex).start(), units.get(endIndex).end());
     }
 
-    private static List<LineLayout> layoutSourceInternal(
-            String sourceText,
-            int maxWidth,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            ObjectTokenWidthResolver objectTokenWidthResolver,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects,
+    private static List<LineLayout> layoutSourceInternal(String sourceText, int maxWidth, CodePointWidthMeasurer codePointWidthMeasurer,
+            ObjectTokenWidthResolver objectTokenWidthResolver, boolean renderStructuredEvents, boolean renderStructuredObjects,
             LineComponentFactory componentFactory) {
         int safeWidth = Math.max(1, maxWidth);
-        return layoutStructuredSourceInternal(
-                sourceText,
-                safeWidth,
-                codePointWidthMeasurer,
-                objectTokenWidthResolver,
-                renderStructuredEvents,
-                renderStructuredObjects,
-                componentFactory);
+        return layoutStructuredSourceInternal(sourceText, safeWidth, codePointWidthMeasurer, objectTokenWidthResolver, renderStructuredEvents,
+                renderStructuredObjects, componentFactory);
     }
 
-    private static List<LineLayout> layoutRawSourceInternal(
-            String sourceText,
-            int wrapWidth,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            LineComponentFactory componentFactory,
-            boolean structuredTokenWrapCost) {
-        return layoutLogicalLines(
-                sourceText,
-                wrapWidth,
-                componentFactory,
+    private static List<LineLayout> layoutRawSourceInternal(String sourceText, int wrapWidth, CodePointWidthMeasurer codePointWidthMeasurer,
+            LineComponentFactory componentFactory, boolean structuredTokenWrapCost) {
+        return layoutLogicalLines(sourceText, wrapWidth, componentFactory,
                 (text, start, end) -> structuredTokenWrapCost
                         ? buildRawUnitsWithStructuredTokenWrapCost(text, start, end, codePointWidthMeasurer)
                         : buildRawUnits(text, start, end, codePointWidthMeasurer));
     }
 
-    private static List<LineLayout> layoutStructuredSourceInternal(
-            String sourceText,
-            int wrapWidth,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            ObjectTokenWidthResolver objectTokenWidthResolver,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects,
+    private static List<LineLayout> layoutStructuredSourceInternal(String sourceText, int wrapWidth, CodePointWidthMeasurer codePointWidthMeasurer,
+            ObjectTokenWidthResolver objectTokenWidthResolver, boolean renderStructuredEvents, boolean renderStructuredObjects,
             LineComponentFactory componentFactory) {
-        return layoutLogicalLines(
-                sourceText,
-                wrapWidth,
-                componentFactory,
-                (text, start, end) -> buildStructuredUnits(
-                        text,
-                        start,
-                        end,
-                        codePointWidthMeasurer,
-                        objectTokenWidthResolver,
-                        renderStructuredEvents,
-                        renderStructuredObjects));
+        return layoutLogicalLines(sourceText, wrapWidth, componentFactory, (text, start, end) -> buildStructuredUnits(text, start, end, codePointWidthMeasurer,
+                objectTokenWidthResolver, renderStructuredEvents, renderStructuredObjects));
     }
 
-    private static List<LineLayout> layoutLogicalLines(
-            String sourceText, int wrapWidth, LineComponentFactory componentFactory, LineUnitBuilder unitBuilder) {
+    private static List<LineLayout> layoutLogicalLines(String sourceText, int wrapWidth, LineComponentFactory componentFactory, LineUnitBuilder unitBuilder) {
         return layoutLogicalLines(sourceText, wrapWidth, componentFactory, unitBuilder, false);
     }
 
-    private static List<LineLayout> layoutLogicalLines(
-            String sourceText,
-            int wrapWidth,
-            LineComponentFactory componentFactory,
-            LineUnitBuilder unitBuilder,
+    private static List<LineLayout> layoutLogicalLines(String sourceText, int wrapWidth, LineComponentFactory componentFactory, LineUnitBuilder unitBuilder,
             boolean bookWrapping) {
         String text = sourceText == null ? "" : sourceText;
         if (text.isEmpty()) {
@@ -490,50 +392,36 @@ public final class RichTextLayoutUtil {
     }
 
     private static LineLayout emptyLine(int position, int logicalLineNumber) {
-        return new LineLayout(
-                position, position, Component.empty(), new int[] {position}, new float[] {0f}, logicalLineNumber);
+        return new LineLayout(position, position, Component.empty(), new int[]{position}, new float[]{0f}, logicalLineNumber);
     }
 
-    private static List<Unit> buildRawUnits(
-            String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer) {
+    private static List<Unit> buildRawUnits(String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer) {
         List<Unit> units = new ArrayList<>();
         addRawUnits(sourceText, start, end, codePointWidthMeasurer, units, 1f, true);
         return units;
     }
 
-    private static void addRawUnits(
-            String sourceText,
-            int start,
-            int end,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            List<Unit> units,
-            float layoutScale,
+    private static void addRawUnits(String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer, List<Unit> units, float layoutScale,
             boolean allowWrapBreaks) {
-        for (int index = start; index < end; ) {
+        for (int index = start; index < end;) {
             index = addMeasuredUnit(sourceText, index, codePointWidthMeasurer, units, layoutScale, allowWrapBreaks);
         }
     }
 
-    private static List<Unit> buildRawUnitsWithStructuredTokenWrapCost(
-            String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer) {
-        return buildUnitsWithStructuredTokenHandler(
-                sourceText, start, end, codePointWidthMeasurer, (text, tokenStart, tokenEnd, measurer, units) -> {
-                    if (!isEventTokenTokenBody(text, tokenStart, tokenEnd)) {
-                        return tokenStart;
-                    }
-                    addRawUnits(text, tokenStart, tokenEnd, measurer, units, EVENT_TOKEN_WRAP_WIDTH, false);
-                    return tokenEnd;
-                });
+    private static List<Unit> buildRawUnitsWithStructuredTokenWrapCost(String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer) {
+        return buildUnitsWithStructuredTokenHandler(sourceText, start, end, codePointWidthMeasurer, (text, tokenStart, tokenEnd, measurer, units) -> {
+            if (!isEventTokenTokenBody(text, tokenStart, tokenEnd)) {
+                return tokenStart;
+            }
+            addRawUnits(text, tokenStart, tokenEnd, measurer, units, EVENT_TOKEN_WRAP_WIDTH, false);
+            return tokenEnd;
+        });
     }
 
-    private static List<Unit> buildUnitsWithStructuredTokenHandler(
-            String sourceText,
-            int start,
-            int end,
-            CodePointWidthMeasurer codePointWidthMeasurer,
+    private static List<Unit> buildUnitsWithStructuredTokenHandler(String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer,
             StructuredTokenUnitHandler tokenHandler) {
         List<Unit> units = new ArrayList<>();
-        for (int index = start; index < end; ) {
+        for (int index = start; index < end;) {
             SourceRange tokenRange = structuredTokenRange(sourceText, index, end);
             if (tokenRange != null) {
                 int next = tokenHandler.append(sourceText, index, tokenRange.end(), codePointWidthMeasurer, units);
@@ -548,53 +436,38 @@ public final class RichTextLayoutUtil {
         return units;
     }
 
-    private static List<Unit> buildStructuredUnits(
-            String sourceText,
-            int start,
-            int end,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            ObjectTokenWidthResolver objectTokenWidthResolver,
-            boolean renderStructuredEvents,
-            boolean renderStructuredObjects) {
-        return buildUnitsWithStructuredTokenHandler(
-                sourceText, start, end, codePointWidthMeasurer, (text, tokenStart, tokenEnd, measurer, units) -> {
-                    int tokenLength = tokenEnd - tokenStart;
-                    boolean objectToken = TextComponentUtil.objectTokenLengthAt(text, tokenStart) > 0;
-                    boolean eventToken = isEventTokenTokenBody(text, tokenStart, tokenEnd);
+    private static List<Unit> buildStructuredUnits(String sourceText, int start, int end, CodePointWidthMeasurer codePointWidthMeasurer,
+            ObjectTokenWidthResolver objectTokenWidthResolver, boolean renderStructuredEvents, boolean renderStructuredObjects) {
+        return buildUnitsWithStructuredTokenHandler(sourceText, start, end, codePointWidthMeasurer, (text, tokenStart, tokenEnd, measurer, units) -> {
+            int tokenLength = tokenEnd - tokenStart;
+            boolean objectToken = TextComponentUtil.objectTokenLengthAt(text, tokenStart) > 0;
+            boolean eventToken = isEventTokenTokenBody(text, tokenStart, tokenEnd);
 
-                    boolean rendered =
-                            (objectToken && renderStructuredObjects) || (eventToken && renderStructuredEvents);
-                    boolean hiddenEvent = eventToken && renderStructuredEvents;
+            boolean rendered = (objectToken && renderStructuredObjects) || (eventToken && renderStructuredEvents);
+            boolean hiddenEvent = eventToken && renderStructuredEvents;
 
-                    if (!rendered) {
-                        addRawUnits(text, tokenStart, tokenEnd, measurer, units, 1f, true);
-                        return tokenEnd;
-                    }
+            if (!rendered) {
+                addRawUnits(text, tokenStart, tokenEnd, measurer, units, 1f, true);
+                return tokenEnd;
+            }
 
-                    float width;
-                    if (objectToken) {
-                        width = Math.max(
-                                OBJECT_LAYOUT_MIN_WIDTH,
-                                Math.max(1f, objectTokenWidthResolver.width(text, tokenStart, tokenLength)));
-                    } else {
-                        width = 0f;
-                    }
-                    units.add(new Unit(tokenStart, tokenEnd, width, width, !hiddenEvent));
-                    return tokenEnd;
-                });
+            float width;
+            if (objectToken) {
+                width = Math.max(OBJECT_LAYOUT_MIN_WIDTH, Math.max(1f, objectTokenWidthResolver.width(text, tokenStart, tokenLength)));
+            } else {
+                width = 0f;
+            }
+            units.add(new Unit(tokenStart, tokenEnd, width, width, !hiddenEvent));
+            return tokenEnd;
+        });
     }
 
-    private static int addMeasuredUnit(
-            String sourceText,
-            int index,
-            CodePointWidthMeasurer codePointWidthMeasurer,
-            List<Unit> units,
-            float layoutScale,
+    private static int addMeasuredUnit(String sourceText, int index, CodePointWidthMeasurer codePointWidthMeasurer, List<Unit> units, float layoutScale,
             boolean allowWrapBreaks) {
         int codePoint = sourceText.codePointAt(index);
         int next = visualClusterEnd(sourceText, index);
         float width = 0f;
-        for (int cursor = index; cursor < next; ) {
+        for (int cursor = index; cursor < next;) {
             width += Math.max(0f, codePointWidthMeasurer.width(sourceText, cursor));
             cursor += Character.charCount(sourceText.codePointAt(cursor));
         }
@@ -607,11 +480,8 @@ public final class RichTextLayoutUtil {
         while (cursor < sourceText.length()) {
             int codePoint = sourceText.codePointAt(cursor);
             int type = Character.getType(codePoint);
-            if (type != Character.NON_SPACING_MARK
-                    && type != Character.COMBINING_SPACING_MARK
-                    && type != Character.ENCLOSING_MARK
-                    && (codePoint < 0xFE00 || codePoint > 0xFE0F)
-                    && (codePoint < 0xE0100 || codePoint > 0xE01EF)) {
+            if (type != Character.NON_SPACING_MARK && type != Character.COMBINING_SPACING_MARK && type != Character.ENCLOSING_MARK
+                    && (codePoint < 0xFE00 || codePoint > 0xFE0F) && (codePoint < 0xE0100 || codePoint > 0xE01EF)) {
                 break;
             }
             cursor += Character.charCount(codePoint);
@@ -627,14 +497,8 @@ public final class RichTextLayoutUtil {
         return new SourceRange(index, index + tokenLength);
     }
 
-    private static void wrapUnitsIntoLines(
-            List<Unit> units,
-            int wrapWidth,
-            LineComponentFactory componentFactory,
-            List<LineLayout> out,
-            int logicalLineNumber,
-            String source,
-            boolean bookWrapping) {
+    private static void wrapUnitsIntoLines(List<Unit> units, int wrapWidth, LineComponentFactory componentFactory, List<LineLayout> out, int logicalLineNumber,
+            String source, boolean bookWrapping) {
         if (units.isEmpty()) {
             return;
         }
@@ -650,8 +514,7 @@ public final class RichTextLayoutUtil {
                 Unit unit = units.get(unitEndExclusive);
                 boolean space = unit.end() == unit.start() + 1 && source.charAt(unit.start()) == ' ';
                 if (bookWrapping && space) lastBreakExclusive = unitEndExclusive + 1;
-                if ((bookWrapping ? hadWidth : unitEndExclusive > unitStart)
-                        && width + unit.layoutWidth() > wrapWidth) {
+                if ((bookWrapping ? hadWidth : unitEndExclusive > unitStart) && width + unit.layoutWidth() > wrapWidth) {
                     break;
                 }
                 width += unit.layoutWidth();
@@ -667,28 +530,23 @@ public final class RichTextLayoutUtil {
                 lineEndExclusive = lastBreakExclusive;
             }
 
-            int hiddenSeparator = bookWrapping && unitEndExclusive < units.size() && lastBreakExclusive > unitStart
-                    ? lastBreakExclusive - 1
-                    : -1;
+            int hiddenSeparator = bookWrapping && unitEndExclusive < units.size() && lastBreakExclusive > unitStart ? lastBreakExclusive - 1 : -1;
             if (bookWrapping) {
-                while (lineEndExclusive < units.size()
-                        && units.get(lineEndExclusive).layoutWidth() == 0f) {
+                while (lineEndExclusive < units.size() && units.get(lineEndExclusive).layoutWidth() == 0f) {
                     lineEndExclusive++;
                 }
             }
-            out.add(buildLineFromUnits(
-                    units, unitStart, lineEndExclusive, componentFactory, logicalLineNumber, hiddenSeparator));
+            out.add(buildLineFromUnits(units, unitStart, lineEndExclusive, componentFactory, logicalLineNumber, hiddenSeparator));
+            int end = units.getLast().end();
+            if (bookWrapping && hiddenSeparator >= 0 && lineEndExclusive == units.size() && end < source.length() && source.charAt(end) == '\n') {
+                out.add(emptyLine(end, logicalLineNumber));
+            }
             unitStart = lineEndExclusive;
         }
     }
 
-    private static LineLayout buildLineFromUnits(
-            List<Unit> units,
-            int unitStart,
-            int unitEndExclusive,
-            LineComponentFactory componentFactory,
-            int logicalLineNumber,
-            int hiddenSeparator) {
+    private static LineLayout buildLineFromUnits(List<Unit> units, int unitStart, int unitEndExclusive, LineComponentFactory componentFactory,
+            int logicalLineNumber, int hiddenSeparator) {
         Unit first = units.get(unitStart);
         Unit last = units.get(unitEndExclusive - 1);
         int start = first.start();
@@ -708,14 +566,8 @@ public final class RichTextLayoutUtil {
             outputIndex++;
         }
 
-        return new LineLayout(
-                start,
-                end,
-                componentFactory.component(
-                        start, hiddenSeparator >= 0 ? units.get(hiddenSeparator).start() : end),
-                positions,
-                boundaries,
-                logicalLineNumber);
+        return new LineLayout(start, end, componentFactory.component(start, hiddenSeparator >= 0 ? units.get(hiddenSeparator).start() : end), positions,
+                boundaries, logicalLineNumber);
     }
 
     private static boolean isEventTokenTokenBody(String sourceText, int tokenStart, int tokenEndExclusive) {
@@ -723,14 +575,10 @@ public final class RichTextLayoutUtil {
             return false;
         }
         String token = sourceText.substring(tokenStart + TOKEN_PREFIX.length(), tokenEndExclusive - 1);
-        return token.equals("/click")
-                || token.equals("/hover")
-                || token.startsWith("click:")
-                || token.startsWith("hover:");
+        return token.equals("/click") || token.equals("/hover") || token.startsWith("click:") || token.startsWith("hover:");
     }
 
-    private static Component renderedComponentForRange(
-            String sourceText, int start, int end, boolean renderStructuredEvents, boolean renderStructuredObjects) {
+    private static Component renderedComponentForRange(String sourceText, int start, int end, boolean renderStructuredEvents, boolean renderStructuredObjects) {
         String text = sourceText == null ? "" : sourceText;
         int safeStart = Math.clamp(start, 0, text.length());
         int safeEnd = Math.clamp(end, safeStart, text.length());
@@ -741,15 +589,10 @@ public final class RichTextLayoutUtil {
             return Component.literal(text.substring(safeStart, safeEnd));
         }
         String prefix = legacyFormattingPrefixBefore(text, safeStart);
-        return TextComponentUtil.parseMarkup(
-                prefix + text.substring(safeStart, safeEnd), renderStructuredEvents, renderStructuredObjects);
+        return TextComponentUtil.parseMarkup(prefix + text.substring(safeStart, safeEnd), renderStructuredEvents, renderStructuredObjects);
     }
 
-    public static Component renderedDocumentComponentForRange(
-            RichTextDocument document,
-            int start,
-            int end,
-            boolean renderStructuredEvents,
+    public static Component renderedDocumentComponentForRange(RichTextDocument document, int start, int end, boolean renderStructuredEvents,
             boolean renderStructuredObjects) {
         String sourceText = document.plainText();
         MutableComponent root = Component.empty();
@@ -763,8 +606,7 @@ public final class RichTextLayoutUtil {
             int overlapStart = Math.max(start, segmentStart);
             int overlapEnd = Math.min(end, segmentEnd);
             if (overlapStart < overlapEnd) {
-                Component parsed = renderedComponentForRange(
-                        sourceText, overlapStart, overlapEnd, renderStructuredEvents, renderStructuredObjects);
+                Component parsed = renderedComponentForRange(sourceText, overlapStart, overlapEnd, renderStructuredEvents, renderStructuredObjects);
                 root.append(copyWithBaseStyle(parsed, segment.style().toStyle()));
             }
             offset = segmentEnd;
@@ -832,9 +674,7 @@ public final class RichTextLayoutUtil {
         for (int digit = 0; digit < 6; digit++) {
             int markerIndex = start + 2 + digit * 2;
             int digitIndex = markerIndex + 1;
-            if (markerIndex >= text.length()
-                    || digitIndex >= text.length()
-                    || text.charAt(markerIndex) != marker
+            if (markerIndex >= text.length() || digitIndex >= text.length() || text.charAt(markerIndex) != marker
                     || Character.digit(text.charAt(digitIndex), 16) < 0) {
                 return false;
             }
@@ -856,21 +696,13 @@ public final class RichTextLayoutUtil {
 
     private static boolean isLegacyFormattingCode(char code) {
         char normalized = Character.toLowerCase(code);
-        return (normalized >= '0' && normalized <= '9')
-                || (normalized >= 'a' && normalized <= 'f')
-                || normalized == 'k'
-                || normalized == 'l'
-                || normalized == 'm'
-                || normalized == 'n'
-                || normalized == 'o'
-                || normalized == 'r';
+        return (normalized >= '0' && normalized <= '9') || (normalized >= 'a' && normalized <= 'f') || normalized == 'k' || normalized == 'l'
+                || normalized == 'm' || normalized == 'n' || normalized == 'o' || normalized == 'r';
     }
 
     private static boolean isLegacyColorOrReset(char code) {
         char normalized = Character.toLowerCase(code);
-        return (normalized >= '0' && normalized <= '9')
-                || (normalized >= 'a' && normalized <= 'f')
-                || normalized == 'r';
+        return (normalized >= '0' && normalized <= '9') || (normalized >= 'a' && normalized <= 'f') || normalized == 'r';
     }
 
     private static boolean isWrapBreak(int codePoint) {
@@ -898,13 +730,11 @@ public final class RichTextLayoutUtil {
         if (codePoint == '\n') {
             return 0f;
         }
-        RichTextStyle style =
-                document.segments().get(document.segmentIndexAt(index)).style();
+        RichTextStyle style = document.segments().get(document.segmentIndexAt(index)).style();
         if (RichTextStyle.EMPTY.equals(style)) {
             return rawCodePointWidth(font, codePoint);
         }
-        return font.getSplitter()
-                .stringWidth(Component.literal(Character.toString(codePoint)).withStyle(style.toStyle()));
+        return font.getSplitter().stringWidth(Component.literal(Character.toString(codePoint)).withStyle(style.toStyle()));
     }
 
     private static float objectTokenWidth(String fullText, int tokenStart, int tokenLength, Font font) {
@@ -918,8 +748,7 @@ public final class RichTextLayoutUtil {
         }
     }
 
-    private static List<VisualUnit> visualUnits(
-            String sourceText, LineLayout line, boolean renderStructuredEvents, boolean renderStructuredObjects) {
+    private static List<VisualUnit> visualUnits(String sourceText, LineLayout line, boolean renderStructuredEvents, boolean renderStructuredObjects) {
         if (line == null || line.end() <= line.start()) {
             return List.of();
         }
@@ -931,21 +760,19 @@ public final class RichTextLayoutUtil {
         int lineEnd = Math.clamp(line.end(), lineStart, text.length());
         List<VisualUnit> units = new ArrayList<>();
 
-        for (int cursor = lineStart; cursor < lineEnd; ) {
+        for (int cursor = lineStart; cursor < lineEnd;) {
             int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, cursor);
             if (tokenLength > 0 && cursor + tokenLength <= lineEnd) {
                 int tokenEnd = cursor + tokenLength;
                 boolean objectToken = TextComponentUtil.objectTokenLengthAt(text, cursor) > 0;
                 boolean eventToken = isEventTokenTokenBody(text, cursor, tokenEnd);
                 if (eventToken && renderStructuredEvents) {
-                    units.add(new VisualUnit(
-                            cursor, tokenEnd, line.xForPosition(cursor), line.xForPosition(tokenEnd), true, false));
+                    units.add(new VisualUnit(cursor, tokenEnd, line.xForPosition(cursor), line.xForPosition(tokenEnd), true, false));
                     cursor = tokenEnd;
                     continue;
                 }
                 if (objectToken && renderStructuredObjects) {
-                    units.add(new VisualUnit(
-                            cursor, tokenEnd, line.xForPosition(cursor), line.xForPosition(tokenEnd), false, true));
+                    units.add(new VisualUnit(cursor, tokenEnd, line.xForPosition(cursor), line.xForPosition(tokenEnd), false, true));
                     cursor = tokenEnd;
                     continue;
                 }
@@ -953,13 +780,7 @@ public final class RichTextLayoutUtil {
 
             int codePointLength = Character.charCount(text.codePointAt(cursor));
             int next = Math.min(visualClusterEnd(text, cursor), lineEnd);
-            units.add(new VisualUnit(
-                    cursor,
-                    next,
-                    line.xForPosition(cursor),
-                    line.xForPosition(next),
-                    false,
-                    next > cursor + codePointLength));
+            units.add(new VisualUnit(cursor, next, line.xForPosition(cursor), line.xForPosition(next), false, next > cursor + codePointLength));
             cursor = next;
         }
         return List.copyOf(units);
@@ -1008,12 +829,7 @@ public final class RichTextLayoutUtil {
     }
 
     private static boolean isWordBoundaryCodePoint(int codePoint) {
-        return !Character.isLetterOrDigit(codePoint)
-                && codePoint != '_'
-                && codePoint != '-'
-                && codePoint != ':'
-                && codePoint != '/'
-                && codePoint != '.';
+        return !Character.isLetterOrDigit(codePoint) && codePoint != '_' && codePoint != '-' && codePoint != ':' && codePoint != '/' && codePoint != '.';
     }
 
     private static int visualBoundaryStart(List<VisualUnit> units, int visibleIndex) {
@@ -1050,8 +866,7 @@ public final class RichTextLayoutUtil {
 
     public record SourceRange(int start, int end) {}
 
-    public record LineLayout(
-            int start, int end, Component component, int[] positions, float[] boundaries, int logicalLineNumber) {
+    public record LineLayout(int start, int end, Component component, int[] positions, float[] boundaries, int logicalLineNumber) {
 
         public LineLayout(int start, int end, Component component, int[] positions, float[] boundaries) {
             this(start, end, component, positions, boundaries, 1);
@@ -1098,11 +913,6 @@ public final class RichTextLayoutUtil {
 
     @FunctionalInterface
     private interface StructuredTokenUnitHandler {
-        int append(
-                String sourceText,
-                int tokenStart,
-                int tokenEnd,
-                CodePointWidthMeasurer codePointWidthMeasurer,
-                List<Unit> units);
+        int append(String sourceText, int tokenStart, int tokenEnd, CodePointWidthMeasurer codePointWidthMeasurer, List<Unit> units);
     }
 }

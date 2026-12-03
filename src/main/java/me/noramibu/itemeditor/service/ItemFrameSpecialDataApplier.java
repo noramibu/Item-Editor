@@ -20,18 +20,12 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (!ItemEditorCapabilities.supportsItemFrameData(
-                context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
+        if (!ItemEditorCapabilities.supportsItemFrameData(context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
             return;
         }
 
         if (this.sameItemFrameData(context.special(), context.baselineSpecial())) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.ENTITY_DATA);
-            return;
-        }
-
-        if (this.isItemFrameDataDefault(context.special())) {
-            this.clearToPrototype(context.previewStack(), DataComponents.ENTITY_DATA);
             return;
         }
 
@@ -45,32 +39,19 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
         if (!ItemStack.matches(context.special().itemFrameItem, context.baselineSpecial().itemFrameItem)) {
             if (context.special().itemFrameItem.isEmpty()) entityTag.remove("Item");
             else
-                entityTag.store(
-                        "Item",
-                        ItemStack.CODEC,
-                        context.registryAccess().createSerializationContext(NbtOps.INSTANCE),
-                        context.special().itemFrameItem);
+                entityTag.store("Item", ItemStack.CODEC, context.registryAccess().createSerializationContext(NbtOps.INSTANCE), context.special().itemFrameItem);
         }
         NbtTagUtil.setBooleanKey(entityTag, "Fixed", context.special().itemFrameFixed);
         NbtTagUtil.setBooleanKey(entityTag, "NoGravity", context.special().itemFrameNoGravity);
         NbtTagUtil.setBooleanKey(entityTag, "Invulnerable", context.special().itemFrameInvulnerable);
+        if (!Objects.equals(context.special().itemFrameInvulnerableTime, context.baselineSpecial().itemFrameInvulnerableTime))
+            this.putOptionalIntTag(entityTag, "invulnerable_time", context.special().itemFrameInvulnerableTime,
+                    ItemEditorText.str("special.item_frame.invulnerable_time"), 0, Integer.MAX_VALUE, context.messages());
         NbtTagUtil.setBooleanKey(entityTag, "CustomNameVisible", context.special().itemFrameCustomNameVisible);
         NbtTagUtil.setTextComponentKey(entityTag, "CustomName", context.special().itemFrameCustomName);
-        this.putOptionalIntTag(
-                entityTag,
-                "ItemRotation",
-                context.special().itemFrameRotation,
-                ItemEditorText.str("special.item_frame.item_rotation"),
-                0,
-                7,
+        this.putOptionalIntTag(entityTag, "ItemRotation", context.special().itemFrameRotation, ItemEditorText.str("special.item_frame.item_rotation"), 0, 7,
                 context.messages());
-        this.putOptionalIntTag(
-                entityTag,
-                "Facing",
-                context.special().itemFrameFacing,
-                ItemEditorText.str("special.item_frame.facing"),
-                0,
-                5,
+        this.putOptionalIntTag(entityTag, "Facing", context.special().itemFrameFacing, ItemEditorText.str("special.item_frame.facing"), 0, 5,
                 context.messages());
         this.applyDropChance(entityTag, context);
 
@@ -78,8 +59,7 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
             this.clearToPrototype(context.previewStack(), DataComponents.ENTITY_DATA);
             return;
         }
-        context.previewStack()
-                .set(DataComponents.ENTITY_DATA, TypedEntityData.of(resolveItemFrameType(context), entityTag));
+        context.previewStack().set(DataComponents.ENTITY_DATA, TypedEntityData.of(resolveItemFrameType(context), entityTag));
     }
 
     private void applyDropChance(CompoundTag entityTag, SpecialDataApplyContext context) {
@@ -89,15 +69,13 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
             return;
         }
 
-        Float value = ValidationUtil.parseFloat(
-                raw, ItemEditorText.str("special.item_frame.item_drop_chance"), context.messages());
+        Float value = ValidationUtil.parseFloat(raw, ItemEditorText.str("special.item_frame.item_drop_chance"), context.messages());
         if (value == null) {
             return;
         }
-        if (value < 0.0F || value > 1.0F) {
+        if (!Float.isFinite(value) || value < 0.0F || value > 1.0F) {
             context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.range", ItemEditorText.str("special.item_frame.item_drop_chance"), 0, 1)));
+                    .add(ValidationMessage.error(ItemEditorText.str("validation.range", ItemEditorText.str("special.item_frame.item_drop_chance"), 0, 1)));
             return;
         }
         entityTag.putFloat("ItemDropChance", value);
@@ -111,36 +89,20 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
         if (ItemEditorCapabilities.isItemFrameType(data)) {
             return data.type();
         }
-        if (context.previewStack().is(Items.GLOW_ITEM_FRAME)
-                || context.originalStack().is(Items.GLOW_ITEM_FRAME)) {
+        if (context.previewStack().is(Items.GLOW_ITEM_FRAME) || context.originalStack().is(Items.GLOW_ITEM_FRAME)) {
             return GLOW_ITEM_FRAME;
         }
         return ITEM_FRAME;
     }
 
     private boolean sameItemFrameData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {
-        return ItemStack.matches(current.itemFrameItem, baseline.itemFrameItem)
-                && current.itemFrameInvisible == baseline.itemFrameInvisible
-                && current.itemFrameFixed == baseline.itemFrameFixed
-                && current.itemFrameNoGravity == baseline.itemFrameNoGravity
-                && current.itemFrameInvulnerable == baseline.itemFrameInvulnerable
-                && current.itemFrameCustomNameVisible == baseline.itemFrameCustomNameVisible
+        return ItemStack.matches(current.itemFrameItem, baseline.itemFrameItem) && current.itemFrameInvisible == baseline.itemFrameInvisible
+                && current.itemFrameFixed == baseline.itemFrameFixed && current.itemFrameNoGravity == baseline.itemFrameNoGravity
+                && current.itemFrameInvulnerable == baseline.itemFrameInvulnerable && current.itemFrameCustomNameVisible == baseline.itemFrameCustomNameVisible
+                && Objects.equals(current.itemFrameInvulnerableTime, baseline.itemFrameInvulnerableTime)
                 && Objects.equals(current.itemFrameCustomName, baseline.itemFrameCustomName)
                 && Objects.equals(current.itemFrameRotation, baseline.itemFrameRotation)
                 && Objects.equals(current.itemFrameDropChance, baseline.itemFrameDropChance)
                 && Objects.equals(current.itemFrameFacing, baseline.itemFrameFacing);
-    }
-
-    private boolean isItemFrameDataDefault(ItemEditorState.SpecialData special) {
-        return special.itemFrameItem.isEmpty()
-                && !special.itemFrameInvisible
-                && !special.itemFrameFixed
-                && !special.itemFrameNoGravity
-                && !special.itemFrameInvulnerable
-                && !special.itemFrameCustomNameVisible
-                && special.itemFrameCustomName.isBlank()
-                && special.itemFrameRotation.isBlank()
-                && special.itemFrameDropChance.isBlank()
-                && special.itemFrameFacing.isBlank();
     }
 }

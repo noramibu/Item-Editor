@@ -28,13 +28,8 @@ public final class RawAutocompleteController {
     private boolean forced;
     private long lastRequestAt;
 
-    public RawAutocompleteController(
-            ItemEditorState state,
-            RawTextAreaComponent editor,
-            Supplier<RegistryAccess> registryAccess,
-            Supplier<String> fallbackItemId,
-            Supplier<List<String>> lootTableIds,
-            Runnable saveOptions) {
+    public RawAutocompleteController(ItemEditorState state, RawTextAreaComponent editor, Supplier<RegistryAccess> registryAccess,
+            Supplier<String> fallbackItemId, Supplier<List<String>> lootTableIds, Runnable saveOptions) {
         this.state = state;
         this.editor = editor;
         this.registryAccess = registryAccess;
@@ -59,8 +54,7 @@ public final class RawAutocompleteController {
     public void onChanged(RawTextAreaComponent.ChangeDelta delta) {
         this.pendingDelta = delta == null
                 ? null
-                : new RawAutocompleteAsyncService.EditDelta(
-                        delta.start(), delta.end(), delta.replacement(), delta.structural());
+                : new RawAutocompleteAsyncService.EditDelta(delta.start(), delta.end(), delta.replacement(), delta.structural());
         this.resetAutoState();
         this.request();
     }
@@ -79,12 +73,7 @@ public final class RawAutocompleteController {
     }
 
     public boolean applySelected() {
-        return RawAutocompleteUi.applySelected(
-                this.editor,
-                this.result,
-                this.selectedSuggestion,
-                this.registryAccess.get(),
-                this.fallbackItemId.get(),
+        return RawAutocompleteUi.applySelected(this.editor, this.result, this.selectedSuggestion, this.registryAccess.get(), this.fallbackItemId.get(),
                 this.lootTableIds.get());
     }
 
@@ -110,8 +99,7 @@ public final class RawAutocompleteController {
         if (this.result.suggestions().isEmpty()) {
             return false;
         }
-        this.selectedSuggestion = Math.floorMod(
-                this.selectedSuggestion + delta, this.result.suggestions().size());
+        this.selectedSuggestion = Math.floorMod(this.selectedSuggestion + delta, this.result.suggestions().size());
         this.refreshPresentation();
         return true;
     }
@@ -132,21 +120,13 @@ public final class RawAutocompleteController {
         }
         RawAutocompleteAsyncService.EditDelta editDelta = this.pendingDelta;
         this.pendingDelta = null;
-        this.service.request(
-                rawText,
-                this.editor.caretIndex(),
-                this.registryAccess.get(),
-                this.fallbackItemId.get(),
-                this.lootTableIds.get(),
-                editDelta,
+        this.service.request(rawText, this.editor.caretIndex(), this.registryAccess.get(), this.fallbackItemId.get(), this.lootTableIds.get(), editDelta,
                 autocompleteResult -> {
                     if (autocompleteResult.requestedCaret() != this.editor.caretIndex()) {
                         return;
                     }
                     this.result = autocompleteResult;
-                    if (!autocompleteResult.suggestions().isEmpty()
-                            && this.selectedSuggestion
-                                    >= autocompleteResult.suggestions().size()) {
+                    if (!autocompleteResult.suggestions().isEmpty() && this.selectedSuggestion >= autocompleteResult.suggestions().size()) {
                         this.selectedSuggestion = 0;
                     }
                     if (autocompleteResult.suggestions().isEmpty()) {
@@ -169,10 +149,8 @@ public final class RawAutocompleteController {
     }
 
     private void refreshPresentation() {
-        boolean suppressed = this.state.rawEditorAutocompleteDisabled
-                || (!this.forced && this.suppressedCaret == this.editor.caretIndex());
-        this.selectedSuggestion =
-                RawAutocompleteUi.refresh(this.editor, this.result, this.selectedSuggestion, this.forced, suppressed);
+        boolean suppressed = this.state.rawEditorAutocompleteDisabled || (!this.forced && this.suppressedCaret == this.editor.caretIndex());
+        this.selectedSuggestion = RawAutocompleteUi.refresh(this.editor, this.result, this.selectedSuggestion, this.forced, suppressed);
     }
 
     private void resetAutoState() {

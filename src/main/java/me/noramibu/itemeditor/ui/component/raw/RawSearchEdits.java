@@ -8,31 +8,14 @@ public final class RawSearchEdits {
 
     public record Replacement(String text, int count, int nextOffset) {}
 
-    public static Replacement replaceRegex(
-            String text,
-            String query,
-            int[] starts,
-            int[] ends,
-            String replacement,
-            boolean matchCase,
-            boolean dotAll,
+    public static Replacement replaceRegex(String text, String query, int[] starts, int[] ends, String replacement, boolean matchCase, boolean dotAll,
             BooleanSupplier cancelled) {
         return replaceRegex(text, query, starts, ends, replacement, matchCase, dotAll, cancelled, 0, text.length());
     }
 
-    public static Replacement replaceRegex(
-            String text,
-            String query,
-            int[] starts,
-            int[] ends,
-            String replacement,
-            boolean matchCase,
-            boolean dotAll,
-            BooleanSupplier cancelled,
-            int regionStart,
-            int regionEnd) {
-        var matcher = RawTextSearchMatcher.matcher(text, query, matchCase, dotAll, cancelled)
-                .region(regionStart, regionEnd);
+    public static Replacement replaceRegex(String text, String query, int[] starts, int[] ends, String replacement, boolean matchCase, boolean dotAll,
+            BooleanSupplier cancelled, int regionStart, int regionEnd) {
+        var matcher = RawTextSearchMatcher.matcher(text, query, matchCase, dotAll, cancelled).region(regionStart, regionEnd);
         StringBuilder result = new StringBuilder();
         int count = 0, nextOffset = -1;
         while (count < starts.length && matcher.find()) {
@@ -59,21 +42,18 @@ public final class RawSearchEdits {
         return count;
     }
 
-    public static Replacement replaceAll(
-            String text, int[] starts, int[] ends, String replacement, BooleanSupplier cancelled) {
+    public static Replacement replaceAll(String text, int[] starts, int[] ends, String replacement, BooleanSupplier cancelled) {
         StringBuilder result = new StringBuilder();
         int cursor = 0, count = 0;
         for (int i = 0; i < starts.length; i++) {
             if (cancelled.getAsBoolean()) throw new IllegalStateException("Cancelled");
             if (starts[i] < cursor) continue;
-            if ((long) result.length() + starts[i] - cursor + replacement.length() > 16_777_216)
-                throw new IllegalArgumentException("Replacement too large");
+            if ((long) result.length() + starts[i] - cursor + replacement.length() > 16_777_216) throw new IllegalArgumentException("Replacement too large");
             result.append(text, cursor, starts[i]).append(replacement);
             cursor = ends[i];
             count++;
         }
-        if ((long) result.length() + text.length() - cursor > 16_777_216)
-            throw new IllegalArgumentException("Replacement too large");
+        if ((long) result.length() + text.length() - cursor > 16_777_216) throw new IllegalArgumentException("Replacement too large");
         return new Replacement(result.append(text, cursor, text.length()).toString(), count, -1);
     }
 

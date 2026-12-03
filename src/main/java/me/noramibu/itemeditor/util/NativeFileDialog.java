@@ -19,8 +19,7 @@ public final class NativeFileDialog {
 
     private NativeFileDialog() {}
 
-    public static CompletableFuture<@Nullable Path> open(
-            String title, Path initialDirectory, String filterName, String filterPattern) {
+    public static CompletableFuture<@Nullable Path> open(String title, Path initialDirectory, String filterName, String filterPattern) {
         CompletableFuture<Path> result = new CompletableFuture<>();
         AtomicReference<SDL_DialogFileCallback> callbackReference = new AtomicReference<>();
         SDL_DialogFileCallback callback = SDL_DialogFileCallback.create((_, fileList, _) -> {
@@ -45,19 +44,13 @@ public final class NativeFileDialog {
             SDL_DialogFileFilter.Buffer filters = SDL_DialogFileFilter.calloc(1, stack);
             filters.get(0).name(stack.UTF8(filterName)).pattern(stack.UTF8(filterPattern));
 
-            SDLProperties.SDL_SetPointerProperty(
-                    properties, SDLDialog.SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters.address());
+            SDLProperties.SDL_SetPointerProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_FILTERS_POINTER, filters.address());
             SDLProperties.SDL_SetNumberProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, 1);
-            SDLProperties.SDL_SetPointerProperty(
-                    properties,
-                    SDLDialog.SDL_PROP_FILE_DIALOG_WINDOW_POINTER,
-                    Minecraft.getInstance().getWindow().handle());
-            SDLProperties.SDL_SetStringProperty(
-                    properties, SDLDialog.SDL_PROP_FILE_DIALOG_LOCATION_STRING, initialDirectory.toString());
+            SDLProperties.SDL_SetPointerProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_WINDOW_POINTER, Minecraft.getInstance().getWindow().handle());
+            SDLProperties.SDL_SetStringProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_LOCATION_STRING, initialDirectory.toString());
             SDLProperties.SDL_SetStringProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_TITLE_STRING, title);
             SDLProperties.SDL_SetBooleanProperty(properties, SDLDialog.SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
-            SDLDialog.SDL_ShowFileDialogWithProperties(
-                    SDLDialog.SDL_FILEDIALOG_OPENFILE, callback, MemoryUtil.NULL, properties);
+            SDLDialog.SDL_ShowFileDialogWithProperties(SDLDialog.SDL_FILEDIALOG_OPENFILE, callback, MemoryUtil.NULL, properties);
         } catch (RuntimeException | LinkageError failure) {
             ACTIVE_CALLBACKS.remove(callback);
             callbackReference.set(null);

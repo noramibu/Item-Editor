@@ -11,11 +11,13 @@ import io.wispforest.owo.ui.core.Insets;
 import io.wispforest.owo.ui.core.ParentUIComponent;
 import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
@@ -53,7 +55,9 @@ final class ItemEditorCategoryController {
 
     private final ItemEditorScreen screen;
     private final List<EditorModule> modules;
+    private final Map<PanelView, Double> panelScrollOffsets = new HashMap<>();
 
+    private PanelView displayedPanel;
     private FlowLayout tabs;
     private FlowLayout panelHost;
     private ScrollContainer<FlowLayout> panelScroll;
@@ -67,6 +71,7 @@ final class ItemEditorCategoryController {
     private Color highlightColor;
     private final Map<UIComponent, Component> restoreLabels = new IdentityHashMap<>();
     private final Map<UIComponent, String> boundFields = new IdentityHashMap<>();
+    private final Map<UIComponent, UiFactory.EntryField> entryFields = new IdentityHashMap<>();
     private final Map<UIComponent, ParentUIComponent> fieldParents = new IdentityHashMap<>();
     private final Map<LabelComponent, Component> changedLabels = new IdentityHashMap<>();
     private final Map<AbstractWidget, Component> changedWidgets = new IdentityHashMap<>();
@@ -76,25 +81,25 @@ final class ItemEditorCategoryController {
         this.modules = modules;
     }
 
-    void bind(
-            FlowLayout tabs,
-            FlowLayout panelHost,
-            ScrollContainer<FlowLayout> panelScroll,
-            LabelComponent selectedCategoryLabel) {
+    void bind(FlowLayout tabs, FlowLayout panelHost, ScrollContainer<FlowLayout> panelScroll, LabelComponent selectedCategoryLabel) {
         this.tabs = tabs;
         this.panelHost = panelHost;
         this.panelScroll = panelScroll;
         this.selectedCategoryLabel = selectedCategoryLabel;
     }
 
-    void refreshCurrentPanel(boolean preserveScroll) {
+    void refreshCurrentPanel() {
+        this.refreshCurrentPanel(ScrollStateUtil.offset(this.panelScroll));
+    }
+
+    void refreshCurrentPanel(double scrollAmount) {
         if (this.panelHost == null || this.panelScroll == null || this.selectedCategoryLabel == null) {
             return;
         }
 
         EditorModule selectedModule = this.screen.selectedModule();
         this.panelScroll.scrollStep(UiFactory.scaledScrollStep(PANEL_SCROLL_STEP_BASE));
-        double scrollAmount = preserveScroll ? ScrollStateUtil.offset(this.panelScroll) : 0;
+        this.displayedPanel = new PanelView(selectedModule.category(), this.screen.changedOnly());
         Component fullCategoryTitle = this.screen.categoryTitle(selectedModule);
         this.selectedCategoryLabel.text(UiFactory.fitToWidth(fullCategoryTitle, this.categoryHeaderTextWidthHint()));
         this.selectedCategoryLabel.tooltip(List.of(fullCategoryTitle));
@@ -113,6 +118,7 @@ final class ItemEditorCategoryController {
         }
         UiFactory.appendFillChild(this.panelHost, panelComponent);
         this.boundFields.clear();
+        this.entryFields.clear();
         this.restoreLabels.clear();
         this.fieldParents.clear();
         if (!this.screen.changedOnly()) this.bindFieldResets(panelComponent);
@@ -148,19 +154,11 @@ final class ItemEditorCategoryController {
         int buttonHeight = UiFactory.scaleProfile().controlHeight();
         for (EditorModule module : this.modules) {
             Component fullTitle = this.screen.categoryTitle(module);
-            ButtonComponent button = UiFactory.scaledTextButton(
-                    this.categoryButtonTitle(module, changes),
-                    BUTTON_TEXT_SCALE_DEFAULT,
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    component -> this.switchModule(module));
+            ButtonComponent button = UiFactory.scaledTextButton(this.categoryButtonTitle(module, changes), BUTTON_TEXT_SCALE_DEFAULT,
+                    UiFactory.ButtonTextPreset.STANDARD, component -> this.switchModule(module));
             button.active(module != selected);
             int shortcut = this.modules.indexOf(module) + 1;
-            button.tooltip(
-                    shortcut <= 9
-                            ? List.of(
-                                    fullTitle,
-                                    Component.literal("Ctrl+" + shortcut).withStyle(ChatFormatting.GRAY))
-                            : List.of(fullTitle));
+            button.tooltip(shortcut <= 9 ? List.of(fullTitle, Component.literal("Ctrl+" + shortcut).withStyle(ChatFormatting.GRAY)) : List.of(fullTitle));
             button.horizontalSizing(Sizing.fill(100));
             button.verticalSizing(Sizing.fixed(buttonHeight));
             button.margins(Insets.of(0, 0, horizontalInset, horizontalInset));
@@ -193,76 +191,55 @@ final class ItemEditorCategoryController {
     List<Target> searchTargets() {
         var results = new LinkedHashMap<List<String>, Target>();
         for (EditorModule module : this.modules) {
-            Target category = new Target(
-                    this.screen.categoryTitle(module).getString(),
-                    module.category().name()
-                            + switch (module.category()) {
-                                case ATTRIBUTES -> " minecraft:attribute_modifiers";
-                                case ENCHANTMENTS -> " minecraft:enchantments minecraft:stored_enchantments";
-                                case BOOK -> " minecraft:written_book_content minecraft:writable_book_content";
-                                default -> "";
-                            },
-                    () -> this.screen.revealSearchTarget(module.category(), ""));
+            Target category = new Target(this.screen.categoryTitle(module).getString(), module.category().name() + switch (module.category()) {
+                case ATTRIBUTES -> " minecraft:attribute_modifiers";
+                case ENCHANTMENTS -> " minecraft:enchantments minecraft:stored_enchantments";
+                case BOOK -> " minecraft:written_book_content minecraft:writable_book_content";
+                default -> "";
+            }, () -> this.screen.revealSearchTarget(module.category(), ""));
             results.put(category.path(), category);
-            module.panelFactory()
-                    .apply(this.screen)
-                    .searchTargets()
-                    .forEach(target -> results.putIfAbsent(
-                            target.path(),
-                            guardSearchTarget(
-                                    target,
-                                    () -> this.prepareTransition(module),
-                                    () -> module.panelFactory()
-                                            .apply(this.screen)
-                                            .searchTargets(),
-                                    () -> this.switchModule(module))));
+            module.panelFactory().apply(this.screen).searchTargets().forEach(target -> results.putIfAbsent(target.path(), guardSearchTarget(target,
+                    () -> this.prepareTransition(module), () -> module.panelFactory().apply(this.screen).searchTargets(), () -> this.switchModule(module))));
         }
         return List.copyOf(results.values());
     }
 
-    static Target guardSearchTarget(
-            Target target, BooleanSupplier guard, Supplier<List<Target>> currentTargets, Runnable missingTarget) {
+    static Target guardSearchTarget(Target target, BooleanSupplier guard, Supplier<List<Target>> currentTargets, Runnable missingTarget) {
         return new Target(target.path(), target.terms(), target.location(), () -> {
             if (!guard.getAsBoolean()) return;
-            currentTargets.get().stream()
-                    .filter(current -> current.path().equals(target.path()))
-                    .findFirst()
-                    .ifPresentOrElse(current -> current.open().run(), missingTarget);
+            currentTargets.get().stream().filter(current -> current.path().equals(target.path())).findFirst().ifPresentOrElse(current -> current.open().run(),
+                    missingTarget);
         });
     }
 
     private boolean prepareTransition(EditorModule module) {
-        return module.category() == EditorCategory.RAW_EDITOR
-                || this.screen.session().prepareStructuredTransition();
+        return module.category() == EditorCategory.RAW_EDITOR || this.screen.session().prepareStructuredTransition();
     }
 
     void revealSearchTarget(EditorCategory category, EditorSearchDialog.Location location) {
-        this.modules.stream()
-                .filter(module -> module.category() == category)
-                .findFirst()
-                .ifPresent(module -> {
-                    boolean currentPage = this.screen.selectedModule() == module;
-                    boolean changesVisible = this.screen.changedOnly();
-                    if (changesVisible) {
-                        this.screen.showAllFields();
-                    }
-                    if (!currentPage && !this.switchModule(module)) return;
-                    if (currentPage) {
-                        this.clearHighlight();
-                        if (changesVisible) {
-                            this.refreshCurrentPanel(true);
-                        }
-                    }
-                    this.searchLocation = location;
-                    if (currentPage && !location.field().isEmpty()) {
-                        UIComponent control = this.panelHost == null ? null : this.findLabel(this.panelHost);
-                        if (control == null || control.height() <= 0) {
-                            this.refreshCurrentPanel(true);
-                            this.screen.requestResponsiveRelayout();
-                        }
-                    }
-                    this.searchTicks = location.field().isEmpty() ? 0 : 20;
-                });
+        this.modules.stream().filter(module -> module.category() == category).findFirst().ifPresent(module -> {
+            boolean currentPage = this.screen.selectedModule() == module;
+            boolean changesVisible = this.screen.changedOnly();
+            if (changesVisible) {
+                this.screen.showAllFields();
+            }
+            if (!currentPage && !this.switchModule(module)) return;
+            if (currentPage) {
+                this.clearHighlight();
+                if (changesVisible) {
+                    this.refreshCurrentPanel();
+                }
+            }
+            this.searchLocation = location;
+            if (currentPage && !location.field().isEmpty()) {
+                UIComponent control = this.panelHost == null ? null : this.findLabel(this.panelHost);
+                if (control == null || control.height() <= 0) {
+                    this.refreshCurrentPanel();
+                    this.screen.requestResponsiveRelayout();
+                }
+            }
+            this.searchTicks = location.field().isEmpty() ? 0 : 20;
+        });
     }
 
     void tickSearch() {
@@ -271,10 +248,8 @@ final class ItemEditorCategoryController {
             this.searchTicks--;
             UIComponent control = this.findLabel(this.panelHost);
             if (control != null && control.height() > 0) {
-                if (control.y() < this.panelScroll.y()
-                        || control.y() + control.height() > this.panelScroll.y() + this.panelScroll.height()) {
-                    this.screen.restorePanelScroll(Math.max(
-                            0, ScrollStateUtil.offset(this.panelScroll) + control.y() - this.panelScroll.y() - 8));
+                if (control.y() < this.panelScroll.y() || control.y() + control.height() > this.panelScroll.y() + this.panelScroll.height()) {
+                    this.screen.restorePanelScroll(Math.max(0, ScrollStateUtil.offset(this.panelScroll) + control.y() - this.panelScroll.y() - 8));
                 }
                 this.highlighted = control;
                 if (control instanceof LabelComponent label) {
@@ -293,22 +268,22 @@ final class ItemEditorCategoryController {
 
     void refreshChangedMarkers(ItemEditorChangeSet changes) {
         this.clearChangedMarkers();
-        if (!this.screen.changedOnly())
-            this.boundFields.forEach((control, key) -> {
-                boolean changed = this.screen.session().fieldChanged(key);
-                Component label = this.restoreLabels.get(control);
-                if (label != null)
-                    control.tooltip(
-                            changed ? List.of(label, ItemEditorText.tr("screen.field.reset.tooltip")) : List.of(label));
-                if (changed) this.markChanged(control);
-            });
+        this.entryFields.forEach((control, field) -> {
+            control.tooltip(field.changed() ? List.of(field.label(), ItemEditorText.tr("screen.field.reset.tooltip")) : List.of(field.label()));
+            if (field.changed()) this.markChanged(control);
+        });
+        if (!this.screen.changedOnly()) this.boundFields.forEach((control, key) -> {
+            boolean changed = this.screen.session().fieldChanged(key);
+            Component label = this.restoreLabels.get(control);
+            if (label != null) control.tooltip(changed ? List.of(label, ItemEditorText.tr("screen.field.reset.tooltip")) : List.of(label));
+            if (changed) this.markChanged(control);
+        });
         if (this.currentPanelTargets.isEmpty() || this.panelHost == null || this.screen.changedOnly()) {
             return;
         }
 
         Set<String> changedTerms = new HashSet<>();
-        for (ItemEditorChangeSet.Change change :
-                changes.forCategory(this.screen.selectedModule().category())) {
+        for (ItemEditorChangeSet.Change change : changes.forCategory(this.screen.selectedModule().category())) {
             changedTerms.add(change.id().equals("itemeditor:count") ? "count" : change.id());
         }
         if (changedTerms.isEmpty()) {
@@ -320,29 +295,39 @@ final class ItemEditorCategoryController {
                 continue;
             }
             UIComponent control = this.findLabel(this.panelHost, target.location());
-            if (control == null || this.boundFields.containsKey(control)) {
+            if (control == null || this.boundFields.containsKey(control) || this.entryFields.containsKey(control)) {
                 continue;
             }
             this.markChanged(control);
             ParentUIComponent parent = this.fieldParents.get(control);
-            if (parent != null)
-                for (UIComponent sibling : parent.children()) {
-                    if (sibling instanceof AbstractWidget && !this.boundFields.containsKey(sibling))
-                        this.markChanged(sibling);
-                }
+            if (parent != null) for (UIComponent sibling : parent.children()) {
+                if (sibling instanceof AbstractWidget && !this.boundFields.containsKey(sibling) && !this.entryFields.containsKey(sibling))
+                    this.markChanged(sibling);
+            }
         }
     }
 
     private void bindFieldResets(UIComponent component) {
-        this.bindFieldResets(component, null);
+        this.bindFieldResets(component, null, null);
     }
 
-    private void bindFieldResets(UIComponent component, String inheritedKey) {
+    private void bindFieldResets(UIComponent component, String inheritedKey, UiFactory.EntryField inheritedEntry) {
+        var entry = UiFactory.entryField(component);
+        if (entry == null) entry = inheritedEntry;
+        if (entry != null && (component instanceof LabelComponent || component instanceof AbstractWidget)) {
+            var field = entry;
+            this.entryFields.put(component, field);
+            component.mouseDown().subscribe((click, doubled) -> {
+                if (click.button() != InputConstants.MOUSE_BUTTON_RIGHT || !this.screen.isDialogClosed()) return false;
+                this.screen.confirmRestore(field.label(), Objects.toString(field.current().get(), ""), Objects.toString(field.original(), ""), field.restore());
+                return true;
+            });
+        }
         String explicitKey = UiFactory.fieldKey(component);
         String childKey = explicitKey != null ? explicitKey : inheritedKey;
         String key = resetKey(component);
         if (key == null) key = childKey;
-        if (key != null) {
+        if (key != null && entry == null) {
             this.boundFields.put(component, key);
             if (component instanceof LabelComponent || component instanceof AbstractWidget) {
                 this.bindFieldReset(component, Component.translatable(ItemEditorFieldReset.labelKey(key)), key);
@@ -351,23 +336,17 @@ final class ItemEditorCategoryController {
         if (component instanceof ParentUIComponent parent) {
             for (UIComponent child : parent.children()) {
                 this.fieldParents.put(child, parent);
-                this.bindFieldResets(child, childKey);
+                this.bindFieldResets(child, childKey, entry);
             }
         }
     }
 
     private void bindFieldReset(UIComponent component, Component label, String key) {
         this.restoreLabels.put(component, label);
-        component.tooltip(
-                this.screen.session().fieldChanged(key)
-                        ? List.of(label, ItemEditorText.tr("screen.field.reset.tooltip"))
-                        : List.of(label));
+        component.tooltip(this.screen.session().fieldChanged(key) ? List.of(label, ItemEditorText.tr("screen.field.reset.tooltip")) : List.of(label));
         component.mouseDown().subscribe((click, doubled) -> {
             if (click.button() != InputConstants.MOUSE_BUTTON_RIGHT || !this.screen.isDialogClosed()) return false;
-            this.screen.confirmRestore(
-                    label,
-                    this.screen.session().fieldValue(key, false),
-                    this.screen.session().fieldValue(key, true),
+            this.screen.confirmRestore(label, this.screen.session().fieldValue(key, false), this.screen.session().fieldValue(key, true),
                     () -> this.screen.session().resetField(key));
             return true;
         });
@@ -377,12 +356,8 @@ final class ItemEditorCategoryController {
         String explicitKey = UiFactory.fieldKey(component);
         if (explicitKey != null) return explicitKey;
         if (component.id() != null && ItemEditorFieldReset.supports(component.id())) return component.id();
-        Component text = component instanceof LabelComponent label
-                ? label.text()
-                : component instanceof AbstractWidget widget ? widget.getMessage() : null;
-        return text != null
-                        && text.getContents() instanceof TranslatableContents translated
-                        && ItemEditorFieldReset.supports(translated.getKey())
+        Component text = component instanceof LabelComponent label ? label.text() : component instanceof AbstractWidget widget ? widget.getMessage() : null;
+        return text != null && text.getContents() instanceof TranslatableContents translated && ItemEditorFieldReset.supports(translated.getKey())
                 ? translated.getKey()
                 : null;
     }
@@ -442,19 +417,15 @@ final class ItemEditorCategoryController {
     private UIComponent findLabel(UIComponent component, boolean anchor, String key) {
         boolean matchesAnchor = anchor || key.equals(component.id()) || key.equals(UiFactory.fieldKey(component));
         switch (component) {
-            case LabelComponent label
-            when matchesAnchor
-                    || label.text().getContents() instanceof TranslatableContents text
-                            && text.getKey().equals(key) -> {
+            case LabelComponent label when matchesAnchor || label.text().getContents() instanceof TranslatableContents text && text.getKey().equals(key) -> {
                 return label;
             }
-            case AbstractWidget widget
-            when matchesAnchor
-                    || widget.getMessage().getContents() instanceof TranslatableContents text
-                            && text.getKey().equals(key) -> {
+            case AbstractWidget widget when matchesAnchor
+                    || widget.getMessage().getContents() instanceof TranslatableContents text && text.getKey().equals(key) -> {
                 return component;
             }
-            default -> {}
+            default -> {
+            }
         }
         if (component instanceof ParentUIComponent parent) {
             for (UIComponent child : parent.children()) {
@@ -473,14 +444,21 @@ final class ItemEditorCategoryController {
 
     private boolean switchModule(EditorModule module) {
         if (!this.prepareTransition(module)) return false;
+        if (this.displayedPanel != null) {
+            this.panelScrollOffsets.put(this.displayedPanel, this.screen.panelScrollOffsetToRemember());
+        }
+        double scrollAmount = this.panelScrollOffsets.getOrDefault(new PanelView(module.category(), this.screen.changedOnly()), 0d);
         this.clearHighlight();
         this.searchTicks = 0;
         this.screen.setSelectedModule(module);
-        if (module.category() != EditorCategory.RAW_EDITOR && this.screen.leaveRawFocusMode()) return true;
-        this.refreshCurrentPanel(false);
+        if (module.category() != EditorCategory.RAW_EDITOR && this.screen.leaveRawFocusMode(scrollAmount)) return true;
+        this.screen.deferPanelScrollRestore(scrollAmount);
+        this.refreshCurrentPanel(scrollAmount);
         this.screen.requestResponsiveRelayout();
         return true;
     }
+
+    private record PanelView(EditorCategory category, boolean changedOnly) {}
 
     boolean hasMeasuredResponsiveWidths() {
         if (this.panelScroll == null || this.panelScroll.width() <= 0) {
@@ -504,8 +482,7 @@ final class ItemEditorCategoryController {
     }
 
     private int categoryHeaderTextWidthHint() {
-        int headerReserve = Math.max(
-                8, UiFactory.scaledPixels(CATEGORY_HEADER_HORIZONTAL_RESERVE_BASE + CATEGORY_HEADER_ACTIONS_WIDTH));
+        int headerReserve = Math.max(8, UiFactory.scaledPixels(CATEGORY_HEADER_HORIZONTAL_RESERVE_BASE + CATEGORY_HEADER_ACTIONS_WIDTH));
         int panelWidth = this.panelScroll == null ? 0 : this.panelScroll.width();
         if (panelWidth > 0) {
             return Math.max(CATEGORY_TEXT_WIDTH_MIN, panelWidth - headerReserve);

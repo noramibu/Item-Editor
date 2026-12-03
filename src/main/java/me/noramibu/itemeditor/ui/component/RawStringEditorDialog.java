@@ -19,7 +19,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
-/** Keeps editable formatting separate from the stored command's whitespace. */
 public final class RawStringEditorDialog {
     private final FlowLayout overlay = DialogUiUtil.overlay();
     private final Deque<Page> pages = new ArrayDeque<>();
@@ -32,8 +31,7 @@ public final class RawStringEditorDialog {
     private boolean focusPending;
     private int generation;
 
-    public RawStringEditorDialog(
-            RawEmbeddedString.Slice slice, String formatted, Consumer<String> apply, Runnable close) {
+    public RawStringEditorDialog(RawEmbeddedString.Slice slice, String formatted, Consumer<String> apply, Runnable close) {
         this.apply = apply;
         this.close = close;
         this.pages.push(new Page(slice, formatted));
@@ -66,49 +64,33 @@ public final class RawStringEditorDialog {
         int width = DialogUiUtil.dialogWidth(900);
         FlowLayout card = DialogUiUtil.dialogCard(width, DialogUiUtil.dialogHeight(560, 220), 4);
         card.child(UiFactory.title(ItemEditorText.tr("raw_editor.string.title", this.pages.size())));
-        ButtonComponent formatted = UiFactory.button(
-                ItemEditorText.tr("raw_editor.string.formatted"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent formatted = UiFactory.button(ItemEditorText.tr("raw_editor.string.formatted"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.showFormatted());
-        ButtonComponent edit = UiFactory.button(
-                ItemEditorText.tr("raw_editor.string.edit"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent edit = UiFactory.button(ItemEditorText.tr("raw_editor.string.edit"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.withDecoded(() -> {
                     page.editing = true;
                     this.show();
                 }));
-        ButtonComponent open = UiFactory.button(
-                ItemEditorText.tr("raw_editor.string.open"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent open = UiFactory.button(ItemEditorText.tr("raw_editor.string.open"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.withDecoded(this::openNestedDecoded));
         open.tooltip(List.of(ItemEditorText.tr("raw_editor.string.tooltip")));
         formatted.active(page.editing);
         edit.active(!page.editing);
         card.child(UiFactory.actionButtonRow(false, formatted, edit, open));
-        card.child(UiFactory.muted(
-                        ItemEditorText.tr(page.editing ? "raw_editor.string.edit_hint" : "raw_editor.string.view_hint"),
-                        width - 32)
+        card.child(UiFactory.muted(ItemEditorText.tr(page.editing ? "raw_editor.string.edit_hint" : "raw_editor.string.view_hint"), width - 32)
                 .horizontalSizing(Sizing.fill(100)));
         this.visible = page.editing ? page.editor : page.preview;
         card.child(this.visible);
         this.status = UiFactory.muted("");
         this.status.horizontalSizing(Sizing.fill(100));
         card.child(this.status);
-        ButtonComponent cancel = UiFactory.negativeButton(
-                ItemEditorText.tr(this.pages.size() > 1 ? "raw_editor.string.back" : "common.cancel"),
-                UiFactory.ButtonTextPreset.COMPACT,
-                button -> this.requestClose());
-        ButtonComponent copy = UiFactory.button(
-                ItemEditorText.tr("common.copy"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        ButtonComponent cancel = UiFactory.negativeButton(ItemEditorText.tr(this.pages.size() > 1 ? "raw_editor.string.back" : "common.cancel"),
+                UiFactory.ButtonTextPreset.COMPACT, button -> this.requestClose());
+        ButtonComponent copy = UiFactory.button(ItemEditorText.tr("common.copy"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> Minecraft.getInstance().keyboardHandler.setClipboard(this.visible.getValue()));
-        copy.tooltip(List.of(
-                ItemEditorText.tr(page.editing ? "raw_editor.string.copy_edit" : "raw_editor.string.copy_view")));
-        ButtonComponent copyOriginal =
-                page.editing ? null : CommandEditorControls.copyOriginalButton(page.editor::getValue);
-        ButtonComponent save = UiFactory.positiveButton(
-                ItemEditorText.tr("raw_editor.string.apply"),
-                UiFactory.ButtonTextPreset.COMPACT,
+        copy.tooltip(List.of(ItemEditorText.tr(page.editing ? "raw_editor.string.copy_edit" : "raw_editor.string.copy_view")));
+        ButtonComponent copyOriginal = page.editing ? null : CommandEditorControls.copyOriginalButton(page.editor::getValue);
+        ButtonComponent save = UiFactory.positiveButton(ItemEditorText.tr("raw_editor.string.apply"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.apply());
         save.active(page.changed());
         page.save = save;
@@ -118,9 +100,7 @@ public final class RawStringEditorDialog {
     }
 
     public void tick() {
-        // Construction and resize happen before the overlay has a parent or focus handler.
-        if (!this.focusPending || this.confirming || !this.overlay.hasParent() || this.visible.focusHandler() == null)
-            return;
+        if (!this.focusPending || this.confirming || !this.overlay.hasParent() || this.visible.focusHandler() == null) return;
         this.visible.focusHandler().focus(this.visible, FocusSource.KEYBOARD_CYCLE);
         this.focusPending = false;
     }
@@ -144,16 +124,14 @@ public final class RawStringEditorDialog {
         Page page = this.pages.peek();
         String source = page.editor.getValue(), display = this.visible.getValue();
         int caret = this.visible.caretIndex(), anchor = this.visible.selectionIndex();
-        this.work(
-                () -> {
-                    var slice = RawEmbeddedString.fromView(source, display, caret, anchor);
-                    if (slice == null) throw new IllegalArgumentException("select");
-                    return new Prepared(slice, RawEmbeddedString.format(slice.value()));
-                },
-                prepared -> {
-                    this.pages.push(new Page(prepared.slice(), prepared.formatted()));
-                    this.show();
-                });
+        this.work(() -> {
+            var slice = RawEmbeddedString.fromView(source, display, caret, anchor);
+            if (slice == null) throw new IllegalArgumentException("select");
+            return new Prepared(slice, RawEmbeddedString.format(slice.value()));
+        }, prepared -> {
+            this.pages.push(new Page(prepared.slice(), prepared.formatted()));
+            this.show();
+        });
     }
 
     private <T> void work(Supplier<T> work, Consumer<T> done) {
@@ -163,18 +141,18 @@ public final class RawStringEditorDialog {
         page.readOnly(true);
         int request = ++this.generation;
         this.status.text(ItemEditorText.tr("raw_editor.loading"));
-        CompletableFuture.supplyAsync(work)
-                .whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
-                    if (request != this.generation || !this.overlay.hasParent()) return;
-                    this.busy = false;
-                    page.readOnly(false);
-                    if (error == null) done.accept(result);
-                    else this.status.text(ItemEditorText.tr("raw_editor.string." + errorKey(error)));
-                }));
+        CompletableFuture.supplyAsync(work).whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
+            if (request != this.generation || !this.overlay.hasParent()) return;
+            this.busy = false;
+            page.readOnly(false);
+            if (error == null) done.accept(result);
+            else this.status.text(ItemEditorText.tr("raw_editor.string." + errorKey(error)));
+        }));
     }
 
     public static String errorKey(Throwable error) {
-        while (error.getCause() != null) error = error.getCause();
+        while (error.getCause() != null)
+            error = error.getCause();
         String key = String.valueOf(error.getMessage());
         return List.of("select", "too_large", "invalid").contains(key) ? key : "invalid";
     }
@@ -211,8 +189,7 @@ public final class RawStringEditorDialog {
         else {
             this.pages.pop();
             Page parent = this.pages.peek();
-            parent.editor.replaceRange(
-                    page.slice.start(), page.slice.end(), page.slice.encoded(page.editor.getValue()));
+            parent.editor.replaceRange(page.slice.start(), page.slice.end(), page.slice.encoded(page.editor.getValue()));
             boolean formatted = !parent.editing;
             parent.editing = true;
             this.show();
@@ -228,13 +205,8 @@ public final class RawStringEditorDialog {
         }
         this.confirming = true;
         this.overlay.clearChildren();
-        this.overlay.child(ConfirmationDialog.create(
-                ItemEditorText.str("dialog.discard.title"),
-                "",
-                ItemEditorText.str("common.discard"),
-                this::back,
-                ItemEditorText.str("common.stay"),
-                this::show));
+        this.overlay.child(ConfirmationDialog.create(ItemEditorText.str("dialog.discard.title"), "", ItemEditorText.str("common.discard"), this::back,
+                ItemEditorText.str("common.stay"), this::show));
     }
 
     private void back() {
@@ -292,8 +264,7 @@ public final class RawStringEditorDialog {
         }
 
         private boolean changed() {
-            return !this.editor.getValue().equals(this.originalDisplay)
-                    || (!this.editing && !this.preview.getValue().equals(this.formatted));
+            return !this.editor.getValue().equals(this.originalDisplay) || (!this.editing && !this.preview.getValue().equals(this.formatted));
         }
     }
 }

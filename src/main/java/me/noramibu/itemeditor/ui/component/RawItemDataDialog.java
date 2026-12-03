@@ -38,8 +38,7 @@ public final class RawItemDataDialog {
     private static final int COLOR_PUNCT = 0xC4B5FD;
     private static final int COLOR_OPERATOR = 0x9CA3AF;
     private static final int COLOR_ROW_TEXT = 0xA9B5C0;
-    private static final Pattern NUMBER_PATTERN =
-            Pattern.compile("[-+]?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?[bBsSlLfFdD]?");
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("[-+]?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?[bBsSlLfFdD]?");
     private static final String PUNCTUATION = "{}[]()";
     private static final String OPERATORS = ":,;=";
     private static final int COMPACT_BUTTON_WIDTH_THRESHOLD = 540;
@@ -61,67 +60,26 @@ public final class RawItemDataDialog {
 
     private RawItemDataDialog() {}
 
-    public static FlowLayout create(
-            String title,
-            String body,
-            List<Line> rawLines,
-            Feedback feedback,
-            Consumer<Feedback> onCopy,
-            Consumer<Feedback> onExportNbt,
-            Consumer<Feedback> onExportJson,
-            Consumer<Feedback> onCopyGiveCommand,
-            Consumer<Feedback> onCopyItemCommand,
+    public static FlowLayout create(String title, String body, List<Line> rawLines, Feedback feedback, Consumer<Feedback> onCopy,
+            Consumer<Feedback> onExportNbt, Consumer<Feedback> onExportJson, Consumer<Feedback> onCopyGiveCommand, Consumer<Feedback> onCopyItemCommand,
             Runnable onClose) {
         Feedback actualFeedback = feedback == null ? new Feedback() : feedback;
-        return create(
-                title,
-                body,
-                rawLines,
-                actualFeedback,
-                COMPACT_BUTTON_ROWS,
-                FOOTER_BUTTON_COUNT,
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("common.copy"), button -> onCopy.accept(actualFeedback)),
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("dialog.raw_data.export_nbt"), button -> onExportNbt.accept(actualFeedback)),
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("dialog.raw_data.export_json"),
-                        button -> onExportJson.accept(actualFeedback)),
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("dialog.raw_data.copy_give_command"),
-                        button -> onCopyGiveCommand.accept(actualFeedback)),
-                new DialogUiUtil.FooterAction(
-                        ItemEditorText.tr("dialog.raw_data.copy_item_command"),
-                        button -> onCopyItemCommand.accept(actualFeedback)),
+        return create(title, body, rawLines, actualFeedback, COMPACT_BUTTON_ROWS, FOOTER_BUTTON_COUNT,
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("common.copy"), button -> onCopy.accept(actualFeedback)),
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.export_nbt"), button -> onExportNbt.accept(actualFeedback)),
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.export_json"), button -> onExportJson.accept(actualFeedback)),
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.copy_give_command"), button -> onCopyGiveCommand.accept(actualFeedback)),
+                new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.copy_item_command"), button -> onCopyItemCommand.accept(actualFeedback)),
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("common.close"), button -> onClose.run()));
     }
 
-    public static FlowLayout createConfirmation(
-            String title,
-            String body,
-            List<Line> rawLines,
-            Component confirmText,
-            Runnable onConfirm,
-            Component cancelText,
+    public static FlowLayout createConfirmation(String title, String body, List<Line> rawLines, Component confirmText, Runnable onConfirm, Component cancelText,
             Runnable onCancel) {
-        return create(
-                title,
-                body,
-                rawLines,
-                null,
-                2,
-                2,
-                new DialogUiUtil.FooterAction(cancelText, button -> onCancel.run()),
+        return create(title, body, rawLines, null, 2, 2, new DialogUiUtil.FooterAction(cancelText, button -> onCancel.run()),
                 new DialogUiUtil.FooterAction(confirmText, button -> onConfirm.run()));
     }
 
-    private static FlowLayout create(
-            String title,
-            String body,
-            List<Line> rawLines,
-            Feedback feedback,
-            int compactButtonRows,
-            int footerButtonCount,
+    private static FlowLayout create(String title, String body, List<Line> rawLines, Feedback feedback, int compactButtonRows, int footerButtonCount,
             DialogUiUtil.FooterAction... footerActions) {
         String safeTitle = safeText(title);
         String safeBody = safeText(body);
@@ -133,30 +91,24 @@ public final class RawItemDataDialog {
         int actualCompactButtonRows = compactButtons
                 ? DialogUiUtil.compactFooterRowCount(dialogWidth, FOOTER_BUTTON_MIN_WIDTH, footerButtonCount)
                 : compactButtonRows;
-        int buttonReserve = DialogUiUtil.buttonRowReserve(
-                compactButtons, actualCompactButtonRows, COMPACT_BUTTON_EXTRA, REGULAR_BUTTON_EXTRA);
-        int headerReserve =
-                UiFactory.scaledPixels(safeBody.isBlank() ? HEADER_RESERVE_EMPTY_BODY : HEADER_RESERVE_WITH_BODY);
+        int buttonReserve = DialogUiUtil.buttonRowReserve(compactButtons, actualCompactButtonRows, COMPACT_BUTTON_EXTRA, REGULAR_BUTTON_EXTRA);
+        int headerReserve = UiFactory.scaledPixels(safeBody.isBlank() ? HEADER_RESERVE_EMPTY_BODY : HEADER_RESERVE_WITH_BODY);
         int statusReserve = feedback == null ? 0 : UiFactory.scaledPixels(STATUS_RESERVE);
-        DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(
-                DATA_HEIGHT, headerReserve + statusReserve + buttonReserve, DATA_MIN_HEIGHT, DIALOG_MIN_HEIGHT);
+        DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(DATA_HEIGHT, headerReserve + statusReserve + buttonReserve, DATA_MIN_HEIGHT,
+                DIALOG_MIN_HEIGHT);
 
         FlowLayout dialog = DialogUiUtil.dialogCard(dialogWidth, sizing.dialogHeight(), DIALOG_GAP);
         dialog.child(UiFactory.title(safeTitle));
         dialog.child(UiFactory.muted(safeBody, bodyTextWidth));
 
         FlowLayout lines = UiFactory.column();
-        int lineNumberDigits = Math.max(
-                LINE_NUMBER_MIN_DIGITS,
-                String.valueOf(Math.max(1, rawLines.size())).length());
+        int lineNumberDigits = Math.max(LINE_NUMBER_MIN_DIGITS, String.valueOf(Math.max(1, rawLines.size())).length());
         int lineIndex = 1;
         for (Line line : rawLines) {
             FlowLayout row = UiFactory.row();
-            row.padding(Insets.of(
-                    ROW_PADDING_TOP_BOTTOM, ROW_PADDING_TOP_BOTTOM, ROW_PADDING_LEFT_RIGHT, ROW_PADDING_LEFT_RIGHT));
+            row.padding(Insets.of(ROW_PADDING_TOP_BOTTOM, ROW_PADDING_TOP_BOTTOM, ROW_PADDING_LEFT_RIGHT, ROW_PADDING_LEFT_RIGHT));
             row.surface(Surface.flat(line.backgroundColor()));
-            row.child(UiFactory.message(renderLine(line, lineIndex, lineNumberDigits), COLOR_ROW_TEXT)
-                    .maxWidth(lineTextWidth));
+            row.child(UiFactory.message(renderLine(line, lineIndex, lineNumberDigits), COLOR_ROW_TEXT).maxWidth(lineTextWidth));
             lines.child(row);
             lineIndex++;
         }
@@ -164,20 +116,13 @@ public final class RawItemDataDialog {
         dialog.child(DialogUiUtil.scrollCard(lines, sizing.contentHeight()));
 
         if (feedback != null) {
-            LabelComponent statusLabel = UiFactory.message(Component.literal(BLANK_RENDERED_TEXT), COLOR_STATUS_EMPTY)
-                    .maxWidth(bodyTextWidth);
+            LabelComponent statusLabel = UiFactory.message(Component.literal(BLANK_RENDERED_TEXT), COLOR_STATUS_EMPTY).maxWidth(bodyTextWidth);
             feedback.attach(statusLabel, bodyTextWidth);
             dialog.child(statusLabel);
         }
 
-        FlowLayout buttonRow = DialogUiUtil.footerRowByCount(
-                dialogWidth,
-                compactButtons,
-                FOOTER_BUTTON_MIN_WIDTH,
-                FOOTER_BUTTON_MAX_WIDTH,
-                Math.max(1, footerButtonCount),
-                FOOTER_BUTTON_ROW_RESERVE,
-                footerActions);
+        FlowLayout buttonRow = DialogUiUtil.footerRowByCount(dialogWidth, compactButtons, FOOTER_BUTTON_MIN_WIDTH, FOOTER_BUTTON_MAX_WIDTH,
+                Math.max(1, footerButtonCount), FOOTER_BUTTON_ROW_RESERVE, footerActions);
 
         dialog.child(buttonRow);
         overlay.child(dialog);
@@ -220,8 +165,7 @@ public final class RawItemDataDialog {
                 while (next < line.length() && Character.isWhitespace(line.charAt(next))) {
                     next++;
                 }
-                output.append(
-                        Component.literal(line.substring(index, next)).withStyle(style -> style.withColor(COLOR_TEXT)));
+                output.append(Component.literal(line.substring(index, next)).withStyle(style -> style.withColor(COLOR_TEXT)));
                 index = next;
                 continue;
             }
@@ -247,14 +191,12 @@ public final class RawItemDataDialog {
             }
 
             if (PUNCTUATION.indexOf(current) >= 0) {
-                output.append(
-                        Component.literal(String.valueOf(current)).withStyle(style -> style.withColor(COLOR_PUNCT)));
+                output.append(Component.literal(String.valueOf(current)).withStyle(style -> style.withColor(COLOR_PUNCT)));
                 index++;
                 continue;
             }
             if (OPERATORS.indexOf(current) >= 0) {
-                output.append(
-                        Component.literal(String.valueOf(current)).withStyle(style -> style.withColor(COLOR_OPERATOR)));
+                output.append(Component.literal(String.valueOf(current)).withStyle(style -> style.withColor(COLOR_OPERATOR)));
                 index++;
                 continue;
             }
@@ -358,12 +300,7 @@ public final class RawItemDataDialog {
         }
         for (int i = 0; i < token.length(); i++) {
             char value = token.charAt(i);
-            if (Character.isLetterOrDigit(value)
-                    || value == ':'
-                    || value == '_'
-                    || value == '/'
-                    || value == '.'
-                    || value == '-') {
+            if (Character.isLetterOrDigit(value) || value == ':' || value == '_' || value == '/' || value == '.' || value == '-') {
                 continue;
             }
             return false;
@@ -376,11 +313,7 @@ public final class RawItemDataDialog {
     }
 
     private static boolean isWordChar(char value) {
-        return !Character.isWhitespace(value)
-                && PUNCTUATION.indexOf(value) < 0
-                && OPERATORS.indexOf(value) < 0
-                && value != '"'
-                && value != '\'';
+        return !Character.isWhitespace(value) && PUNCTUATION.indexOf(value) < 0 && OPERATORS.indexOf(value) < 0 && value != '"' && value != '\'';
     }
 
     public record Line(String text, int backgroundColor) {}
