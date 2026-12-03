@@ -47,17 +47,9 @@ public final class ImportedItemsScreen extends ContainerScreen {
         this(minecraft, returnScreen, importedItems, rows, new SimpleContainer(rows * COLUMNS), requireInventory());
     }
 
-    private ImportedItemsScreen(
-            Minecraft minecraft,
-            Screen returnScreen,
-            List<ItemStack> importedItems,
-            int rows,
-            SimpleContainer container,
+    private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, List<ItemStack> importedItems, int rows, SimpleContainer container,
             Inventory inventory) {
-        super(
-                new ChestMenu(UiFactory.chestMenuType(rows), 0, inventory, container, rows),
-                inventory,
-                ItemEditorText.tr("imported_items.title"));
+        super(new ChestMenu(UiFactory.chestMenuType(rows), 0, inventory, container, rows), inventory, ItemEditorText.tr("imported_items.title"));
         this.minecraft = minecraft;
         this.returnScreen = returnScreen;
         this.importedItems = importedItems;
@@ -76,23 +68,17 @@ public final class ImportedItemsScreen extends ContainerScreen {
         int y = Math.max(4, this.topPos - BUTTON_HEIGHT - BUTTON_GAP);
         int nextX = this.leftPos + this.imageWidth - BUTTON_WIDTH;
         int prevX = nextX - BUTTON_WIDTH - BUTTON_GAP;
-        this.addRenderableWidget(Button.builder(ItemEditorText.tr("common.prev"), button -> this.changePage(-1))
-                .bounds(prevX, y, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .build());
-        this.addRenderableWidget(Button.builder(ItemEditorText.tr("common.next"), button -> this.changePage(1))
-                .bounds(nextX, y, BUTTON_WIDTH, BUTTON_HEIGHT)
-                .build());
+        this.addRenderableWidget(
+                Button.builder(ItemEditorText.tr("common.prev"), button -> this.changePage(-1)).bounds(prevX, y, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+        this.addRenderableWidget(
+                Button.builder(ItemEditorText.tr("common.next"), button -> this.changePage(1)).bounds(nextX, y, BUTTON_WIDTH, BUTTON_HEIGHT).build());
     }
 
     @Override
     public void extractBackground(@NotNull GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         super.extractBackground(context, mouseX, mouseY, delta);
-        context.text(
-                this.font,
-                ItemEditorText.tr("imported_items.page", this.page + 1, this.maxPage() + 1, this.importedItems.size()),
-                this.leftPos + 8,
-                this.topPos + 6,
-                0xD5DEE8);
+        context.text(this.font, ItemEditorText.tr("imported_items.page", this.page + 1, this.maxPage() + 1, this.importedItems.size()), this.leftPos + 8,
+                this.topPos + 6, 0xD5DEE8);
     }
 
     @Override
@@ -121,8 +107,7 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     private void openEditor(ItemStack stack) {
-        this.minecraft.setScreen(new ItemEditorScreen(
-                new ItemEditorSession(this.minecraft, stack.copy(), ItemEditorSessionOrigin.IMPORTED)));
+        this.minecraft.setScreen(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack.copy(), ItemEditorSessionOrigin.IMPORTED)));
     }
 
     private void changePage(int delta) {
@@ -133,11 +118,7 @@ public final class ImportedItemsScreen extends ContainerScreen {
     private void fillPage() {
         for (int slot = 0; slot < this.pageSize; slot++) {
             int itemIndex = this.page * this.pageSize + slot;
-            this.container.setItem(
-                    slot,
-                    itemIndex < this.importedItems.size()
-                            ? this.importedItems.get(itemIndex).copy()
-                            : ItemStack.EMPTY);
+            this.container.setItem(slot, itemIndex < this.importedItems.size() ? this.importedItems.get(itemIndex).copy() : ItemStack.EMPTY);
         }
         this.container.setChanged();
         this.menu.broadcastChanges();
@@ -147,10 +128,7 @@ public final class ImportedItemsScreen extends ContainerScreen {
         if (importedItems == null) {
             return List.of();
         }
-        return importedItems.stream()
-                .filter(stack -> stack != null && !stack.isEmpty())
-                .map(ItemStack::copy)
-                .toList();
+        return importedItems.stream().filter(stack -> stack != null && !stack.isEmpty()).map(ItemStack::copy).toList();
     }
 
     private static ImportedItemsData screenData(List<ItemStack> importedItems) {

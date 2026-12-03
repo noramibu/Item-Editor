@@ -11,8 +11,6 @@ public record ValidationMessage(Severity severity, String message) {
     }
 
     public enum Severity {
-        ERROR,
-        WARNING,
-        INFO
+        ERROR, WARNING, INFO
     }
 }

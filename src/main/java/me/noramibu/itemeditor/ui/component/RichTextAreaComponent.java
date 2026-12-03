@@ -62,8 +62,8 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     private int backgroundColor = 0xCC111722;
     private int borderColor = 0xFF445066;
     private double horizontalScrollAmount;
-    private List<RichTextLayoutUtil.LineLayout> displayLines =
-            List.of(new RichTextLayoutUtil.LineLayout(0, 0, Component.empty(), new int[] {0}, new float[] {0f}));
+    private List<RichTextLayoutUtil.LineLayout> displayLines = List
+            .of(new RichTextLayoutUtil.LineLayout(0, 0, Component.empty(), new int[]{0}, new float[]{0f}));
     private int maxLineWidth;
     private List<RichTextLayoutUtil.EventOverlayRange> eventOverlayRanges = List.of();
     private RichTextLayoutUtil.LogicalMetrics logicalMetrics = new RichTextLayoutUtil.LogicalMetrics(0, 0);
@@ -166,8 +166,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         return this;
     }
 
-    public RichTextAreaComponent palette(
-            int defaultTextColor, int placeholderColor, int selectionColor, int caretColor) {
+    public RichTextAreaComponent palette(int defaultTextColor, int placeholderColor, int selectionColor, int caretColor) {
         this.defaultTextColor = this.ensureVisibleAlpha(defaultTextColor);
         this.placeholderColor = this.ensureVisibleAlpha(placeholderColor);
         this.selectionColor = this.ensureVisibleAlpha(selectionColor);
@@ -306,16 +305,11 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         HistoryState before = this.captureHistoryState();
         UnifiedColorPickerDialog.PaintLayer text = colors.text();
         UnifiedColorPickerDialog.PaintLayer shadow = colors.shadow();
-        if (!selection.hasSelection()
-                && (!colors.textChanged() || text.mode() == UnifiedColorPickerDialog.PaintMode.COLOR)
-                && (!colors.shadowChanged()
-                        || !colors.shadowEnabled()
-                        || shadow.mode() == UnifiedColorPickerDialog.PaintMode.COLOR)) {
-            if (colors.textChanged())
-                this.pendingStyle = this.pendingStyle.withColor(text.colors().getFirst());
+        if (!selection.hasSelection() && (!colors.textChanged() || text.mode() == UnifiedColorPickerDialog.PaintMode.COLOR)
+                && (!colors.shadowChanged() || !colors.shadowEnabled() || shadow.mode() == UnifiedColorPickerDialog.PaintMode.COLOR)) {
+            if (colors.textChanged()) this.pendingStyle = this.pendingStyle.withColor(text.colors().getFirst());
             if (colors.shadowChanged()) {
-                this.pendingStyle = this.pendingStyle.withShadowColor(
-                        colors.shadowEnabled() ? shadow.colors().getFirst() | 0xFF000000 : null);
+                this.pendingStyle = this.pendingStyle.withShadowColor(colors.shadowEnabled() ? shadow.colors().getFirst() | 0xFF000000 : null);
             }
             this.pendingStylePinned = true;
             this.recordUndo(before);
@@ -329,8 +323,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             if (text.mode() == UnifiedColorPickerDialog.PaintMode.GRADIENT) {
                 updated.applyGradient(start, end, text.colors());
             } else {
-                updated.applyStyle(
-                        start, end, style -> style.withColor(text.colors().getFirst()));
+                updated.applyStyle(start, end, style -> style.withColor(text.colors().getFirst()));
             }
         }
         if (colors.shadowChanged()) {
@@ -339,10 +332,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             } else if (shadow.mode() == UnifiedColorPickerDialog.PaintMode.GRADIENT) {
                 updated.applyShadowGradient(start, end, shadow.colors());
             } else {
-                updated.applyStyle(
-                        start,
-                        end,
-                        style -> style.withShadowColor(shadow.colors().getFirst() | 0xFF000000));
+                updated.applyStyle(start, end, style -> style.withShadowColor(shadow.colors().getFirst() | 0xFF000000));
             }
         }
         String rejection = this.validator.apply(updated);
@@ -467,10 +457,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
 
     @Override
     public boolean mouseClicked(@NotNull MouseButtonEvent click, boolean doubled) {
-        if (!this.active
-                || !this.visible
-                || click.button() != InputConstants.MOUSE_BUTTON_LEFT
-                || !this.isMouseOver(click.x(), click.y())) {
+        if (!this.active || !this.visible || click.button() != InputConstants.MOUSE_BUTTON_LEFT || !this.isMouseOver(click.x(), click.y())) {
             if (!this.isMouseOver(click.x(), click.y())) {
                 this.setFocused(false);
             }
@@ -630,39 +617,14 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
                     }
 
                     if (selection.hasSelection()) {
-                        this.renderer.renderSelection(
-                                context,
-                                line,
-                                baseX,
-                                lineY,
-                                selection.start(),
-                                selection.end(),
-                                this.selectionColor,
-                                sourceText,
-                                this.renderStructuredEvents,
-                                this.renderStructuredObjects);
+                        this.renderer.renderSelection(context, line, baseX, lineY, selection.start(), selection.end(), this.selectionColor, sourceText,
+                                this.renderStructuredEvents, this.renderStructuredObjects);
                     }
 
-                    this.renderer.renderLine(
-                            context,
-                            this.document,
-                            line,
-                            baseX,
-                            lineY,
-                            this.defaultTextColor,
-                            clipLeft,
-                            clipRight,
-                            this.renderStructuredEvents,
-                            this.renderStructuredObjects,
-                            this.bookMode,
-                            this.eventOverlayRanges);
+                    this.renderer.renderLine(context, this.document, line, baseX, lineY, this.defaultTextColor, clipLeft, clipRight,
+                            this.renderStructuredEvents, this.renderStructuredObjects, this.bookMode, this.eventOverlayRanges);
                     if (this.showSoftWrapMarkers && this.isSoftWrappedLine(lineIndex)) {
-                        this.renderer.renderPlaceholder(
-                                context,
-                                "↩",
-                                baseX + Math.max(0, Math.round(line.xForPosition(line.end())) - 4),
-                                lineY,
-                                0xA08A5E);
+                        this.renderer.renderPlaceholder(context, "↩", baseX + Math.max(0, Math.round(line.xForPosition(line.end())) - 4), lineY, 0xA08A5E);
                     }
                 }
             }
@@ -673,15 +635,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
                 RichTextLayoutUtil.LineLayout line = this.displayLines.get(lineIndex);
                 int lineY = baseY + lineIndex * LINE_HEIGHT;
                 if (this.withinTextViewportTopBottom(lineY, lineY + LINE_HEIGHT)) {
-                    this.renderer.renderCaret(
-                            context,
-                            line,
-                            baseX,
-                            lineY,
-                            cursor,
-                            this.caretColor,
-                            this.document.plainText(),
-                            this.renderStructuredEvents,
+                    this.renderer.renderCaret(context, line, baseX, lineY, cursor, this.caretColor, this.document.plainText(), this.renderStructuredEvents,
                             this.renderStructuredObjects);
                 }
             }
@@ -728,8 +682,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         int baseY = this.getInnerTop();
         int innerWidth = this.innerContentWidth();
         int visibleHeight = this.getHeight() - this.totalInnerPadding();
-        this.renderer.renderChrome(
-                context, baseX, baseY, innerWidth, visibleHeight, this.backgroundColor, this.borderColor);
+        this.renderer.renderChrome(context, baseX, baseY, innerWidth, visibleHeight, this.backgroundColor, this.borderColor);
     }
 
     @Override
@@ -783,8 +736,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             return;
         }
 
-        RichTextDocument updated = this.inputController.applyStyle(
-                this.document, selection.start(), selection.end(), transformer, this.defaultInsertionStyle);
+        RichTextDocument updated = this.inputController.applyStyle(this.document, selection.start(), selection.end(), transformer, this.defaultInsertionStyle);
         String rejection = this.validator.apply(updated);
         if (rejection != null) {
             this.rejectionHandler.accept(rejection);
@@ -816,22 +768,19 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             return true;
         }
 
-        RichTextInputController.TextChangeResult result = this.inputController.updateDocumentFromPlainTextChange(
-                beforeDocument, beforeText, afterText, insertionStyle, this.defaultInsertionStyle);
+        RichTextInputController.TextChangeResult result = this.inputController.updateDocumentFromPlainTextChange(beforeDocument, beforeText, afterText,
+                insertionStyle, this.defaultInsertionStyle);
         RichTextDocument updated = result.document();
         String rejection = this.validator.apply(updated);
         if (rejection != null) {
-            this.restoreTextState(
-                    beforeDocument, beforeText, beforeSelection.cursor(), beforeSelection.selectionCursor());
+            this.restoreTextState(beforeDocument, beforeText, beforeSelection.cursor(), beforeSelection.selectionCursor());
             this.rejectionHandler.accept(rejection);
             return true;
         }
 
         this.document = updated;
         if (result.cursorOverride() >= 0 || !updated.plainText().equals(afterText)) {
-            int cursor = result.cursorOverride() >= 0
-                    ? result.cursorOverride()
-                    : Math.min(this.editBox.cursor(), updated.length());
+            int cursor = result.cursorOverride() >= 0 ? result.cursorOverride() : Math.min(this.editBox.cursor(), updated.length());
             this.applyPlainTextState(updated.plainText(), cursor, cursor);
         }
         if (result.pendingStyleOverride() == null) {
@@ -854,8 +803,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         }
         HistoryState before = this.captureHistoryState();
 
-        RichTextInputController.TextTransformResult result =
-                this.inputController.transformSelectionOrAll(previous, this.currentSelection(), transformer);
+        RichTextInputController.TextTransformResult result = this.inputController.transformSelectionOrAll(previous, this.currentSelection(), transformer);
         String rejection = this.validator.apply(result.document());
         if (rejection != null) {
             this.rejectionHandler.accept(rejection);
@@ -900,9 +848,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     private void ensureLayoutCurrent() {
         int measuredContentWidth = this.textViewportWidth();
         int measuredViewportHeight = this.measuredTextViewportHeight();
-        if (!this.layoutDirty
-                && (measuredContentWidth != this.committedLayoutContentWidth
-                        || measuredViewportHeight != this.committedLayoutViewportHeight)) {
+        if (!this.layoutDirty && (measuredContentWidth != this.committedLayoutContentWidth || measuredViewportHeight != this.committedLayoutViewportHeight)) {
             this.layoutDirty = true;
         }
         if (!this.layoutDirty) {
@@ -924,20 +870,14 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         this.renderer.invalidate();
         this.displayLines = this.bookMode && this.renderStructuredEvents && this.renderStructuredObjects
                 ? RichTextLayoutUtil.layoutBookDocument(this.document, this.font, displayWrapWidth)
-                : RichTextLayoutUtil.layoutDocumentSource(
-                        this.document,
-                        this.font,
-                        displayWrapWidth,
-                        this.renderStructuredEvents,
+                : RichTextLayoutUtil.layoutDocumentSource(this.document, this.font, displayWrapWidth, this.renderStructuredEvents,
                         this.renderStructuredObjects);
         if (this.displayLines.isEmpty()) {
-            this.displayLines = List.of(
-                    new RichTextLayoutUtil.LineLayout(0, 0, Component.empty(), new int[] {0}, new float[] {0f}));
+            this.displayLines = List.of(new RichTextLayoutUtil.LineLayout(0, 0, Component.empty(), new int[]{0}, new float[]{0f}));
         }
 
         this.maxLineWidth = this.computeMaxLineWidth(this.displayLines);
-        this.eventOverlayRanges =
-                this.renderStructuredEvents ? RichTextLayoutUtil.eventOverlayRanges(sourceText) : List.of();
+        this.eventOverlayRanges = this.renderStructuredEvents ? RichTextLayoutUtil.eventOverlayRanges(sourceText) : List.of();
         this.logicalMetrics = RichTextLayoutUtil.logicalMetricsForEventPayload(sourceText);
         this.contentHeight = Math.max(this.displayLines.size() * LINE_HEIGHT, LINE_HEIGHT);
         this.layoutDirty = false;
@@ -952,23 +892,13 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         this.ensureLayoutCurrent();
         int currentIndex = this.indexForCursor(this.editBox.cursor());
         RichTextLayoutUtil.LineLayout currentLine = this.displayLines.get(currentIndex);
-        float desiredX = RichTextLayoutUtil.caretVisualX(
-                this.document.plainText(),
-                currentLine,
-                this.editBox.cursor(),
-                this.renderStructuredEvents,
+        float desiredX = RichTextLayoutUtil.caretVisualX(this.document.plainText(), currentLine, this.editBox.cursor(), this.renderStructuredEvents,
                 this.renderStructuredObjects);
         int targetLineIndex = Math.clamp(currentIndex + offset, 0, Math.max(0, this.displayLines.size() - 1));
         RichTextLayoutUtil.LineLayout targetLine = this.displayLines.get(targetLineIndex);
         this.editBox.setSelecting(selecting);
-        this.editBox.seekCursor(
-                Whence.ABSOLUTE,
-                RichTextLayoutUtil.positionForVisualX(
-                        this.document.plainText(),
-                        targetLine,
-                        desiredX,
-                        this.renderStructuredEvents,
-                        this.renderStructuredObjects));
+        this.editBox.seekCursor(Whence.ABSOLUTE, RichTextLayoutUtil.positionForVisualX(this.document.plainText(), targetLine, desiredX,
+                this.renderStructuredEvents, this.renderStructuredObjects));
         this.afterCursorMove();
     }
 
@@ -1038,12 +968,8 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             this.setScrollAmount(lineBottom - visibleHeight);
         }
 
-        float cursorX = RichTextLayoutUtil.caretVisualX(
-                this.document.plainText(),
-                this.displayLines.get(lineIndex),
-                this.editBox.cursor(),
-                this.renderStructuredEvents,
-                this.renderStructuredObjects);
+        float cursorX = RichTextLayoutUtil.caretVisualX(this.document.plainText(), this.displayLines.get(lineIndex), this.editBox.cursor(),
+                this.renderStructuredEvents, this.renderStructuredObjects);
         int visibleWidth = Math.max(1, this.textViewportWidth() - 2);
         if (cursorX < this.horizontalScrollAmount) {
             this.horizontalScrollAmount = cursorX;
@@ -1054,8 +980,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     }
 
     private int innerContentWidth() {
-        return Math.max(
-                1, this.getWidth() - this.totalInnerPadding() - UiFactory.scrollContentInset(SCROLLBAR_BASE_THICKNESS));
+        return Math.max(1, this.getWidth() - this.totalInnerPadding() - UiFactory.scrollContentInset(SCROLLBAR_BASE_THICKNESS));
     }
 
     private int textViewportLeft() {
@@ -1161,8 +1086,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         int localY = (int) Math.floor(mouseY - this.getInnerTop() + this.scrollAmount());
         int lineIndex = Math.clamp(localY / LINE_HEIGHT, 0, this.displayLines.size() - 1);
         RichTextLayoutUtil.LineLayout line = this.displayLines.get(lineIndex);
-        return RichTextLayoutUtil.positionForVisualX(
-                this.document.plainText(), line, localX, this.renderStructuredEvents, this.renderStructuredObjects);
+        return RichTextLayoutUtil.positionForVisualX(this.document.plainText(), line, localX, this.renderStructuredEvents, this.renderStructuredObjects);
     }
 
     private boolean isInsideEditor(double mouseX, double mouseY) {
@@ -1194,15 +1118,13 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
 
     private double currentGuiMouseX() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth()
-                / (double) minecraft.getWindow().getScreenWidth();
+        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
         return minecraft.mouseHandler.xpos() * scaleX;
     }
 
     private double currentGuiMouseY() {
         Minecraft minecraft = Minecraft.getInstance();
-        double scaleY = (double) minecraft.getWindow().getGuiScaledHeight()
-                / (double) minecraft.getWindow().getScreenHeight();
+        double scaleY = (double) minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight();
         return minecraft.mouseHandler.ypos() * scaleY;
     }
 
@@ -1212,15 +1134,13 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         }
 
         String text = this.document.plainText();
-        RichTextLayoutUtil.SourceRange emptyEventPair =
-                this.emptyEventPairDeletionBoundary(text, this.editBox.cursor(), backward);
+        RichTextLayoutUtil.SourceRange emptyEventPair = this.emptyEventPairDeletionBoundary(text, this.editBox.cursor(), backward);
         if (emptyEventPair.start() < emptyEventPair.end()) {
             this.deleteSourceRange(emptyEventPair.start(), emptyEventPair.end(), emptyEventPair.start());
             return true;
         }
 
-        RichTextLayoutUtil.SourceRange range =
-                this.renderedTokenDeletionBoundary(text, this.editBox.cursor(), backward);
+        RichTextLayoutUtil.SourceRange range = this.renderedTokenDeletionBoundary(text, this.editBox.cursor(), backward);
         if (range.start() >= range.end()) {
             return false;
         }
@@ -1242,7 +1162,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
 
     private RichTextLayoutUtil.SourceRange renderedTokenDeletionBoundary(String text, int cursor, boolean backward) {
         int clamped = Math.clamp(cursor, 0, text.length());
-        for (int index = 0; index < text.length(); ) {
+        for (int index = 0; index < text.length();) {
             int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, index);
             if (tokenLength <= 0) {
                 index += Character.charCount(text.codePointAt(index));
@@ -1298,7 +1218,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
 
     private RichTextLayoutUtil.SourceRange emptyEventPairDeletionBoundary(String text, int cursor, boolean backward) {
         int clamped = Math.clamp(cursor, 0, text.length());
-        for (int index = 0; index < text.length(); ) {
+        for (int index = 0; index < text.length();) {
             int openLength = TextComponentUtil.structuredTokenLengthAt(text, index);
             if (openLength <= 0) {
                 index += Character.charCount(text.codePointAt(index));
@@ -1321,8 +1241,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
             int closeEnd = openEnd + closeLength;
             String closeType = eventCloseType(text, openEnd, closeEnd);
             if (openType.equals(closeType)) {
-                boolean matches =
-                        backward ? clamped > index && clamped <= closeEnd : clamped >= index && clamped < closeEnd;
+                boolean matches = backward ? clamped > index && clamped <= closeEnd : clamped >= index && clamped < closeEnd;
                 if (matches) {
                     return new RichTextLayoutUtil.SourceRange(index, closeEnd);
                 }
@@ -1361,8 +1280,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     }
 
     private boolean isRenderedEventToken(String text, int tokenStart) {
-        return this.renderStructuredEvents
-                && TextComponentUtil.renderableTokenLengthAt(text, tokenStart) > 0
+        return this.renderStructuredEvents && TextComponentUtil.renderableTokenLengthAt(text, tokenStart) > 0
                 && TextComponentUtil.objectTokenLengthAt(text, tokenStart) <= 0;
     }
 
@@ -1388,8 +1306,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     private RichTextLayoutUtil.SourceRange visualWordRangeAtCursor(int cursor) {
         this.ensureLayoutCurrent();
         RichTextLayoutUtil.LineLayout line = this.displayLines.get(this.indexForCursor(cursor));
-        return RichTextLayoutUtil.wordRangeAtVisualPosition(
-                this.document.plainText(), line, cursor, this.renderStructuredEvents, this.renderStructuredObjects);
+        return RichTextLayoutUtil.wordRangeAtVisualPosition(this.document.plainText(), line, cursor, this.renderStructuredEvents, this.renderStructuredObjects);
     }
 
     private RichTextStyle resolveInsertionStyle(int cursor) {
@@ -1410,9 +1327,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         Component selected = this.document.sliceToComponent(selection.start(), selection.end());
         richClipboardPlain = selected.getString();
         RichTextDocument selectionDocument = RichTextDocument.fromComponent(selected);
-        richClipboardMarkup = this.bookMode
-                ? TextComponentUtil.serializeBookDocument(selectionDocument)
-                : selectionDocument.toMarkup();
+        richClipboardMarkup = this.bookMode ? TextComponentUtil.serializeBookDocument(selectionDocument) : selectionDocument.toMarkup();
         Minecraft.getInstance().keyboardHandler.setClipboard(richClipboardPlain);
 
         if (!cutSelection) {
@@ -1442,8 +1357,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     }
 
     private boolean insertRichMarkup(String markup) {
-        RichTextDocument inserted =
-                this.bookMode ? TextComponentUtil.parseBookDocument(markup) : RichTextDocument.fromMarkup(markup);
+        RichTextDocument inserted = this.bookMode ? TextComponentUtil.parseBookDocument(markup) : RichTextDocument.fromMarkup(markup);
         if (inserted.isEmpty()) {
             return false;
         }
@@ -1480,12 +1394,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
     }
 
     private HistoryState captureHistoryState() {
-        return new HistoryState(
-                this.document.copy(),
-                this.editBox.cursor(),
-                this.selectionCursor(),
-                this.pendingStyle,
-                this.pendingStylePinned,
+        return new HistoryState(this.document.copy(), this.editBox.cursor(), this.selectionCursor(), this.pendingStyle, this.pendingStylePinned,
                 this.scrollAmount());
     }
 
@@ -1527,12 +1436,7 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         }
     }
 
-    private record HistoryState(
-            RichTextDocument document,
-            int cursor,
-            int selectionCursor,
-            RichTextStyle pendingStyle,
-            boolean pendingStylePinned,
+    private record HistoryState(RichTextDocument document, int cursor, int selectionCursor, RichTextStyle pendingStyle, boolean pendingStylePinned,
             double scrollAmount) {}
 
     private record ResolvedMouse(double screenX, double screenY) {}

@@ -13,7 +13,6 @@ import io.wispforest.owo.ui.core.Surface;
 import io.wispforest.owo.ui.core.UIComponent;
 import io.wispforest.owo.ui.core.VerticalAlignment;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -24,6 +23,7 @@ import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.editor.text.RichTextLayoutUtil;
 import me.noramibu.itemeditor.ui.component.CompactFieldLayout;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
+import me.noramibu.itemeditor.ui.component.FilteredTextControls;
 import me.noramibu.itemeditor.ui.component.RichTextAreaComponent;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.TextStylingController;
@@ -55,37 +55,26 @@ public final class BookEditorPanel implements EditorPanel {
     private static final int PAGE_LINE_NUMBER_RIGHT_PADDING = 2;
     private static final int PAGE_EDITOR_WRAP_PADDING = 0;
 
-    private static final List<GenerationOption> GENERATION_OPTIONS = List.of(
-            new GenerationOption(0, "book.generation.original"),
-            new GenerationOption(1, "book.generation.copy_of_original"),
-            new GenerationOption(2, "book.generation.copy_of_copy"),
+    private static final List<GenerationOption> GENERATION_OPTIONS = List.of(new GenerationOption(0, "book.generation.original"),
+            new GenerationOption(1, "book.generation.copy_of_original"), new GenerationOption(2, "book.generation.copy_of_copy"),
             new GenerationOption(3, "book.generation.tattered"));
 
     private enum Field {
-        EDITING("book.editing.title", false, ""),
-        OUTPUT(
-                "book.output_written",
-                false,
-                "minecraft:written_book_content minecraft:writable_book_content writtenBook"),
-        METADATA("book.metadata.title", true, "minecraft:written_book_content"),
-        TITLE("book.metadata.title_field", true, "title"),
-        AUTHOR("book.metadata.author_field", true, "author"),
-        GENERATION("book.metadata.generation", true, "generation"),
-        PAGES("book.pages.title", false, "pages"),
-        EDITOR("book.pages.editor", false, "pages text"),
-        RENDER("common.render_objects", false, "uiRenderObjectsInBook"),
-        CURRENT("book.pages.current", false, "selectedPage"),
-        PREV("common.prev", false, "previous page"),
-        NEXT("common.next", false, "next page"),
-        ADD("common.add", false, "add page"),
-        REMOVE("common.remove", false, "remove page"),
-        UP("book.pages.swap_up", false, "move page up"),
-        DOWN("book.pages.swap_down", false, "move page down"),
-        MINIMAP("book.pages.minimap", false, "miniMapScrollOffset page index"),
-        PAGE_COLOR("book.pages.color_title", true, "color shadow"),
-        PAGE_GRADIENT("book.pages.gradient_title", true, "gradient"),
-        META_COLOR("book.metadata.picker.color", true, "color shadow"),
-        META_GRADIENT("book.metadata.picker.gradient", true, "gradient");
+        EDITING("book.editing.title", false, ""), OUTPUT("book.output_written", false,
+                "minecraft:written_book_content minecraft:writable_book_content writtenBook"), METADATA("book.metadata.title", true,
+                        "minecraft:written_book_content"), TITLE("book.metadata.title_field", true, "title"), AUTHOR("book.metadata.author_field", true,
+                                "author"), GENERATION("book.metadata.generation", true, "generation"), PAGES("book.pages.title", false, "pages"), EDITOR(
+                                        "book.pages.editor", false, "pages text"), RENDER("common.render_objects", false, "uiRenderObjectsInBook"), CURRENT(
+                                                "book.pages.current", false, "selectedPage"), PREV("common.prev", false, "previous page"), NEXT("common.next",
+                                                        false, "next page"), ADD("common.add", false, "add page"), REMOVE("common.remove", false,
+                                                                "remove page"), UP("book.pages.swap_up", false, "move page up"), DOWN("book.pages.swap_down",
+                                                                        false, "move page down"), MINIMAP("book.pages.minimap", false,
+                                                                                "miniMapScrollOffset page index"), PAGE_COLOR("book.pages.color_title", true,
+                                                                                        "color shadow"), PAGE_GRADIENT("book.pages.gradient_title", true,
+                                                                                                "gradient"), META_COLOR("book.metadata.picker.color", true,
+                                                                                                        "color shadow"), META_GRADIENT(
+                                                                                                                "book.metadata.picker.gradient", true,
+                                                                                                                "gradient");
 
         private final DocumentPanelSearch.Label descriptor;
         private final boolean writtenOnly;
@@ -109,9 +98,7 @@ public final class BookEditorPanel implements EditorPanel {
     }
 
     private static StyledTextFieldSection.StylePreset pagePreset(ItemEditorState.BookData book) {
-        return metadataVisible(book)
-                ? StyledTextFieldSection.StylePreset.bookPage()
-                : StyledTextFieldSection.StylePreset.writableBookPage();
+        return metadataVisible(book) ? StyledTextFieldSection.StylePreset.bookPage() : StyledTextFieldSection.StylePreset.writableBookPage();
     }
 
     private static String pageIndexKey(int index) {
@@ -132,53 +119,28 @@ public final class BookEditorPanel implements EditorPanel {
         var category = EditorCategory.BOOK;
         for (Field field : Field.values()) {
             if (field.writtenOnly && !metadataVisible(book)) continue;
-            if (field == Field.META_COLOR
-                    || field == Field.META_GRADIENT
-                    || field == Field.PAGE_COLOR
-                    || field == Field.PAGE_GRADIENT) continue;
+            if (field == Field.META_COLOR || field == Field.META_GRADIENT || field == Field.PAGE_COLOR || field == Field.PAGE_GRADIENT) continue;
             if (field == Field.CURRENT && book.pages.isEmpty()) continue;
-            List<String> parents =
-                    switch (field) {
-                        case EDITING, METADATA, PAGES -> List.of();
-                        case OUTPUT -> List.of(Field.EDITING.text());
-                        case TITLE, AUTHOR, GENERATION -> List.of(Field.METADATA.text());
-                        default -> List.of(Field.PAGES.text());
-                    };
-            Object[] args =
-                    field == Field.CURRENT ? new Object[] {book.selectedPage + 1, book.pages.size()} : new Object[0];
-            targets.add(DocumentPanelSearch.target(
-                    screen,
-                    category,
-                    parents,
-                    field.text(args),
-                    field.descriptor.terms(),
-                    "",
-                    field.descriptor.fullKey(),
+            List<String> parents = switch (field) {
+                case EDITING, METADATA, PAGES -> List.of();
+                case OUTPUT -> List.of(Field.EDITING.text());
+                case TITLE, AUTHOR, GENERATION -> List.of(Field.METADATA.text());
+                default -> List.of(Field.PAGES.text());
+            };
+            Object[] args = field == Field.CURRENT ? new Object[]{book.selectedPage + 1, book.pages.size()} : new Object[0];
+            targets.add(DocumentPanelSearch.target(screen, category, parents, field.text(args), field.descriptor.terms(), "", field.descriptor.fullKey(),
                     () -> {}));
         }
         if (metadataVisible(book)) {
             for (GenerationOption option : GENERATION_OPTIONS) {
-                targets.add(DocumentPanelSearch.target(
-                        screen,
-                        category,
-                        List.of(Field.METADATA.text(), Field.GENERATION.text()),
-                        option.label().getString(),
-                        option.descriptor.terms(),
-                        "",
-                        Field.GENERATION.descriptor.fullKey(),
-                        () -> {}));
+                targets.add(DocumentPanelSearch.target(screen, category, List.of(Field.METADATA.text(), Field.GENERATION.text()), option.label().getString(),
+                        option.descriptor.terms(), "", Field.GENERATION.descriptor.fullKey(), () -> {}));
             }
         }
         for (int index = 0; index < book.pages.size(); index++) {
-            targets.add(DocumentPanelSearch.target(
-                    screen,
-                    category,
-                    List.of(Field.PAGES.text(), Field.MINIMAP.text()),
+            targets.add(DocumentPanelSearch.target(screen, category, List.of(Field.PAGES.text(), Field.MINIMAP.text()),
                     Field.CURRENT.text(index + 1, book.pages.size()),
-                    Field.CURRENT.descriptor.terms() + " " + Field.MINIMAP.descriptor.terms() + " " + (index + 1),
-                    "",
-                    pageIndexKey(index),
-                    () -> {}));
+                    Field.CURRENT.descriptor.terms() + " " + Field.MINIMAP.descriptor.terms() + " " + (index + 1), "", pageIndexKey(index), () -> {}));
         }
         return List.copyOf(targets);
     }
@@ -194,7 +156,7 @@ public final class BookEditorPanel implements EditorPanel {
         ItemEditorState state = this.screen.session().state();
         ItemEditorState.BookData book = state.book;
         if (book.pages.isEmpty()) {
-            book.pages.add("");
+            book.addPage(0, "", null, -1);
         }
         book.selectedPage = Math.clamp(book.selectedPage, 0, book.pages.size() - 1);
 
@@ -202,28 +164,15 @@ public final class BookEditorPanel implements EditorPanel {
 
         boolean canConvertWritable = this.screen.session().originalStack().is(Items.WRITABLE_BOOK);
         FlowLayout overview = UiFactory.section(Field.EDITING.label(), Component.empty());
-        var writtenOutputToggle = UiFactory.checkbox(
-                Field.OUTPUT.label(),
-                book.writtenBook,
-                PanelBindings.value(
-                        this.screen,
-                        value -> {
-                            if (!canConvertWritable) {
-                                return;
-                            }
-                            book.writtenBook = value;
-                            if (value
-                                    && book.author.isBlank()
-                                    && this.screen.session().minecraft().player != null) {
-                                book.author = this.screen
-                                        .session()
-                                        .minecraft()
-                                        .player
-                                        .getName()
-                                        .getString();
-                            }
-                        },
-                        this.screen::refreshCurrentPanel));
+        var writtenOutputToggle = UiFactory.checkbox(Field.OUTPUT.label(), book.writtenBook, PanelBindings.value(this.screen, value -> {
+            if (!canConvertWritable) {
+                return;
+            }
+            book.writtenBook = value;
+            if (value && book.author.isBlank() && this.screen.session().minecraft().player != null) {
+                book.author = this.screen.session().minecraft().player.getName().getString();
+            }
+        }, this.screen::refreshCurrentPanel));
         overview.child(writtenOutputToggle);
         if (!state.customName.isBlank()) {
             overview.child(UiFactory.message(ItemEditorText.tr("book.title_hidden_by_name"), 0xFF8A8A));
@@ -235,24 +184,16 @@ public final class BookEditorPanel implements EditorPanel {
 
         if (metadataVisible(book)) {
             FlowLayout metadata = UiFactory.section(Field.METADATA.label(), Component.empty());
-            FlowLayout titleField = this.buildStyledStringField(
-                    Field.TITLE,
-                    book.title,
-                    WrittenBookContent.TITLE_MAX_LENGTH,
-                    true,
-                    PanelBindings.text(this.screen, value -> book.title = value));
-
-            FlowLayout authorField = this.buildStyledStringField(
-                    Field.AUTHOR, book.author, 0, false, PanelBindings.text(this.screen, value -> book.author = value));
-            var generationButton = UiFactory.button(
-                    this.generationLabel(book.generation),
-                    UiFactory.ButtonTextPreset.STANDARD,
-                    button -> this.screen.openDropdown(
-                            button,
-                            GENERATION_OPTIONS,
-                            option -> option.label().getString(),
-                            value -> PanelBindings.mutateRefresh(
-                                    this.screen, () -> book.generation = Integer.toString(value.value()))));
+            FlowLayout titleField = this.buildStyledStringField(Field.TITLE, book.uiFiltered && book.filteredTitle != null ? book.filteredTitle : book.title,
+                    WrittenBookContent.TITLE_MAX_LENGTH, true, PanelBindings.text(this.screen, value -> {
+                        if (book.uiFiltered) book.filteredTitle = value;
+                        else book.title = value;
+                    }));
+            FlowLayout authorField = this.buildStyledStringField(Field.AUTHOR, book.author, 0, false,
+                    PanelBindings.text(this.screen, value -> book.author = value));
+            var generationButton = UiFactory.button(this.generationLabel(book.generation), UiFactory.ButtonTextPreset.STANDARD,
+                    button -> this.screen.openDropdown(button, GENERATION_OPTIONS, option -> option.label().getString(),
+                            value -> PanelBindings.mutateRefresh(this.screen, () -> book.generation = Integer.toString(value.value()))));
             FlowLayout generationField = CompactFieldLayout.selectorRow(Field.GENERATION.label(), generationButton);
 
             if (this.availableContentWidth() >= BOOK_METADATA_WIDE_THRESHOLD) {
@@ -283,30 +224,23 @@ public final class BookEditorPanel implements EditorPanel {
             this.updateBookPageLineNumbers(editorHolder[0], lineNumberLabels);
         };
 
-        StyledTextFieldSection.BoundEditor pageSection = StyledTextFieldSection.create(
-                this.screen,
-                initialDocument,
-                Sizing.fill(100),
-                Sizing.fixed(PAGE_EDITOR_HEIGHT),
-                ItemEditorText.str("book.pages.blank"),
-                pagePreset(book),
-                Field.PAGE_COLOR.label().getString(),
-                Field.PAGE_GRADIENT.label().getString(),
-                "",
-                "",
-                null,
-                document -> this.validatePage(document, book.writtenBook),
+        StyledTextFieldSection.BoundEditor pageSection = StyledTextFieldSection.create(this.screen, initialDocument, Sizing.fill(100),
+                Sizing.fixed(PAGE_EDITOR_HEIGHT), ItemEditorText.str("book.pages.blank"), pagePreset(book), Field.PAGE_COLOR.label().getString(),
+                Field.PAGE_GRADIENT.label().getString(), "", "", null, document -> this.validatePage(document, book.writtenBook),
                 document -> PanelBindings.mutate(this.screen, () -> {
                     this.storePageDocument(book, document);
                     refreshStats.run();
-                }),
-                false,
-                workspaceLayout.editorWidthHint());
+                }), false, workspaceLayout.editorWidthHint());
         editorHolder[0] = pageSection.editor();
-        pageSection
-                .editor()
-                .onViewportChanged()
-                .subscribe(() -> this.updateBookPageLineNumbers(pageSection.editor(), lineNumberLabels));
+        if (book.uiFiltered) {
+            int page = book.selectedPage;
+            int origin = book.pageOrigins.get(page);
+            String original = this.screen.session().originalValue(
+                    stateBefore -> origin >= 0 && origin < stateBefore.book.filteredPages.size() ? stateBefore.book.filteredPages.get(origin) : null);
+            FilteredTextControls.bind(this.screen, pageSection.editor(), Field.EDITOR.label(), () -> book.filteredPages.get(page), original,
+                    value -> book.filteredPages.set(page, value));
+        }
+        pageSection.editor().onViewportChanged().subscribe(() -> this.updateBookPageLineNumbers(pageSection.editor(), lineNumberLabels));
         this.applyBookEditorRenderMode(editorHolder[0], state.uiRenderObjectsInBook);
 
         FlowLayout pageFrame = UiFactory.subCard();
@@ -329,12 +263,15 @@ public final class BookEditorPanel implements EditorPanel {
         pageShell.horizontalAlignment(HorizontalAlignment.CENTER);
         pageShell.horizontalSizing(Sizing.fill(100));
         pageShell.child(pageSection.toolbar().horizontalSizing(Sizing.fill(100)));
-        pageShell.child(UiFactory.checkbox(Field.RENDER.label(), state.uiRenderObjectsInBook, value -> {
+        pageShell.child(FilteredTextControls.mode(UiFactory.checkbox(Field.RENDER.label(), state.uiRenderObjectsInBook, value -> {
             state.uiRenderObjectsInBook = value;
             if (editorHolder[0] != null) {
                 this.applyBookEditorRenderMode(editorHolder[0], value);
                 refreshStats.run();
             }
+        }), book.uiFiltered, value -> {
+            book.uiFiltered = value;
+            this.screen.refreshCurrentPanel();
         }));
         pageShell.child(pageFrame);
         pageShell.child(stats);
@@ -346,7 +283,7 @@ public final class BookEditorPanel implements EditorPanel {
         int controlsWidth = workspaceLayout.controlsWidth();
 
         FlowLayout workspace = stackWorkspace ? UiFactory.column() : UiFactory.row();
-        FlowLayout controls = this.buildPageControls(book, controlsWidth);
+        FlowLayout controls = this.buildPageControls(book);
         FlowLayout miniMap = this.buildPageMiniMap(book, controlsWidth);
         FlowLayout sideColumn = UiFactory.column();
         sideColumn.horizontalSizing(stackWorkspace ? Sizing.fill(100) : Sizing.fixed(controlsWidth));
@@ -361,25 +298,22 @@ public final class BookEditorPanel implements EditorPanel {
         return root;
     }
 
-    private FlowLayout buildPageControls(ItemEditorState.BookData book, int controlsWidth) {
+    private FlowLayout buildPageControls(ItemEditorState.BookData book) {
         FlowLayout controls = UiFactory.subCard();
-        controls.horizontalSizing(Sizing.fixed(controlsWidth));
+        controls.horizontalSizing(Sizing.fill(100));
         controls.gap(2);
-        controls.child(UiFactory.title(Field.CURRENT.label(book.selectedPage + 1, book.pages.size()))
-                .shadow(false));
+        controls.child(UiFactory.title(Field.CURRENT.label(book.selectedPage + 1, book.pages.size())).shadow(false));
 
         ButtonComponent prev = this.actionButton(Field.PREV.label(), button -> this.movePage(book, -1, false));
         ButtonComponent next = this.actionButton(Field.NEXT.label(), button -> this.movePage(book, 1, false));
-        ButtonComponent add = this.actionButton(
-                Field.ADD.label(),
-                button -> PanelBindings.mutateRefresh(this.screen, () -> {
-                    book.pages.add(book.selectedPage + 1, "");
-                    book.selectedPage++;
-                }));
+        ButtonComponent add = this.actionButton(Field.ADD.label(), button -> PanelBindings.mutateRefresh(this.screen, () -> {
+            book.addPage(book.selectedPage + 1, "", null, -1);
+            book.selectedPage++;
+        }));
         ButtonComponent remove = this.actionButton(Field.REMOVE.label(), button -> {
             if (book.pages.size() > 1) {
                 PanelBindings.mutateRefresh(this.screen, () -> {
-                    book.pages.remove(book.selectedPage);
+                    book.removePage(book.selectedPage);
                     book.selectedPage = Math.max(0, book.selectedPage - 1);
                 });
             }
@@ -397,7 +331,7 @@ public final class BookEditorPanel implements EditorPanel {
         if (target < 0 || target >= book.pages.size()) return;
         if (swap) {
             PanelBindings.mutateRefresh(this.screen, () -> {
-                Collections.swap(book.pages, book.selectedPage, target);
+                book.swapPages(book.selectedPage, target);
                 book.selectedPage = target;
             });
         } else {
@@ -408,19 +342,15 @@ public final class BookEditorPanel implements EditorPanel {
 
     private FlowLayout buildPageMiniMap(ItemEditorState.BookData book, int controlsWidth) {
         FlowLayout card = UiFactory.subCard();
-        card.horizontalSizing(Sizing.fixed(controlsWidth));
+        card.horizontalSizing(Sizing.fill(100));
         card.child(UiFactory.title(Field.MINIMAP.label()).shadow(false));
         AtomicReference<ScrollContainer<FlowLayout>> scrollRef = new AtomicReference<>();
-        FlowLayout pageList = this.buildPageIndexGrid(
-                book,
-                () -> {
-                    ScrollContainer<FlowLayout> scroll = scrollRef.get();
-                    return scroll != null ? ScrollStateUtil.offset(scroll) : 0;
-                },
-                controlsWidth);
+        FlowLayout pageList = this.buildPageIndexGrid(book, () -> {
+            ScrollContainer<FlowLayout> scroll = scrollRef.get();
+            return scroll != null ? ScrollStateUtil.offset(scroll) : 0;
+        }, controlsWidth);
 
-        ScrollContainer<FlowLayout> scroll =
-                UIContainers.verticalScroll(Sizing.fill(100), Sizing.fixed(PAGE_MINIMAP_LIST_HEIGHT), pageList);
+        ScrollContainer<FlowLayout> scroll = UIContainers.verticalScroll(Sizing.fill(100), Sizing.fixed(PAGE_MINIMAP_LIST_HEIGHT), pageList);
         scroll.scrollbar(ScrollContainer.Scrollbar.vanillaFlat());
         scroll.scrollbarThiccness(8);
         scroll.scrollStep(10);
@@ -431,8 +361,7 @@ public final class BookEditorPanel implements EditorPanel {
         return card;
     }
 
-    private FlowLayout buildPageIndexGrid(
-            ItemEditorState.BookData book, DoubleSupplier miniMapOffsetSupplier, int controlsWidth) {
+    private FlowLayout buildPageIndexGrid(ItemEditorState.BookData book, DoubleSupplier miniMapOffsetSupplier, int controlsWidth) {
         boolean twoColumns = controlsWidth >= PAGE_MINIMAP_TWO_COLUMN_THRESHOLD;
         FlowLayout pageList = UiFactory.column().gap(2);
         if (!twoColumns) {
@@ -460,19 +389,17 @@ public final class BookEditorPanel implements EditorPanel {
         return pageList;
     }
 
-    private ButtonComponent buildPageIndexButton(
-            ItemEditorState.BookData book, int pageIndex, DoubleSupplier miniMapOffsetSupplier) {
-        ButtonComponent button =
-                UiFactory.button(pageIndexLabel(pageIndex), UiFactory.ButtonTextPreset.STANDARD, component -> {
-                    if (book.selectedPage == pageIndex) {
-                        return;
-                    }
-                    PanelBindings.mutateRefresh(this.screen, () -> {
-                        double offset = miniMapOffsetSupplier.getAsDouble();
-                        book.miniMapScrollOffset = Double.isFinite(offset) ? offset : 0;
-                        book.selectedPage = pageIndex;
-                    });
-                });
+    private ButtonComponent buildPageIndexButton(ItemEditorState.BookData book, int pageIndex, DoubleSupplier miniMapOffsetSupplier) {
+        ButtonComponent button = UiFactory.button(pageIndexLabel(pageIndex), UiFactory.ButtonTextPreset.STANDARD, component -> {
+            if (book.selectedPage == pageIndex) {
+                return;
+            }
+            PanelBindings.mutateRefresh(this.screen, () -> {
+                double offset = miniMapOffsetSupplier.getAsDouble();
+                book.miniMapScrollOffset = Double.isFinite(offset) ? offset : 0;
+                book.selectedPage = pageIndex;
+            });
+        });
         button.active(pageIndex != book.selectedPage);
         button.tooltip(this.pageTooltip(book, pageIndex));
         return button;
@@ -481,7 +408,7 @@ public final class BookEditorPanel implements EditorPanel {
     private List<Component> pageTooltip(ItemEditorState.BookData book, int pageIndex) {
         List<Component> tooltip = new ArrayList<>();
         tooltip.add(Field.CURRENT.label(pageIndex + 1, book.pages.size()));
-        List<Component> lines = this.pagePreviewLines(book.pages.get(pageIndex), book.writtenBook);
+        List<Component> lines = this.pagePreviewLines(book.pageText(pageIndex), book.writtenBook);
         if (lines.isEmpty()) {
             tooltip.add(ItemEditorText.tr("book.pages.blank"));
         } else {
@@ -506,29 +433,23 @@ public final class BookEditorPanel implements EditorPanel {
         return button;
     }
 
-    private FlowLayout buildStyledStringField(
-            Field declaration, String initialValue, int maxLength, boolean paletteOnly, Consumer<String> onChanged) {
+    private FlowLayout buildStyledStringField(Field declaration, String initialValue, int maxLength, boolean paletteOnly, Consumer<String> onChanged) {
         String label = declaration.text();
         FlowLayout field = UiFactory.field(declaration.label(), Component.empty(), UiFactory.column());
         field.id(declaration.descriptor.fullKey());
         FlowLayout content = (FlowLayout) field.children().getLast();
         content.clearChildren();
 
-        StyledTextFieldSection.BoundEditor metadataSection = StyledTextFieldSection.create(
-                this.screen,
-                RichTextDocument.fromMarkup(initialValue),
-                Sizing.fill(100),
-                Sizing.fixed(42),
-                label,
-                StyledTextFieldSection.StylePreset.bookMetadata(paletteOnly),
-                Field.META_COLOR.text(label),
-                Field.META_GRADIENT.text(label),
-                "",
-                "",
-                null,
-                document -> TextStylingController.validateSingleLineLegacy(document, label, maxLength),
+        StyledTextFieldSection.BoundEditor metadataSection = StyledTextFieldSection.create(this.screen, RichTextDocument.fromMarkup(initialValue),
+                Sizing.fill(100), Sizing.fixed(42), label, StyledTextFieldSection.StylePreset.bookMetadata(paletteOnly), Field.META_COLOR.text(label),
+                Field.META_GRADIENT.text(label), "", "", null, document -> TextStylingController.validateSingleLineLegacy(document, label, maxLength),
                 document -> onChanged.accept(TextComponentUtil.toLegacyPaletteString(document.toComponent())));
         metadataSection.editor().lineWrap(false);
+        var book = this.screen.session().state().book;
+        if (declaration == Field.TITLE && book.uiFiltered) {
+            FilteredTextControls.bind(this.screen, metadataSection.editor(), declaration.label(), () -> book.filteredTitle,
+                    this.screen.session().originalValue(state -> state.book.filteredTitle), value -> book.filteredTitle = value);
+        }
 
         FlowLayout editorFrame = UiFactory.subCard();
         editorFrame.padding(Insets.of(5));
@@ -546,41 +467,35 @@ public final class BookEditorPanel implements EditorPanel {
             return ItemEditorText.str("book.pages.max_chars", WritableBookContent.PAGE_EDIT_LENGTH);
         }
 
-        BookPageLayoutUtil.PageMetrics metrics =
-                BookPageLayoutUtil.measure(document, Minecraft.getInstance().font, true);
+        BookPageLayoutUtil.PageMetrics metrics = BookPageLayoutUtil.measure(document, Minecraft.getInstance().font, true);
         if (metrics.overflow()) {
-            return writtenBook
-                    ? ItemEditorText.str("book.pages.full_written")
-                    : ItemEditorText.str("book.pages.full_writable");
+            return writtenBook ? ItemEditorText.str("book.pages.full_written") : ItemEditorText.str("book.pages.full_writable");
         }
 
         return null;
     }
 
     private RichTextDocument documentForPage(ItemEditorState.BookData book) {
-        String page = book.pages.get(book.selectedPage);
+        String page = book.pageText(book.selectedPage);
         return book.writtenBook ? TextComponentUtil.parseBookDocument(page) : RichTextDocument.fromPlainText(page);
     }
 
     private void storePageDocument(ItemEditorState.BookData book, RichTextDocument document) {
-        book.pages.set(
-                book.selectedPage,
-                book.writtenBook ? TextComponentUtil.serializeBookDocument(document) : document.plainText());
+        book.pageText(book.selectedPage, book.writtenBook ? TextComponentUtil.serializeBookDocument(document) : document.plainText());
     }
 
     private void applyBookEditorRenderMode(RichTextAreaComponent editor, boolean renderStructured) {
         double previousScroll = editor.scrollAmount();
         editor.lineWrap(true).lineWrapPadding(PAGE_EDITOR_WRAP_PADDING).showSoftWrapMarkers(true);
         editor.bookMode(true);
-        editor.structuredRenderMode(renderStructured)
-                .lineWrapWidthOverride(renderStructured ? BookPageLayoutUtil.TEXT_WIDTH : -1)
+        editor.structuredRenderMode(renderStructured).lineWrapWidthOverride(renderStructured ? BookPageLayoutUtil.TEXT_WIDTH : -1)
                 .renderStructuredObjects(renderStructured);
         editor.setScrollAmount(previousScroll);
     }
 
     private BookPageLayoutUtil.PageMetrics measureVisiblePageMetrics(RichTextDocument document) {
-        List<RichTextLayoutUtil.LineLayout> logicalLines = RichTextLayoutUtil.layoutBookDocument(
-                document, Minecraft.getInstance().font, BookPageLayoutUtil.TEXT_WIDTH);
+        List<RichTextLayoutUtil.LineLayout> logicalLines = RichTextLayoutUtil.layoutBookDocument(document, Minecraft.getInstance().font,
+                BookPageLayoutUtil.TEXT_WIDTH);
         int totalLines = logicalLines.size();
         boolean overflow = totalLines > BookPageLayoutUtil.MAX_VISIBLE_LINES;
         int visibleCharCount = this.visibleBookCharacterCount(document.plainText());
@@ -600,11 +515,8 @@ public final class BookEditorPanel implements EditorPanel {
             lineSlot.horizontalAlignment(HorizontalAlignment.RIGHT);
             lineSlot.verticalAlignment(VerticalAlignment.TOP);
             lineSlot.padding(Insets.right(UiFactory.scaledPixels(PAGE_LINE_NUMBER_RIGHT_PADDING)));
-            LabelComponent number = new PlainLabelComponent(Component.literal(Integer.toString(line)))
-                    .lineHeight(lineSlotHeight)
-                    .lineSpacing(0)
-                    .color(Color.ofRgb(0xA9B5C0))
-                    .shadow(false);
+            LabelComponent number = new PlainLabelComponent(Component.literal(Integer.toString(line))).lineHeight(lineSlotHeight).lineSpacing(0)
+                    .color(Color.ofRgb(0xA9B5C0)).shadow(false);
             labels.add(number);
             lineSlot.child(number);
             gutter.child(lineSlot);
@@ -633,37 +545,25 @@ public final class BookEditorPanel implements EditorPanel {
     private WorkspaceLayout resolveWorkspaceLayout(int availableContentWidth) {
         int availableWidth = Math.max(1, availableContentWidth);
         int horizontalSafetyGap = UiFactory.scaledPixels(18);
-        boolean stackWorkspace =
-                availableWidth < PAGE_CONTROLS_MIN_WIDTH + PAGE_WORKSPACE_MIN_EDITOR_WIDTH + horizontalSafetyGap;
+        boolean stackWorkspace = availableWidth < PAGE_CONTROLS_MIN_WIDTH + PAGE_WORKSPACE_MIN_EDITOR_WIDTH + horizontalSafetyGap;
 
         int controlsWidth;
         if (stackWorkspace) {
             controlsWidth = Math.max(PAGE_CONTROLS_MIN_WIDTH, availableWidth - UiFactory.scaledPixels(8));
         } else {
             int proportional = (int) Math.round(availableWidth * 0.30d);
-            controlsWidth = Math.max(
-                    PAGE_CONTROLS_IDEAL_WIDTH,
-                    Math.clamp(proportional, PAGE_CONTROLS_MIN_WIDTH, PAGE_CONTROLS_MAX_WIDTH));
+            controlsWidth = Math.max(PAGE_CONTROLS_IDEAL_WIDTH, Math.clamp(proportional, PAGE_CONTROLS_MIN_WIDTH, PAGE_CONTROLS_MAX_WIDTH));
         }
 
-        int editorWidth =
-                stackWorkspace ? availableWidth : Math.max(1, availableWidth - controlsWidth - horizontalSafetyGap);
+        int editorWidth = stackWorkspace ? availableWidth : Math.max(1, availableWidth - controlsWidth - horizontalSafetyGap);
         int toolbarWidthHint = Math.max(120, editorWidth - UiFactory.scaledPixels(22));
         return new WorkspaceLayout(stackWorkspace, controlsWidth, toolbarWidthHint);
     }
 
     private String pageStats(BookPageLayoutUtil.PageMetrics metrics, boolean writtenBook) {
         return writtenBook
-                ? ItemEditorText.str(
-                        "book.pages.stats.written",
-                        metrics.rawLength(),
-                        Math.max(metrics.totalLines(), 1),
-                        BookPageLayoutUtil.MAX_VISIBLE_LINES)
-                : ItemEditorText.str(
-                        "book.pages.stats.writable",
-                        metrics.rawLength(),
-                        WritableBookContent.PAGE_EDIT_LENGTH,
-                        Math.max(metrics.totalLines(), 1),
+                ? ItemEditorText.str("book.pages.stats.written", metrics.rawLength(), Math.max(metrics.totalLines(), 1), BookPageLayoutUtil.MAX_VISIBLE_LINES)
+                : ItemEditorText.str("book.pages.stats.writable", metrics.rawLength(), WritableBookContent.PAGE_EDIT_LENGTH, Math.max(metrics.totalLines(), 1),
                         BookPageLayoutUtil.MAX_VISIBLE_LINES);
     }
 
@@ -675,11 +575,7 @@ public final class BookEditorPanel implements EditorPanel {
             parsedValue = 0;
         }
         final int generationValue = parsedValue;
-        return GENERATION_OPTIONS.stream()
-                .filter(option -> option.value() == generationValue)
-                .findFirst()
-                .orElse(GENERATION_OPTIONS.getFirst())
-                .label();
+        return GENERATION_OPTIONS.stream().filter(option -> option.value() == generationValue).findFirst().orElse(GENERATION_OPTIONS.getFirst()).label();
     }
 
     private int availableContentWidth() {

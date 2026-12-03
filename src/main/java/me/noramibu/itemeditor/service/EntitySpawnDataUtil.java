@@ -16,7 +16,6 @@ import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ItemEditorText;
-import me.noramibu.itemeditor.util.TextComponentCompactor;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.Registry;
@@ -38,6 +37,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
@@ -57,28 +57,19 @@ public final class EntitySpawnDataUtil {
     private EntitySpawnDataUtil() {}
 
     public static CompoundTag toEntityTag(ItemEditorState.EntitySpawnDraft draft, RegistryAccess registries) {
-        return applyEntity(
-                draft,
-                new SpecialDataApplyContext(
-                        ItemStack.EMPTY,
-                        ItemStack.EMPTY,
-                        new ItemEditorState(),
-                        new ItemEditorState(),
-                        registries,
-                        new ArrayList<>()),
+        return applyEntity(draft,
+                new SpecialDataApplyContext(ItemStack.EMPTY, ItemStack.EMPTY, new ItemEditorState(), new ItemEditorState(), registries, new ArrayList<>()),
                 draft.entityId);
     }
 
-    public static void replaceEntity(
-            ItemEditorState.EntitySpawnDraft draft, CompoundTag tag, RegistryAccess registries) {
+    public static void replaceEntity(ItemEditorState.EntitySpawnDraft draft, CompoundTag tag, RegistryAccess registries) {
         draft.entityTagEdits.clear();
         draft.customName = "";
         draft.health = "";
         readEntity(tag, draft, registries);
     }
 
-    static void readEntity(
-            CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
+    static void readEntity(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
         draft.originalEntityTag = entityTag.copy();
         draft.entityId = entityTag.getStringOr("id", "");
         draft.noAi = entityTag.getBooleanOr("NoAI", false);
@@ -88,9 +79,7 @@ public final class EntitySpawnDataUtil {
         draft.invulnerable = entityTag.getBooleanOr("Invulnerable", false);
         draft.persistenceRequired = entityTag.getBooleanOr("PersistenceRequired", false);
         draft.customNameVisible = entityTag.getBooleanOr("CustomNameVisible", false);
-        entityTag
-                .read("CustomName", ComponentSerialization.CODEC)
-                .ifPresent(component -> draft.customName = TextComponentUtil.toMarkup(component));
+        entityTag.read("CustomName", ComponentSerialization.CODEC).ifPresent(component -> draft.customName = TextComponentUtil.toMarkup(component));
         entityTag.getFloat("Health").ifPresent(value -> draft.health = ValidationUtil.trimTrailingZeros(value));
         readEffects(entityTag, draft.effects);
         draft.uiEffectsCollapsed = draft.effects.isEmpty();
@@ -103,8 +92,7 @@ public final class EntitySpawnDataUtil {
         }
         readAttributes(entityTag, draft.attributes, Set.of());
         readEquipment(entityTag, draft.equipment, registryAccess);
-        DropChances dropChances =
-                entityTag.read("drop_chances", DropChances.CODEC).orElse(DropChances.DEFAULT);
+        DropChances dropChances = entityTag.read("drop_chances", DropChances.CODEC).orElse(DropChances.DEFAULT);
         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
             String chance = ValidationUtil.trimTrailingZeros(dropChances.byEquipment(slot));
             draft.equipment.setDropChance(slot, chance);
@@ -112,8 +100,7 @@ public final class EntitySpawnDataUtil {
         draft.equipment.uiCollapsed = draft.equipment.isEmpty();
     }
 
-    static CompoundTag applyEntity(
-            ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context, String fieldLabel) {
+    static CompoundTag applyEntity(ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context, String fieldLabel) {
         CompoundTag result = applyKnownEntity(draft, context, fieldLabel);
         if (result != null && !EntityTagFields.apply(draft, result, context)) {
             return null;
@@ -121,24 +108,19 @@ public final class EntitySpawnDataUtil {
         return result;
     }
 
-    private static CompoundTag applyKnownEntity(
-            ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context, String fieldLabel) {
+    private static CompoundTag applyKnownEntity(ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context, String fieldLabel) {
         CompoundTag entityTag = draft.originalEntityTag.copy();
         String entityIdRaw = draft.entityId == null ? "" : draft.entityId.trim();
         if (entityIdRaw.isBlank()) {
             if (!isEntityDefault(draft)) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
             }
             return null;
         }
 
         Identifier entityId = IdFieldNormalizer.parse(entityIdRaw);
         if (entityId == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(entityId)) {
-            context.messages()
-                    .add(ValidationMessage.error(
-                            ItemEditorText.str("validation.registry_missing", fieldLabel, entityIdRaw)));
+            context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", fieldLabel, entityIdRaw)));
             return null;
         }
 
@@ -163,14 +145,8 @@ public final class EntitySpawnDataUtil {
         if (!supportsStatusEffects(entityId.toString())) {
             return entityTag;
         }
-        if (failedToApplyAttributes(entityTag, draft.attributes, Set.of(), context, fieldLabel)
-                || failedToApplyHealth(
-                        entityTag,
-                        draft.health,
-                        draft.entityId,
-                        0.0F,
-                        context,
-                        fieldLabel + " " + ItemEditorText.str("special.entity.health"))) {
+        if (failedToApplyAttributes(entityTag, draft.attributes, Set.of(), context, fieldLabel) || failedToApplyHealth(entityTag, draft.health, draft.entityId,
+                0.0F, context, fieldLabel + " " + ItemEditorText.str("special.entity.health"))) {
             return null;
         }
         if (failedToApplyEquipment(entityTag, draft.equipment, context, fieldLabel)) {
@@ -189,9 +165,7 @@ public final class EntitySpawnDataUtil {
 
     public static boolean supportsStatusEffects(String rawEntityId) {
         Identifier entityId = IdFieldNormalizer.parse(rawEntityId == null ? "" : rawEntityId);
-        EntityType<?> entityType = entityId == null
-                ? null
-                : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
+        EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         return entityType != null && DefaultAttributes.hasSupplier(entityType);
     }
 
@@ -227,18 +201,20 @@ public final class EntitySpawnDataUtil {
             draft.originalVisible = draft.visible;
             draft.originalShowIcon = draft.showIcon;
             draft.originalTag = effectTag.copy();
+            draft.original = draft.copy();
             effects.add(draft);
         }
     }
 
-    private static boolean applyEffects(
-            CompoundTag entityTag,
-            List<ItemEditorState.PotionEffectDraft> effects,
-            SpecialDataApplyContext context,
+    private static boolean applyEffects(CompoundTag entityTag, List<ItemEditorState.PotionEffectDraft> effects, SpecialDataApplyContext context,
             String fieldLabel) {
         ListTag effectsTag = new ListTag();
         Registry<?> effectRegistry = context.registryAccess().lookupOrThrow(Registries.MOB_EFFECT);
         for (ItemEditorState.PotionEffectDraft draft : effects) {
+            if (!draft.originalTag.isEmpty() && draft.hasSameValues(draft.original)) {
+                effectsTag.add(draft.originalTag.copy());
+                continue;
+            }
             String rawId = draft.effectId == null ? "" : draft.effectId.trim();
             if (rawId.isBlank()) {
                 if (!draft.originalTag.isEmpty()) {
@@ -249,24 +225,13 @@ public final class EntitySpawnDataUtil {
 
             Identifier effectId = IdFieldNormalizer.parse(rawId);
             if (effectId == null || !effectRegistry.containsKey(effectId)) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing",
-                                fieldLabel + " " + ItemEditorText.str("special.entity.effects"),
-                                rawId)));
+                context.messages().add(ValidationMessage
+                        .error(ItemEditorText.str("validation.registry_missing", fieldLabel + " " + ItemEditorText.str("special.entity.effects"), rawId)));
                 return false;
             }
-            Integer duration = ValidationUtil.parseInt(
-                    draft.duration,
-                    ItemEditorText.str("special.potion.duration"),
-                    -1,
-                    Integer.MAX_VALUE,
+            Integer duration = ValidationUtil.parseInt(draft.duration, ItemEditorText.str("special.potion.duration"), -1, Integer.MAX_VALUE,
                     context.messages());
-            Integer amplifier = ValidationUtil.parseInt(
-                    draft.amplifier,
-                    ItemEditorText.str("special.potion.amplifier"),
-                    0,
-                    MobEffectInstance.MAX_AMPLIFIER,
+            Integer amplifier = ValidationUtil.parseInt(draft.amplifier, ItemEditorText.str("special.potion.amplifier"), 0, MobEffectInstance.MAX_AMPLIFIER,
                     context.messages());
             if (duration == null || amplifier == null) {
                 return false;
@@ -293,93 +258,50 @@ public final class EntitySpawnDataUtil {
         return tag.contains(key) ? Boolean.toString(tag.getBooleanOr(key, false)) : "";
     }
 
-    private static void readItemEntityData(
-            CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
+    private static void readItemEntityData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
         var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
-        ItemStack.CODEC
-                .parse(ops, entityTag.getCompoundOrEmpty("Item"))
-                .result()
-                .ifPresent(stack -> {
-                    draft.itemEntityStack = stack;
-                    draft.itemEntityCount = Integer.toString(stack.getCount());
-                });
+        ItemStack.CODEC.parse(ops, entityTag.getCompoundOrEmpty("Item")).result().ifPresent(stack -> {
+            draft.itemEntityStack = stack;
+            draft.itemEntityCount = Integer.toString(stack.getCount());
+        });
         entityTag.getShort("Age").ifPresent(value -> draft.itemEntityAge = Short.toString(value));
         entityTag.getShort("PickupDelay").ifPresent(value -> draft.itemEntityPickupDelay = Short.toString(value));
-        draft.itemEntityOwner =
-                entityTag.read("Owner", UUIDUtil.CODEC).map(UUID::toString).orElse("");
-        draft.itemEntityThrower =
-                entityTag.read("Thrower", UUIDUtil.CODEC).map(UUID::toString).orElse("");
+        draft.itemEntityOwner = entityTag.read("Owner", UUIDUtil.CODEC).map(UUID::toString).orElse("");
+        draft.itemEntityThrower = entityTag.read("Thrower", UUIDUtil.CODEC).map(UUID::toString).orElse("");
     }
 
-    private static boolean applyItemEntityData(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyItemEntityData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         if (draft.itemEntityStack == null || draft.itemEntityStack.isEmpty()) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "preview.validation.component_failed",
-                            fieldLabel + " " + ItemEditorText.str("special.entity.item.stack"))));
+            context.messages().add(ValidationMessage
+                    .error(ItemEditorText.str("preview.validation.component_failed", fieldLabel + " " + ItemEditorText.str("special.entity.item.stack"))));
             return false;
         }
 
-        Integer count = ValidationUtil.parseInt(
-                draft.itemEntityCount, ItemEditorText.str("common.count"), 1, 99, context.messages());
+        Integer count = ValidationUtil.parseInt(draft.itemEntityCount, ItemEditorText.str("common.count"), 1, 99, context.messages());
         if (count == null) {
             return false;
         }
 
         var ops = context.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-        CompoundTag itemTag = ItemStack.CODEC
-                .encodeStart(ops, draft.itemEntityStack.copyWithCount(count))
-                .result()
-                .filter(CompoundTag.class::isInstance)
-                .map(CompoundTag.class::cast)
-                .orElse(null);
+        CompoundTag itemTag = ItemStack.CODEC.encodeStart(ops, draft.itemEntityStack.copyWithCount(count)).result().filter(CompoundTag.class::isInstance)
+                .map(CompoundTag.class::cast).orElse(null);
         if (itemTag == null) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "preview.validation.component_failed",
-                            fieldLabel + " " + ItemEditorText.str("special.entity.item.stack"))));
+            context.messages().add(ValidationMessage
+                    .error(ItemEditorText.str("preview.validation.component_failed", fieldLabel + " " + ItemEditorText.str("special.entity.item.stack"))));
             return false;
         }
         entityTag.put("Item", itemTag);
 
-        return putOptionalShort(
-                        entityTag,
-                        "Health",
-                        draft.health,
-                        ItemEditorText.str("special.entity.health"),
+        return putOptionalShort(entityTag, "Health", draft.health, ItemEditorText.str("special.entity.health"), context.messages())
+                && putOptionalShort(entityTag, "Age", draft.itemEntityAge, ItemEditorText.str("special.bucket.age"), context.messages())
+                && putOptionalShort(entityTag, "PickupDelay", draft.itemEntityPickupDelay, ItemEditorText.str("special.entity.item.pickup_delay"),
                         context.messages())
-                && putOptionalShort(
-                        entityTag,
-                        "Age",
-                        draft.itemEntityAge,
-                        ItemEditorText.str("special.bucket.age"),
-                        context.messages())
-                && putOptionalShort(
-                        entityTag,
-                        "PickupDelay",
-                        draft.itemEntityPickupDelay,
-                        ItemEditorText.str("special.entity.item.pickup_delay"),
-                        context.messages())
-                && putOptionalUuid(
-                        entityTag,
-                        "Owner",
-                        draft.itemEntityOwner,
-                        ItemEditorText.str("special.entity.item.owner"),
-                        context.messages())
-                && putOptionalUuid(
-                        entityTag,
-                        "Thrower",
-                        draft.itemEntityThrower,
-                        ItemEditorText.str("special.entity.item.thrower"),
-                        context.messages());
+                && putOptionalUuid(entityTag, "Owner", draft.itemEntityOwner, ItemEditorText.str("special.entity.item.owner"), context.messages())
+                && putOptionalUuid(entityTag, "Thrower", draft.itemEntityThrower, ItemEditorText.str("special.entity.item.thrower"), context.messages());
     }
 
-    private static boolean putOptionalShort(
-            CompoundTag tag, String key, String rawValue, String fieldLabel, List<ValidationMessage> messages) {
+    private static boolean putOptionalShort(CompoundTag tag, String key, String rawValue, String fieldLabel, List<ValidationMessage> messages) {
         if (rawValue == null || rawValue.isBlank()) {
             tag.remove(key);
             return true;
@@ -392,8 +314,7 @@ public final class EntitySpawnDataUtil {
         return true;
     }
 
-    private static boolean putOptionalUuid(
-            CompoundTag tag, String key, String rawValue, String fieldLabel, List<ValidationMessage> messages) {
+    private static boolean putOptionalUuid(CompoundTag tag, String key, String rawValue, String fieldLabel, List<ValidationMessage> messages) {
         if (rawValue == null || rawValue.isBlank()) {
             tag.remove(key);
             return true;
@@ -407,10 +328,8 @@ public final class EntitySpawnDataUtil {
         }
     }
 
-    private static void readDisplayEntityData(
-            CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
-        Transformation transformation =
-                entityTag.read("transformation", Transformation.EXTENDED_CODEC).orElse(Transformation.IDENTITY);
+    private static void readDisplayEntityData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
+        Transformation transformation = entityTag.read("transformation", Transformation.EXTENDED_CODEC).orElse(Transformation.IDENTITY);
         putVector(draft, "translation", transformation.translation());
         putVector(draft, "scale", transformation.scale());
         putQuaternion(draft, "left_rotation", transformation.leftRotation());
@@ -434,14 +353,14 @@ public final class EntitySpawnDataUtil {
             case "block" -> readBlockDisplayData(entityTag, draft);
             case "item" -> readItemDisplayData(entityTag, draft, registryAccess);
             case "text" -> readTextDisplayData(entityTag, draft);
-            default -> {}
+            default -> {
+            }
         }
     }
 
     private static void readBlockDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft) {
         BlockState state = entityTag.read("block_state", BlockState.CODEC).orElse(Blocks.AIR.defaultBlockState());
-        draft.displayValues.put(
-                "block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        draft.displayValues.put("block", BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
         Map<String, String> properties = new LinkedHashMap<>();
         for (Property<?> property : state.getProperties()) {
             properties.put(property.getName(), propertyValueName(state, property));
@@ -449,25 +368,15 @@ public final class EntitySpawnDataUtil {
         draft.displayValues.put("block_properties", serializeDisplayProperties(properties));
     }
 
-    private static void readItemDisplayData(
-            CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
+    private static void readItemDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
         var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
-        ItemStack.CODEC
-                .parse(ops, entityTag.getCompoundOrEmpty("item"))
-                .result()
-                .ifPresent(stack -> draft.displayItemStack = stack);
-        draft.displayValues.put(
-                "item_display",
-                entityTag
-                        .read("item_display", ItemDisplayContext.CODEC)
-                        .map(ItemDisplayContext::getSerializedName)
-                        .orElse("none"));
+        ItemStack.CODEC.parse(ops, entityTag.getCompoundOrEmpty("item")).result().ifPresent(stack -> draft.displayItemStack = stack);
+        draft.displayValues.put("item_display",
+                entityTag.read("item_display", ItemDisplayContext.CODEC).map(ItemDisplayContext::getSerializedName).orElse("none"));
     }
 
     private static void readTextDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft) {
-        entityTag
-                .read("text", ComponentSerialization.CODEC)
-                .ifPresent(text -> draft.displayValues.put("text", TextComponentUtil.toMarkup(text)));
+        entityTag.read("text", ComponentSerialization.CODEC).ifPresent(text -> draft.displayValues.put("text", TextComponentUtil.toMarkup(text)));
         putDisplayValue(draft, "line_width", entityTag.getIntOr("line_width", 200));
         putDisplayValue(draft, "background", entityTag.getIntOr("background", 1073741824));
         putDisplayValue(draft, "text_opacity", entityTag.getByteOr("text_opacity", (byte) -1));
@@ -477,10 +386,7 @@ public final class EntitySpawnDataUtil {
         draft.displayValues.put("alignment", entityTag.getStringOr("alignment", "center"));
     }
 
-    private static boolean applyDisplayEntityData(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyDisplayEntityData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         String transformLabel = fieldLabel + " " + ItemEditorText.str("special.entity.display.transform");
         Float tx = displayFloat(draft, "translation.x", "0", transformLabel, context);
@@ -497,53 +403,25 @@ public final class EntitySpawnDataUtil {
         Float rry = displayFloat(draft, "right_rotation.y", "0", transformLabel, context);
         Float rrz = displayFloat(draft, "right_rotation.z", "0", transformLabel, context);
         Float rrw = displayFloat(draft, "right_rotation.w", "1", transformLabel, context);
-        if (tx == null
-                || ty == null
-                || tz == null
-                || sx == null
-                || sy == null
-                || sz == null
-                || lrx == null
-                || lry == null
-                || lrz == null
-                || lrw == null
-                || rrx == null
-                || rry == null
-                || rrz == null
-                || rrw == null) {
+        if (tx == null || ty == null || tz == null || sx == null || sy == null || sz == null || lrx == null || lry == null || lrz == null || lrw == null
+                || rrx == null || rry == null || rrz == null || rrw == null) {
             return false;
         }
-        entityTag.store(
-                "transformation",
-                Transformation.EXTENDED_CODEC,
-                new Transformation(
-                        new Vector3f(tx, ty, tz),
-                        new Quaternionf(lrx, lry, lrz, lrw),
-                        new Vector3f(sx, sy, sz),
-                        new Quaternionf(rrx, rry, rrz, rrw)));
+        entityTag.store("transformation", Transformation.EXTENDED_CODEC, new Transformation(new Vector3f(tx, ty, tz), new Quaternionf(lrx, lry, lrz, lrw),
+                new Vector3f(sx, sy, sz), new Quaternionf(rrx, rry, rrz, rrw)));
 
         String renderingLabel = fieldLabel + " " + ItemEditorText.str("special.entity.display.rendering");
-        Integer interpolationDuration = displayInt(
-                draft, "interpolation_duration", "0", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
-        Integer startInterpolation = displayInt(
-                draft, "start_interpolation", "0", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
+        Integer interpolationDuration = displayInt(draft, "interpolation_duration", "0", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
+        Integer startInterpolation = displayInt(draft, "start_interpolation", "0", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
         Integer teleportDuration = displayInt(draft, "teleport_duration", "0", 0, 59, renderingLabel, context);
         Float viewRange = displayFloat(draft, "view_range", "1", renderingLabel, context);
         Float shadowRadius = displayFloat(draft, "shadow_radius", "0", renderingLabel, context);
         Float shadowStrength = displayFloat(draft, "shadow_strength", "1", renderingLabel, context);
         Float width = displayFloat(draft, "width", "0", renderingLabel, context);
         Float height = displayFloat(draft, "height", "0", renderingLabel, context);
-        Integer glowColor = displayInt(
-                draft, "glow_color_override", "-1", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
-        if (interpolationDuration == null
-                || startInterpolation == null
-                || teleportDuration == null
-                || viewRange == null
-                || shadowRadius == null
-                || shadowStrength == null
-                || width == null
-                || height == null
-                || glowColor == null) {
+        Integer glowColor = displayInt(draft, "glow_color_override", "-1", Integer.MIN_VALUE, Integer.MAX_VALUE, renderingLabel, context);
+        if (interpolationDuration == null || startInterpolation == null || teleportDuration == null || viewRange == null || shadowRadius == null
+                || shadowStrength == null || width == null || height == null || glowColor == null) {
             return false;
         }
 
@@ -561,7 +439,7 @@ public final class EntitySpawnDataUtil {
             return false;
         }
 
-        clearDisplaySpecificData(entityTag);
+        clearDisplaySpecificData(entityTag, displayType(draft.entityId).equals("text"));
         return switch (displayType(draft.entityId)) {
             case "block" -> applyBlockDisplayData(entityTag, draft, context, fieldLabel);
             case "item" -> applyItemDisplayData(entityTag, draft, context, fieldLabel);
@@ -570,10 +448,7 @@ public final class EntitySpawnDataUtil {
         };
     }
 
-    private static boolean applyDisplayBrightness(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            String fieldLabel,
+    private static boolean applyDisplayBrightness(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, String fieldLabel,
             SpecialDataApplyContext context) {
         String blockRaw = displayValue(draft, "brightness.block", "");
         String skyRaw = displayValue(draft, "brightness.sky", "");
@@ -590,35 +465,24 @@ public final class EntitySpawnDataUtil {
         return true;
     }
 
-    private static boolean applyBlockDisplayData(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyBlockDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         String rawBlockId = displayValue(draft, "block", "minecraft:air");
         Identifier blockId = IdFieldNormalizer.parse(rawBlockId);
-        Block block = blockId == null
-                ? null
-                : BuiltInRegistries.BLOCK.getOptional(blockId).orElse(null);
+        Block block = blockId == null ? null : BuiltInRegistries.BLOCK.getOptional(blockId).orElse(null);
         if (block == null) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.registry_missing",
-                            fieldLabel + " " + ItemEditorText.str("special.entity.display.block"),
-                            rawBlockId)));
+            context.messages().add(ValidationMessage.error(
+                    ItemEditorText.str("validation.registry_missing", fieldLabel + " " + ItemEditorText.str("special.entity.display.block"), rawBlockId)));
             return false;
         }
 
         BlockState state = block.defaultBlockState();
-        for (Map.Entry<String, String> entry : parseDisplayProperties(displayValue(draft, "block_properties", ""))
-                .entrySet()) {
+        for (Map.Entry<String, String> entry : parseDisplayProperties(displayValue(draft, "block_properties", "")).entrySet()) {
             Property<?> property = block.getStateDefinition().getProperty(entry.getKey());
             state = property == null ? null : setProperty(state, property, entry.getValue());
             if (state == null) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "preview.validation.component_failed",
-                                fieldLabel + " " + ItemEditorText.str("special.entity.display.block_state"))));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed",
+                        fieldLabel + " " + ItemEditorText.str("special.entity.display.block_state"))));
                 return false;
             }
         }
@@ -626,51 +490,35 @@ public final class EntitySpawnDataUtil {
         return true;
     }
 
-    private static boolean applyItemDisplayData(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyItemDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         if (draft.displayItemStack != null && !draft.displayItemStack.isEmpty()) {
-            DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(
-                    context.registryAccess().createSerializationContext(NbtOps.INSTANCE), draft.displayItemStack);
+            DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(context.registryAccess().createSerializationContext(NbtOps.INSTANCE), draft.displayItemStack);
             Tag itemTag = encoded.result().orElse(null);
             if (itemTag == null) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "preview.validation.component_failed",
-                                fieldLabel + " " + ItemEditorText.str("special.entity.display.item"))));
+                context.messages().add(ValidationMessage.error(
+                        ItemEditorText.str("preview.validation.component_failed", fieldLabel + " " + ItemEditorText.str("special.entity.display.item"))));
                 return false;
             }
             entityTag.put("item", itemTag);
         }
         String displayContext = displayValue(draft, "item_display", "none");
-        ItemDisplayContext itemDisplayContext = Arrays.stream(ItemDisplayContext.values())
-                .filter(value -> value.getSerializedName().equals(displayContext))
-                .findFirst()
-                .orElse(ItemDisplayContext.NONE);
+        ItemDisplayContext itemDisplayContext = Arrays.stream(ItemDisplayContext.values()).filter(value -> value.getSerializedName().equals(displayContext))
+                .findFirst().orElse(ItemDisplayContext.NONE);
         entityTag.store("item_display", ItemDisplayContext.CODEC, itemDisplayContext);
         return true;
     }
 
-    private static boolean applyTextDisplayData(
-            CompoundTag entityTag,
-            ItemEditorState.EntitySpawnDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyTextDisplayData(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         String textLabel = fieldLabel + " " + ItemEditorText.str("special.entity.display.text");
-        Integer lineWidth =
-                displayInt(draft, "line_width", "200", Integer.MIN_VALUE, Integer.MAX_VALUE, textLabel, context);
-        Integer background =
-                displayInt(draft, "background", "1073741824", Integer.MIN_VALUE, Integer.MAX_VALUE, textLabel, context);
+        Integer lineWidth = displayInt(draft, "line_width", "200", Integer.MIN_VALUE, Integer.MAX_VALUE, textLabel, context);
+        Integer background = displayInt(draft, "background", "1073741824", Integer.MIN_VALUE, Integer.MAX_VALUE, textLabel, context);
         Integer opacity = displayInt(draft, "text_opacity", "-1", Byte.MIN_VALUE, Byte.MAX_VALUE, textLabel, context);
         if (lineWidth == null || background == null || opacity == null) {
             return false;
         }
-        entityTag.store(
-                "text",
-                ComponentSerialization.CODEC,
-                TextComponentCompactor.compact(TextComponentUtil.parseMarkup(displayValue(draft, "text", ""))));
+        NbtTagUtil.setTextComponentKey(entityTag, "text", displayValue(draft, "text", ""));
         entityTag.putInt("line_width", lineWidth);
         entityTag.putInt("background", background);
         entityTag.putByte("text_opacity", opacity.byteValue());
@@ -681,48 +529,24 @@ public final class EntitySpawnDataUtil {
         return true;
     }
 
-    private static Float displayFloat(
-            ItemEditorState.EntitySpawnDraft draft,
-            String key,
-            String fallback,
-            String fieldLabel,
-            SpecialDataApplyContext context) {
+    private static Float displayFloat(ItemEditorState.EntitySpawnDraft draft, String key, String fallback, String fieldLabel, SpecialDataApplyContext context) {
         Float value = ValidationUtil.parseFloat(displayValue(draft, key, fallback), fieldLabel, context.messages());
         if (value == null || Float.isFinite(value)) {
             return value;
         }
-        context.messages()
-                .add(ValidationMessage.error(
-                        ItemEditorText.str("validation.range", fieldLabel, -Float.MAX_VALUE, Float.MAX_VALUE)));
+        context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.range", fieldLabel, -Float.MAX_VALUE, Float.MAX_VALUE)));
         return null;
     }
 
-    private static Integer displayInt(
-            ItemEditorState.EntitySpawnDraft draft,
-            String key,
-            String fallback,
-            int minimum,
-            int maximum,
-            String fieldLabel,
+    private static Integer displayInt(ItemEditorState.EntitySpawnDraft draft, String key, String fallback, int minimum, int maximum, String fieldLabel,
             SpecialDataApplyContext context) {
-        return ValidationUtil.parseInt(
-                displayValue(draft, key, fallback), fieldLabel, minimum, maximum, context.messages());
+        return ValidationUtil.parseInt(displayValue(draft, key, fallback), fieldLabel, minimum, maximum, context.messages());
     }
 
-    private static void clearDisplaySpecificData(CompoundTag entityTag) {
-        for (String key : List.of(
-                "block_state",
-                "item",
-                "item_display",
-                "text",
-                "line_width",
-                "background",
-                "text_opacity",
-                "shadow",
-                "see_through",
-                "default_background",
-                "alignment")) {
-            entityTag.remove(key);
+    private static void clearDisplaySpecificData(CompoundTag entityTag, boolean preserveText) {
+        for (String key : List.of("block_state", "item", "item_display", "text", "line_width", "background", "text_opacity", "shadow", "see_through",
+                "default_background", "alignment")) {
+            if (!preserveText || !key.equals("text")) entityTag.remove(key);
         }
     }
 
@@ -759,34 +583,25 @@ public final class EntitySpawnDataUtil {
         for (String token : raw.split("[,\\r\\n]+")) {
             int separator = token.indexOf('=');
             if (separator > 0) {
-                properties.put(
-                        token.substring(0, separator).trim(),
-                        token.substring(separator + 1).trim());
+                properties.put(token.substring(0, separator).trim(), token.substring(separator + 1).trim());
             }
         }
         return properties;
     }
 
     public static String serializeDisplayProperties(Map<String, String> properties) {
-        return properties.entrySet().stream()
-                .map(entry -> entry.getKey() + "=" + entry.getValue())
-                .reduce((left, right) -> left + ", " + right)
-                .orElse("");
+        return properties.entrySet().stream().map(entry -> entry.getKey() + "=" + entry.getValue()).reduce((left, right) -> left + ", " + right).orElse("");
     }
 
     private static <T extends Comparable<T>> String propertyValueName(BlockState state, Property<T> property) {
         return property.getName(state.getValue(property));
     }
 
-    private static <T extends Comparable<T>> BlockState setProperty(
-            BlockState state, Property<T> property, String value) {
-        return property.getValue(value)
-                .map(parsed -> state.setValue(property, parsed))
-                .orElse(null);
+    private static <T extends Comparable<T>> BlockState setProperty(BlockState state, Property<T> property, String value) {
+        return property.getValue(value).map(parsed -> state.setValue(property, parsed)).orElse(null);
     }
 
-    static void readEquipment(
-            CompoundTag entityTag, ItemEditorState.EntityEquipmentDraft draft, RegistryAccess registryAccess) {
+    static void readEquipment(CompoundTag entityTag, ItemEditorState.EntityEquipmentDraft draft, RegistryAccess registryAccess) {
         draft.reset();
         CompoundTag equipmentTag = entityTag.getCompoundOrEmpty("equipment");
         var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
@@ -800,10 +615,7 @@ public final class EntitySpawnDataUtil {
         draft.uiCollapsed = draft.isEmpty();
     }
 
-    static boolean failedToApplyEquipment(
-            CompoundTag entityTag,
-            ItemEditorState.EntityEquipmentDraft draft,
-            SpecialDataApplyContext context,
+    static boolean failedToApplyEquipment(CompoundTag entityTag, ItemEditorState.EntityEquipmentDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         CompoundTag equipmentTag = entityTag.getCompoundOrEmpty("equipment").copy();
         var ops = context.registryAccess().createSerializationContext(NbtOps.INSTANCE);
@@ -817,14 +629,9 @@ public final class EntitySpawnDataUtil {
                 continue;
             }
             DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(ops, stack.copyWithCount(1));
-            CompoundTag stackTag = encoded.result()
-                    .filter(CompoundTag.class::isInstance)
-                    .map(CompoundTag.class::cast)
-                    .orElse(null);
+            CompoundTag stackTag = encoded.result().filter(CompoundTag.class::isInstance).map(CompoundTag.class::cast).orElse(null);
             if (stackTag == null) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", fieldLabel)));
                 return true;
             }
             equipmentTag.put(slot.getSerializedName(), stackTag);
@@ -837,19 +644,16 @@ public final class EntitySpawnDataUtil {
         return false;
     }
 
-    static boolean sameEquipment(
-            ItemEditorState.EntityEquipmentDraft current, ItemEditorState.EntityEquipmentDraft baseline) {
+    static boolean sameEquipment(ItemEditorState.EntityEquipmentDraft current, ItemEditorState.EntityEquipmentDraft baseline) {
         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
-            if (!ItemStack.matches(current.stack(slot), baseline.stack(slot))
-                    || !Objects.equals(current.dropChance(slot), baseline.dropChance(slot))) {
+            if (!ItemStack.matches(current.stack(slot), baseline.stack(slot)) || !Objects.equals(current.dropChance(slot), baseline.dropChance(slot))) {
                 return false;
             }
         }
         return true;
     }
 
-    static void readAttributes(
-            CompoundTag entityTag, List<ItemEditorState.EntityAttributeDraft> target, Set<String> excludedIds) {
+    static void readAttributes(CompoundTag entityTag, List<ItemEditorState.EntityAttributeDraft> target, Set<String> excludedIds) {
         target.clear();
         ListTag attributes = entityTag.getListOrEmpty("attributes");
         for (int index = 0; index < attributes.size(); index++) {
@@ -867,20 +671,14 @@ public final class EntitySpawnDataUtil {
         }
     }
 
-    static boolean failedToApplyAttributes(
-            CompoundTag entityTag,
-            List<ItemEditorState.EntityAttributeDraft> drafts,
-            Set<String> preservedIds,
-            SpecialDataApplyContext context,
-            String fieldLabel) {
+    static boolean failedToApplyAttributes(CompoundTag entityTag, List<ItemEditorState.EntityAttributeDraft> drafts, Set<String> preservedIds,
+            SpecialDataApplyContext context, String fieldLabel) {
         ListTag encoded = new ListTag();
         ListTag original = entityTag.getListOrEmpty("attributes");
         for (int index = 0; index < original.size(); index++) {
             CompoundTag attributeTag = original.getCompoundOrEmpty(index);
             String attributeId = attributeTag.getStringOr("id", "");
-            if (attributeId.isBlank()
-                    || attributeTag.getDouble("base").isEmpty()
-                    || preservedIds.contains(attributeId)) {
+            if (attributeId.isBlank() || attributeTag.getDouble("base").isEmpty() || preservedIds.contains(attributeId)) {
                 encoded.add(attributeTag.copy());
             }
         }
@@ -893,9 +691,7 @@ public final class EntitySpawnDataUtil {
             Double baseValue = ValidationUtil.parseDouble(draft.baseValue, attributeField, context.messages());
             if (attributeId == null || baseValue == null) {
                 if (attributeId == null) {
-                    context.messages()
-                            .add(ValidationMessage.error(
-                                    ItemEditorText.str("validation.registry_missing", attributeField, rawId)));
+                    context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", attributeField, rawId)));
                 }
                 return true;
             }
@@ -903,15 +699,11 @@ public final class EntitySpawnDataUtil {
             var holder = registry.get(attributeId).orElse(null);
             if (holder == null) {
                 Double originalBase = draft.originalTag.getDouble("base").orElse(null);
-                if (rawId.equals(draft.originalTag.getStringOr("id", ""))
-                        && originalBase != null
-                        && Double.compare(baseValue, originalBase) == 0) {
+                if (rawId.equals(draft.originalTag.getStringOr("id", "")) && originalBase != null && Double.compare(baseValue, originalBase) == 0) {
                     encoded.add(draft.originalTag.copy());
                     continue;
                 }
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("validation.registry_missing", attributeField, rawId)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", attributeField, rawId)));
                 return true;
             }
 
@@ -919,9 +711,7 @@ public final class EntitySpawnDataUtil {
             double sanitized = attribute.sanitizeValue(baseValue);
             if (!Double.isFinite(baseValue) || Double.compare(baseValue, sanitized) != 0) {
                 context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.range",
-                                attributeField,
+                        .add(ValidationMessage.error(ItemEditorText.str("validation.range", attributeField,
                                 ValidationUtil.trimTrailingZeros(attribute.sanitizeValue(-Double.MAX_VALUE)),
                                 ValidationUtil.trimTrailingZeros(attribute.sanitizeValue(Double.MAX_VALUE)))));
                 return true;
@@ -941,12 +731,7 @@ public final class EntitySpawnDataUtil {
         return false;
     }
 
-    static boolean failedToApplyHealth(
-            CompoundTag entityTag,
-            String rawValue,
-            String entityId,
-            float minimum,
-            SpecialDataApplyContext context,
+    static boolean failedToApplyHealth(CompoundTag entityTag, String rawValue, String entityId, float minimum, SpecialDataApplyContext context,
             String fieldLabel) {
         String raw = rawValue == null ? "" : rawValue.trim();
         if (raw.isBlank()) {
@@ -960,39 +745,22 @@ public final class EntitySpawnDataUtil {
         }
         Double maximum = effectiveMaxHealth(entityTag, context.registryAccess(), entityId);
         if (!Float.isFinite(health) || health < minimum || maximum != null && health > maximum) {
-            context.messages()
-                    .add(ValidationMessage.error(ItemEditorText.str(
-                            "validation.range",
-                            fieldLabel,
-                            ValidationUtil.trimTrailingZeros(minimum),
-                            maximum == null ? Float.MAX_VALUE : ValidationUtil.trimTrailingZeros(maximum))));
+            context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.range", fieldLabel, ValidationUtil.trimTrailingZeros(minimum),
+                    maximum == null ? Float.MAX_VALUE : ValidationUtil.trimTrailingZeros(maximum))));
             return true;
         }
         entityTag.putFloat("Health", health);
         return false;
     }
 
-    static boolean sameAttributes(
-            List<ItemEditorState.EntityAttributeDraft> current, List<ItemEditorState.EntityAttributeDraft> baseline) {
-        if (current.size() != baseline.size()) {
-            return false;
-        }
-        for (int index = 0; index < current.size(); index++) {
-            ItemEditorState.EntityAttributeDraft left = current.get(index);
-            ItemEditorState.EntityAttributeDraft right = baseline.get(index);
-            if (!Objects.equals(left.attributeId, right.attributeId)
-                    || !Objects.equals(left.baseValue, right.baseValue)) {
-                return false;
-            }
-        }
-        return true;
+    static boolean sameAttributes(List<ItemEditorState.EntityAttributeDraft> current, List<ItemEditorState.EntityAttributeDraft> baseline) {
+        return PreviewServiceSupport.sameList(current, baseline,
+                (left, right) -> Objects.equals(left.attributeId, right.attributeId) && Objects.equals(left.baseValue, right.baseValue));
     }
 
     public static Map<String, Double> defaultAttributeValues(RegistryAccess registryAccess, String rawEntityId) {
         Identifier entityId = IdFieldNormalizer.parse(rawEntityId == null ? "" : rawEntityId);
-        EntityType<?> entityType = entityId == null
-                ? null
-                : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
+        EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         if (entityType == null || !DefaultAttributes.hasSupplier(entityType)) {
             return Map.of();
         }
@@ -1000,11 +768,8 @@ public final class EntitySpawnDataUtil {
         AttributeSupplier defaults = defaultAttributes(entityType);
         Registry<Attribute> registry = registryAccess.lookupOrThrow(Registries.ATTRIBUTE);
         Map<String, Double> values = new LinkedHashMap<>();
-        registry.registryKeySet().stream()
-                .sorted(Comparator.comparing(ResourceKey::identifier))
-                .forEach(key -> registry.get(key.identifier())
-                        .filter(defaults::hasAttribute)
-                        .ifPresent(holder -> values.put(key.identifier().toString(), defaults.getBaseValue(holder))));
+        registry.registryKeySet().stream().sorted(Comparator.comparing(ResourceKey::identifier)).forEach(key -> registry.get(key.identifier())
+                .filter(defaults::hasAttribute).ifPresent(holder -> values.put(key.identifier().toString(), defaults.getBaseValue(holder))));
         return values;
     }
 
@@ -1023,29 +788,27 @@ public final class EntitySpawnDataUtil {
         for (int index = 0; index < attributes.size(); index++) {
             CompoundTag attributeTag = attributes.getCompoundOrEmpty(index);
             if (maxHealthId.equals(attributeTag.getStringOr("id", ""))) {
-                return attributeTag.getDouble("base").orElse(null);
+                var packed = AttributeInstance.Packed.CODEC.parse(NbtOps.INSTANCE, attributeTag).result().orElse(null);
+                if (packed == null) return attributeTag.getDouble("base").orElse(null);
+                var instance = new AttributeInstance(packed.attribute(), ignored -> {});
+                instance.apply(packed);
+                return instance.getValue();
             }
         }
         return defaultAttributeValues(registryAccess, entityId).get(maxHealthId);
     }
 
-    private static boolean applyDropChances(
-            CompoundTag entityTag,
-            ItemEditorState.EntityEquipmentDraft draft,
-            SpecialDataApplyContext context,
+    private static boolean applyDropChances(CompoundTag entityTag, ItemEditorState.EntityEquipmentDraft draft, SpecialDataApplyContext context,
             String fieldLabel) {
         Map<EquipmentSlot, Float> values = new EnumMap<>(EquipmentSlot.class);
         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
-            String chanceLabel = fieldLabel + " " + slot.getSerializedName() + " "
-                    + ItemEditorText.str("special.entity.equipment.drop_chance");
+            String chanceLabel = fieldLabel + " " + slot.getSerializedName() + " " + ItemEditorText.str("special.entity.equipment.drop_chance");
             Float chance = ValidationUtil.parseFloat(draft.dropChance(slot), chanceLabel, context.messages());
             if (chance == null) {
                 return false;
             }
             if (!Float.isFinite(chance) || chance < 0.0F) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("validation.range", chanceLabel, 0, Float.MAX_VALUE)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.range", chanceLabel, 0, Float.MAX_VALUE)));
                 return false;
             }
             values.put(slot, chance);
@@ -1061,68 +824,34 @@ public final class EntitySpawnDataUtil {
     }
 
     static boolean sameEntity(ItemEditorState.EntitySpawnDraft current, ItemEditorState.EntitySpawnDraft baseline) {
-        return Objects.equals(current.entityId, baseline.entityId)
-                && Objects.equals(current.entityTagEdits, baseline.entityTagEdits)
-                && Objects.equals(current.originalEntityTag, baseline.originalEntityTag)
-                && current.noAi == baseline.noAi
-                && current.silent == baseline.silent
-                && current.noGravity == baseline.noGravity
-                && current.glowing == baseline.glowing
-                && current.invulnerable == baseline.invulnerable
-                && current.persistenceRequired == baseline.persistenceRequired
-                && current.customNameVisible == baseline.customNameVisible
-                && Objects.equals(current.customName, baseline.customName)
-                && Objects.equals(current.health, baseline.health)
-                && ItemStack.matches(current.itemEntityStack, baseline.itemEntityStack)
-                && Objects.equals(current.itemEntityCount, baseline.itemEntityCount)
+        return Objects.equals(current.entityId, baseline.entityId) && Objects.equals(current.entityTagEdits, baseline.entityTagEdits)
+                && Objects.equals(current.originalEntityTag, baseline.originalEntityTag) && current.noAi == baseline.noAi && current.silent == baseline.silent
+                && current.noGravity == baseline.noGravity && current.glowing == baseline.glowing && current.invulnerable == baseline.invulnerable
+                && current.persistenceRequired == baseline.persistenceRequired && current.customNameVisible == baseline.customNameVisible
+                && Objects.equals(current.customName, baseline.customName) && Objects.equals(current.health, baseline.health)
+                && ItemStack.matches(current.itemEntityStack, baseline.itemEntityStack) && Objects.equals(current.itemEntityCount, baseline.itemEntityCount)
                 && Objects.equals(current.itemEntityAge, baseline.itemEntityAge)
                 && Objects.equals(current.itemEntityPickupDelay, baseline.itemEntityPickupDelay)
-                && Objects.equals(current.itemEntityOwner, baseline.itemEntityOwner)
-                && Objects.equals(current.itemEntityThrower, baseline.itemEntityThrower)
-                && Objects.equals(current.displayValues, baseline.displayValues)
-                && ItemStack.matches(current.displayItemStack, baseline.displayItemStack)
-                && sameAttributes(current.attributes, baseline.attributes)
-                && sameEffects(current.effects, baseline.effects)
+                && Objects.equals(current.itemEntityOwner, baseline.itemEntityOwner) && Objects.equals(current.itemEntityThrower, baseline.itemEntityThrower)
+                && Objects.equals(current.displayValues, baseline.displayValues) && ItemStack.matches(current.displayItemStack, baseline.displayItemStack)
+                && sameAttributes(current.attributes, baseline.attributes) && sameEffects(current.effects, baseline.effects)
                 && sameEquipment(current.equipment, baseline.equipment);
     }
 
-    private static boolean sameEffects(
-            List<ItemEditorState.PotionEffectDraft> current, List<ItemEditorState.PotionEffectDraft> baseline) {
-        if (current.size() != baseline.size()) {
-            return false;
-        }
-        for (int index = 0; index < current.size(); index++) {
-            if (!current.get(index).hasSameValues(baseline.get(index))) {
-                return false;
-            }
-        }
-        return true;
+    private static boolean sameEffects(List<ItemEditorState.PotionEffectDraft> current, List<ItemEditorState.PotionEffectDraft> baseline) {
+        return PreviewServiceSupport.sameList(current, baseline, ItemEditorState.PotionEffectDraft::hasSameValues);
     }
 
     static boolean isEntityDefault(ItemEditorState.EntitySpawnDraft draft) {
-        return (draft.entityId == null || draft.entityId.isBlank())
-                && draft.entityTagEdits.isEmpty()
-                && !draft.noAi
-                && !draft.silent
-                && !draft.noGravity
-                && !draft.glowing
-                && !draft.invulnerable
-                && !draft.persistenceRequired
-                && !draft.customNameVisible
-                && (draft.customName == null || draft.customName.isBlank())
-                && (draft.health == null || draft.health.isBlank())
+        return (draft.entityId == null || draft.entityId.isBlank()) && draft.entityTagEdits.isEmpty() && !draft.noAi && !draft.silent && !draft.noGravity
+                && !draft.glowing && !draft.invulnerable && !draft.persistenceRequired && !draft.customNameVisible
+                && (draft.customName == null || draft.customName.isBlank()) && (draft.health == null || draft.health.isBlank())
                 && (draft.itemEntityStack == null || draft.itemEntityStack.isEmpty())
-                && (draft.itemEntityCount == null
-                        || draft.itemEntityCount.isBlank()
-                        || "1".equals(draft.itemEntityCount.trim()))
+                && (draft.itemEntityCount == null || draft.itemEntityCount.isBlank() || "1".equals(draft.itemEntityCount.trim()))
                 && (draft.itemEntityAge == null || draft.itemEntityAge.isBlank())
                 && (draft.itemEntityPickupDelay == null || draft.itemEntityPickupDelay.isBlank())
-                && (draft.itemEntityOwner == null || draft.itemEntityOwner.isBlank())
-                && (draft.itemEntityThrower == null || draft.itemEntityThrower.isBlank())
-                && draft.displayValues.isEmpty()
-                && (draft.displayItemStack == null || draft.displayItemStack.isEmpty())
-                && draft.attributes.isEmpty()
-                && draft.effects.isEmpty()
-                && draft.equipment.isEmpty();
+                && (draft.itemEntityOwner == null || draft.itemEntityOwner.isBlank()) && (draft.itemEntityThrower == null || draft.itemEntityThrower.isBlank())
+                && draft.displayValues.isEmpty() && (draft.displayItemStack == null || draft.displayItemStack.isEmpty()) && draft.attributes.isEmpty()
+                && draft.effects.isEmpty() && draft.equipment.isEmpty();
     }
 }

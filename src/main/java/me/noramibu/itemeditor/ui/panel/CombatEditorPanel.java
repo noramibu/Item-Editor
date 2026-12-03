@@ -21,8 +21,7 @@ public final class CombatEditorPanel implements EditorPanel {
 
     @Override
     public UIComponent build() {
-        return SectionedEditorPanel.build(List.of(
-                SectionedEditorPanel.Section.always(() -> CombatSpecialDataSection.buildDamageResistant(this.context)),
+        return SectionedEditorPanel.build(List.of(SectionedEditorPanel.Section.always(() -> CombatSpecialDataSection.buildDamageResistant(this.context)),
                 SectionedEditorPanel.Section.always(() -> CombatSpecialDataSection.buildBehavior(this.context)),
                 SectionedEditorPanel.Section.always(() -> CombatSpecialDataSection.buildBlocksAttacks(this.context)),
                 SectionedEditorPanel.Section.always(() -> CombatSpecialDataSection.buildEquipment(this.context))));

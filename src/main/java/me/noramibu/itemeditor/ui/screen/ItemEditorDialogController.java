@@ -79,33 +79,23 @@ final class ItemEditorDialogController {
     }
 
     void requestReset() {
-        this.showDialog(
-                ItemEditorText.str("dialog.reset.title"),
-                "",
-                ItemEditorText.str("common.reset"),
-                () -> {
-                    this.clearDialog();
-                    this.session().reset();
-                    this.screen.refreshCurrentPanel();
-                },
-                ItemEditorText.str("common.keep_editing"),
-                this::clearDialog);
+        this.showDialog(ItemEditorText.str("dialog.reset.title"), "", ItemEditorText.str("common.reset"), () -> {
+            this.clearDialog();
+            this.session().reset();
+            this.screen.refreshCurrentPanel();
+        }, ItemEditorText.str("common.keep_editing"), this::clearDialog);
     }
 
     void openRawTextSearch(RawTextAreaComponent editor, int tab) {
         if (!(editor.parent() instanceof FlowLayout host)) return;
         if (this.rawSearch == null || this.rawSearch.isClosed()) {
-            this.rawSearch =
-                    new RawTextSearchDialog(editor, host, this.rawSearchQuery, query -> this.rawSearchQuery = query);
+            this.rawSearch = new RawTextSearchDialog(editor, host, this.rawSearchQuery, query -> this.rawSearchQuery = query);
         } else this.rawSearch.rebind(editor);
         this.rawSearch.openTab(tab);
     }
 
     boolean handleRawSearchShortcut(KeyEvent input) {
-        return this.screen.isDialogClosed()
-                && this.rawSearch != null
-                && this.rawSearch.isOpen()
-                && this.rawSearch.handle(input);
+        return this.screen.isDialogClosed() && this.rawSearch != null && this.rawSearch.isOpen() && this.rawSearch.handle(input);
     }
 
     void openRawStringEditor(RawTextAreaComponent editor) {
@@ -115,46 +105,30 @@ final class ItemEditorDialogController {
         int caret = editor.caretIndex(), anchor = editor.selectionIndex();
         this.openingString = true;
         CompletableFuture.supplyAsync(() -> {
-                    var slice = RawEmbeddedString.at(snapshot, caret, anchor);
-                    if (slice == null) throw new IllegalArgumentException("select");
-                    return new StringPreview(slice, RawEmbeddedString.format(slice.value()));
-                })
-                .whenComplete((preview, error) -> this.minecraft().execute(() -> {
-                    this.openingString = false;
-                    if (this.minecraft().screen != this.screen
-                            || !this.screen.isDialogClosed()
-                            || !editor.hasParent()
-                            || !editor.getValue().equals(snapshot)) return;
-                    if (error != null) {
-                        this.showInfoDialog(
-                                ItemEditorText.str("raw_editor.string.open"),
-                                ItemEditorText.str("raw_editor.string." + RawStringEditorDialog.errorKey(error)));
-                        return;
-                    }
-                    RawStringEditorDialog dialog = new RawStringEditorDialog(
-                            preview.slice(),
-                            preview.formatted(),
-                            value -> {
-                                RawTextAreaComponent target =
-                                        mainRawEditor && this.boundRawEditor != null ? this.boundRawEditor : editor;
-                                if (!target.getValue().equals(snapshot)) {
-                                    this.showInfoDialog(
-                                            ItemEditorText.str("raw_editor.string.open"),
-                                            ItemEditorText.str("raw_editor.string.stale"));
-                                    return;
-                                }
-                                target.replaceRange(
-                                        preview.slice().start(),
-                                        preview.slice().end(),
-                                        preview.slice().encoded(value));
-                                this.clearDialog();
-                                if (target.focusHandler() != null)
-                                    target.focusHandler().focus(target, FocusSource.KEYBOARD_CYCLE);
-                            },
-                            this::clearDialog);
-                    this.showDialog(dialog.component());
-                    this.rawStringEditor = dialog;
-                }));
+            var slice = RawEmbeddedString.at(snapshot, caret, anchor);
+            if (slice == null) throw new IllegalArgumentException("select");
+            return new StringPreview(slice, RawEmbeddedString.format(slice.value()));
+        }).whenComplete((preview, error) -> this.minecraft().execute(() -> {
+            this.openingString = false;
+            if (this.minecraft().screen != this.screen || !this.screen.isDialogClosed() || !editor.hasParent() || !editor.getValue().equals(snapshot)) return;
+            if (error != null) {
+                this.showInfoDialog(ItemEditorText.str("raw_editor.string.open"),
+                        ItemEditorText.str("raw_editor.string." + RawStringEditorDialog.errorKey(error)));
+                return;
+            }
+            RawStringEditorDialog dialog = new RawStringEditorDialog(preview.slice(), preview.formatted(), value -> {
+                RawTextAreaComponent target = mainRawEditor && this.boundRawEditor != null ? this.boundRawEditor : editor;
+                if (!target.getValue().equals(snapshot)) {
+                    this.showInfoDialog(ItemEditorText.str("raw_editor.string.open"), ItemEditorText.str("raw_editor.string.stale"));
+                    return;
+                }
+                target.replaceRange(preview.slice().start(), preview.slice().end(), preview.slice().encoded(value));
+                this.clearDialog();
+                if (target.focusHandler() != null) target.focusHandler().focus(target, FocusSource.KEYBOARD_CYCLE);
+            }, this::clearDialog);
+            this.showDialog(dialog.component());
+            this.rawStringEditor = dialog;
+        }));
     }
 
     private record StringPreview(RawEmbeddedString.Slice slice, String formatted) {}
@@ -194,56 +168,31 @@ final class ItemEditorDialogController {
     }
 
     void confirmRestore(Component label, String current, String original, Runnable restore) {
-        ItemEditorValueDiff.Result diff =
-                ItemEditorValueDiff.between(restoreValue(current), restoreValue(original), 2048);
-        Component body = Component.empty()
-                .append(label.copy().withColor(0x55FFFF))
-                .append("\n\n")
-                .append(ItemEditorText.tr("common.current").copy().withColor(0xFFAA00))
-                .append("\n")
-                .append(diff.before())
-                .append("\n\n")
-                .append(ItemEditorText.tr("screen.raw_data.original_item")
-                        .copy()
-                        .withColor(0x55FF55))
-                .append("\n")
-                .append(diff.after());
-        this.showDialog(ConfirmationDialog.create(
-                ItemEditorText.str("screen.field.restore.confirm"),
-                body,
-                ItemEditorText.tr("common.restore").copy().withColor(0x55FF55),
-                () -> this.clearThen(() -> {
+        ItemEditorValueDiff.Result diff = ItemEditorValueDiff.between(restoreValue(current), restoreValue(original), 2048);
+        Component body = Component.empty().append(label.copy().withColor(0x55FFFF)).append("\n\n")
+                .append(ItemEditorText.tr("common.current").copy().withColor(0xFFAA00)).append("\n").append(diff.before()).append("\n\n")
+                .append(ItemEditorText.tr("screen.raw_data.original_item").copy().withColor(0x55FF55)).append("\n").append(diff.after());
+        this.showDialog(ConfirmationDialog.create(ItemEditorText.str("screen.field.restore.confirm"), body,
+                ItemEditorText.tr("common.restore").copy().withColor(0x55FF55), () -> this.clearThen(() -> {
                     restore.run();
                     this.screen.refreshCurrentPanel();
-                }),
-                ItemEditorText.tr("common.cancel").copy().withColor(0xFF5555),
-                this::clearDialog));
+                }), ItemEditorText.tr("common.cancel").copy().withColor(0xFF5555), this::clearDialog));
     }
 
     static String restoreValue(String value) {
         if (value == null || value.isEmpty()) return "\"\"";
-        return value.replace("\\", "\\\\")
-                .replace(" ", "\\u0020")
-                .replace("\t", "\\t")
-                .replace("\r", "\\r")
-                .replace("\n", "\\n\n");
+        return value.replace("\\", "\\\\").replace(" ", "\\u0020").replace("\t", "\\t").replace("\r", "\\r").replace("\n", "\\n\n");
     }
 
     void chooseItemSource(Runnable itemList, Runnable storage) {
-        this.showDialog(ItemSelectionDialog.source(
-                () -> this.clearThen(itemList), () -> this.clearThen(storage), this::clearDialog));
+        this.showDialog(ItemSelectionDialog.source(() -> this.clearThen(itemList), () -> this.clearThen(storage), this::clearDialog));
     }
 
     void choosePickedItem(ItemStack stack, Consumer<ItemStack> onUse, Component contextTitle) {
         ItemStack picked = stack.copy();
         Runnable useItem = () -> this.clearThen(() -> onUse.accept(picked.copy()));
-        this.showDialog(
-                ItemSelectionDialog.create(
-                        picked,
-                        useItem,
-                        () -> this.clearThen(() -> this.screen.openNestedEditor(picked, null, onUse, contextTitle)),
-                        this::clearDialog),
-                useItem);
+        this.showDialog(ItemSelectionDialog.create(picked, useItem, () -> this.clearThen(() -> this.screen.openNestedEditor(picked, null, onUse, contextTitle)),
+                this::clearDialog), useItem);
     }
 
     void requestApply() {
@@ -252,8 +201,7 @@ final class ItemEditorDialogController {
         }
 
         ItemStack preview = this.session().previewStack();
-        String originalRaw = RawItemDataUtil.serialize(
-                this.session().originalStack(), this.session().registryAccess());
+        String originalRaw = RawItemDataUtil.serialize(this.session().originalStack(), this.session().registryAccess());
         String currentRaw = this.currentRawForDialog(this.session());
         String body = this.screen.applyModeText();
         if (!body.isBlank()) {
@@ -262,21 +210,10 @@ final class ItemEditorDialogController {
         body += ItemEditorText.str("dialog.raw_data.diff_help");
         String titleKey = this.session().hasStorageOrigin()
                 ? "dialog.apply.place_inventory_title"
-                : this.session().origin() instanceof ItemEditorSessionOrigin.External
-                        ? "screen.title"
-                        : "dialog.apply.title";
-        this.showDialog(
-                RawItemDataDialog.createConfirmation(
-                        this.screen.isNestedEditor()
-                                ? this.screen.getTitle().getString()
-                                : ItemEditorText.str(titleKey),
-                        body,
-                        this.buildRawDiffLines(originalRaw, currentRaw),
-                        this.screen.applyActionLabel(),
-                        () -> this.performApply(preview.copy()),
-                        ItemEditorText.tr("common.cancel"),
-                        this::clearDialog),
-                () -> this.performApply(preview.copy()));
+                : this.session().origin() instanceof ItemEditorSessionOrigin.External ? "screen.title" : "dialog.apply.title";
+        this.showDialog(RawItemDataDialog.createConfirmation(this.screen.isNestedEditor() ? this.screen.getTitle().getString() : ItemEditorText.str(titleKey),
+                body, this.buildRawDiffLines(originalRaw, currentRaw), this.screen.applyActionLabel(), () -> this.performApply(preview.copy()),
+                ItemEditorText.tr("common.cancel"), this::clearDialog), () -> this.performApply(preview.copy()));
     }
 
     void requestSaveStorage() {
@@ -287,13 +224,8 @@ final class ItemEditorDialogController {
             return;
         }
         ItemStack preview = this.session().previewStack();
-        this.showDialog(
-                ItemEditorText.str("dialog.storage_save.title"),
-                "",
-                ItemEditorText.str("editor.apply.save_storage"),
-                () -> this.performStorageSave(storageOrigin, preview.copy(), false),
-                ItemEditorText.str("common.cancel"),
-                this::clearDialog);
+        this.showDialog(ItemEditorText.str("dialog.storage_save.title"), "", ItemEditorText.str("editor.apply.save_storage"),
+                () -> this.performStorageSave(storageOrigin, preview.copy(), false), ItemEditorText.str("common.cancel"), this::clearDialog);
     }
 
     void requestPlaceAndSaveStorage() {
@@ -304,24 +236,14 @@ final class ItemEditorDialogController {
             return;
         }
         ItemStack preview = this.session().previewStack();
-        this.showDialog(
-                ItemEditorText.str("dialog.storage_place_save.title"),
-                "",
-                ItemEditorText.str("editor.apply.place_and_save_storage"),
-                () -> this.performStorageSave(storageOrigin, preview.copy(), true),
-                ItemEditorText.str("common.cancel"),
-                this::clearDialog);
+        this.showDialog(ItemEditorText.str("dialog.storage_place_save.title"), "", ItemEditorText.str("editor.apply.place_and_save_storage"),
+                () -> this.performStorageSave(storageOrigin, preview.copy(), true), ItemEditorText.str("common.cancel"), this::clearDialog);
     }
 
     void requestClose() {
         if (this.shouldConfirmDiscardOnClose()) {
-            this.showDialog(
-                    ItemEditorText.str("dialog.discard.title"),
-                    "",
-                    ItemEditorText.str("common.discard"),
-                    this::closeWithoutPrompt,
-                    ItemEditorText.str("common.stay"),
-                    this::clearDialog);
+            this.showDialog(ItemEditorText.str("dialog.discard.title"), "", ItemEditorText.str("common.discard"), this::closeWithoutPrompt,
+                    ItemEditorText.str("common.stay"), this::clearDialog);
         } else {
             this.closeWithoutPrompt();
         }
@@ -351,85 +273,50 @@ final class ItemEditorDialogController {
                 return true;
             }
             if (input.hasControlDownWithQuirk()
-                    && (input.key() == InputConstants.KEY_S
-                            || input.key() == InputConstants.KEY_R
-                            || input.key() == InputConstants.KEY_TAB)) return true;
+                    && (input.key() == InputConstants.KEY_S || input.key() == InputConstants.KEY_R || input.key() == InputConstants.KEY_TAB))
+                return true;
         }
         if (!input.hasControlDownWithQuirk() || input.key() != InputConstants.KEY_S) {
             return false;
         }
-        if (this.dialogConfirmShortcut == null) {
-            return false;
-        }
-        this.dialogConfirmShortcut.run();
+        if (this.dialogConfirmShortcut != null) this.dialogConfirmShortcut.run();
         return true;
     }
 
-    void openUnifiedColorPickerDialog(
-            String title,
-            UnifiedColorPickerDialog.Options options,
-            Consumer<UnifiedColorPickerDialog.ColorPickerResult> onApply) {
-        this.showDialog(UnifiedColorPickerDialog.create(
-                title, options, result -> this.clearThen(() -> onApply.accept(result)), this::clearDialog));
+    void openUnifiedColorPickerDialog(String title, UnifiedColorPickerDialog.Options options, Consumer<UnifiedColorPickerDialog.ColorPickerResult> onApply) {
+        this.showDialog(UnifiedColorPickerDialog.create(title, options, result -> this.clearThen(() -> onApply.accept(result)), this::clearDialog));
     }
 
-    void openPairedColorPickerDialog(
-            String title,
-            UnifiedColorPickerDialog.Options options,
-            UnifiedColorPickerDialog.PaintLayer text,
-            UnifiedColorPickerDialog.PaintLayer shadow,
-            boolean shadowEnabled,
-            Consumer<UnifiedColorPickerDialog.PairedColorResult> onApply) {
-        this.showDialog(UnifiedColorPickerDialog.createPaired(
-                title,
-                options,
-                text,
-                shadow,
-                shadowEnabled,
-                result -> this.clearThen(() -> onApply.accept(result)),
-                this::clearDialog));
+    void openPairedColorPickerDialog(String title, UnifiedColorPickerDialog.Options options, UnifiedColorPickerDialog.PaintLayer text,
+            UnifiedColorPickerDialog.PaintLayer shadow, boolean shadowEnabled, Consumer<UnifiedColorPickerDialog.PairedColorResult> onApply) {
+        this.showDialog(UnifiedColorPickerDialog.createPaired(title, options, text, shadow, shadowEnabled,
+                result -> this.clearThen(() -> onApply.accept(result)), this::clearDialog));
     }
 
     void openRichTextHeadDialog(String title, Consumer<String> onApply) {
-        this.showDialog(RichTextTokenDialog.createHead(
-                title, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
+        this.showDialog(RichTextTokenDialog.createHead(title, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
     }
 
     void openRichTextSpriteDialog(String title, Consumer<String> onApply) {
-        this.showDialog(RichTextTokenDialog.createSprite(
-                title, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
+        this.showDialog(RichTextTokenDialog.createSprite(title, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
     }
 
     void openRichTextTranslationDialog(String title, String initialText, Consumer<String> onApply) {
-        this.showDialog(RichTextTokenDialog.createTranslation(
-                title, initialText, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
+        this.showDialog(RichTextTokenDialog.createTranslation(title, initialText, token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
     }
 
-    void openRichTextEventDialog(
-            String title,
-            boolean includeHoverModes,
-            boolean includeSuggestCommand,
-            String initialText,
-            Consumer<String> onApply) {
-        this.showDialog(RichTextTokenDialog.createEvent(
-                title,
-                includeHoverModes,
-                includeSuggestCommand,
-                initialText,
-                token -> this.clearThen(() -> onApply.accept(token)),
-                this::clearDialog));
+    void openRichTextEventDialog(String title, boolean includeHoverModes, boolean includeSuggestCommand, String initialText, Consumer<String> onApply) {
+        this.showDialog(RichTextTokenDialog.createEvent(title, includeHoverModes, includeSuggestCommand, initialText,
+                token -> this.clearThen(() -> onApply.accept(token)), this::clearDialog));
     }
 
     void openLoreImageArtDialog(BiConsumer<List<Component>, Boolean> onApply) {
-        var dialog = LoreImageArtDialog.create(
-                (lines, append) -> this.clearThen(() -> onApply.accept(lines, append)), this::clearDialog);
+        var dialog = LoreImageArtDialog.create((lines, append) -> this.clearThen(() -> onApply.accept(lines, append)), this::clearDialog);
         this.showDialog(dialog.build(), dialog::apply);
     }
 
     void openTextDisplayImageArtDialog(int backgroundColor, BiConsumer<List<Component>, Boolean> onApply) {
-        var dialog = LoreImageArtDialog.createTextDisplay(
-                backgroundColor,
-                (lines, append) -> this.clearThen(() -> onApply.accept(lines, append)),
+        var dialog = LoreImageArtDialog.createTextDisplay(backgroundColor, (lines, append) -> this.clearThen(() -> onApply.accept(lines, append)),
                 this::clearDialog);
         this.showDialog(dialog.build(), dialog::apply);
     }
@@ -440,35 +327,22 @@ final class ItemEditorDialogController {
         String originalRaw = RawItemDataUtil.serialize(originalStack, session.registryAccess());
         String currentRaw = this.currentRawForDialog(session);
         String rawData = previewData ? currentRaw : originalRaw;
-        String jsonData = previewData
-                ? this.currentJsonForDialog(session, currentRaw)
-                : RawItemDataUtil.serializeJson(originalStack, session.registryAccess());
+        String jsonData = previewData ? this.currentJsonForDialog(session, currentRaw) : RawItemDataUtil.serializeJson(originalStack, session.registryAccess());
         String exportPrefix = previewData ? EXPORT_PREFIX_CURRENT_ITEM : EXPORT_PREFIX_ORIGINAL_ITEM;
-        List<RawItemDataDialog.Line> lines =
-                previewData ? this.buildRawDiffLines(originalRaw, currentRaw) : this.toNeutralRawLines(rawData);
+        List<RawItemDataDialog.Line> lines = previewData ? this.buildRawDiffLines(originalRaw, currentRaw) : this.toNeutralRawLines(rawData);
         String body = previewData ? ItemEditorText.str("dialog.raw_data.diff_help") : "";
         RawItemDataDialog.Feedback feedback = new RawItemDataDialog.Feedback();
-        FlowLayout dialog = RawItemDataDialog.create(
-                title,
-                body,
-                lines,
-                feedback,
-                status -> this.copyRawData(rawData, status),
-                status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_NBT, rawData, status),
-                status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_JSON, jsonData, status),
-                status -> this.copyCommand(
-                        () -> RawItemDataUtil.serializeGiveCommand(
-                                this.commandStackForDialog(session, previewData, originalStack, currentRaw),
-                                session.registryAccess()),
-                        "dialog.raw_data.copy_give_success",
-                        status),
-                status -> this.copyCommand(
-                        () -> RawItemDataUtil.serializeItemCommand(
-                                this.commandStackForDialog(session, previewData, originalStack, currentRaw),
-                                session.registryAccess()),
-                        "dialog.raw_data.copy_item_success",
-                        status),
-                this::clearDialog);
+        FlowLayout dialog = RawItemDataDialog
+                .create(title, body, lines, feedback, status -> this.copyRawData(rawData, status),
+                        status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_NBT, rawData, status),
+                        status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_JSON, jsonData, status),
+                        status -> this.copyCommand(() -> RawItemDataUtil
+                                .serializeGiveCommand(this.commandStackForDialog(session, previewData, originalStack, currentRaw), session.registryAccess()),
+                                "dialog.raw_data.copy_give_success", status),
+                        status -> this.copyCommand(() -> RawItemDataUtil
+                                .serializeItemCommand(this.commandStackForDialog(session, previewData, originalStack, currentRaw), session.registryAccess()),
+                                "dialog.raw_data.copy_item_success", status),
+                        this::clearDialog);
         this.showDialog(dialog);
         this.rawDialogFeedback = feedback;
     }
@@ -494,16 +368,14 @@ final class ItemEditorDialogController {
         return RawItemDataUtil.serializeJson(session.previewStack(), session.registryAccess());
     }
 
-    private ItemStack commandStackForDialog(
-            ItemEditorSession session, boolean previewData, ItemStack originalStack, String currentRaw) {
+    private ItemStack commandStackForDialog(ItemEditorSession session, boolean previewData, ItemStack originalStack, String currentRaw) {
         if (!previewData) {
             return originalStack.copy();
         }
         if (session.state().rawEditorEdited) {
             RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(currentRaw, session.registryAccess());
             if (!parsed.success()) {
-                throw new IllegalArgumentException(
-                        parsed.error() == null ? ItemEditorText.str("raw.unknown_error") : parsed.error());
+                throw new IllegalArgumentException(parsed.error() == null ? ItemEditorText.str("raw.unknown_error") : parsed.error());
             }
             return parsed.stack().copy();
         }
@@ -546,8 +418,7 @@ final class ItemEditorDialogController {
             }
             if (nextCurrent >= 0) {
                 while (j < nextCurrent) {
-                    lines.add(new RawItemDataDialog.Line(
-                            DIFF_LINE_ADDED_PREFIX + current[j], RAW_DIFF_BG_ADDED_OR_CHANGED));
+                    lines.add(new RawItemDataDialog.Line(DIFF_LINE_ADDED_PREFIX + current[j], RAW_DIFF_BG_ADDED_OR_CHANGED));
                     j++;
                 }
                 continue;
@@ -598,8 +469,7 @@ final class ItemEditorDialogController {
     private void exportRawData(String baseName, String extension, String content, RawItemDataDialog.Feedback feedback) {
         Minecraft minecraft = this.minecraft();
         if (minecraft == null) {
-            feedback.error(
-                    ItemEditorText.str("dialog.raw_data.export_failed", ItemEditorText.str("raw.unknown_error")));
+            feedback.error(ItemEditorText.str("dialog.raw_data.export_failed", ItemEditorText.str("raw.unknown_error")));
             return;
         }
 
@@ -612,19 +482,12 @@ final class ItemEditorDialogController {
             Path file = exportDir.resolve(safeBase + "-" + timestamp + "." + extension);
             Files.writeString(file, content, StandardCharsets.UTF_8);
 
-            String statusMessage = ItemEditorText.str(
-                    "dialog.raw_data.export_success", file.getFileName().toString());
+            String statusMessage = ItemEditorText.str("dialog.raw_data.export_success", file.getFileName().toString());
             feedback.success(statusMessage);
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.GREEN);
-            this.sendSystemMessage(
-                    minecraft,
-                    ItemEditorText.str("dialog.raw_data.export_success", file.toString()),
-                    ChatFormatting.GREEN);
+            this.sendSystemMessage(minecraft, ItemEditorText.str("dialog.raw_data.export_success", file.toString()), ChatFormatting.GREEN);
         } catch (IOException | RuntimeException exception) {
-            this.sendSystemMessage(
-                    minecraft,
-                    ItemEditorText.str("dialog.raw_data.export_failed", this.errorMessage(exception)),
-                    ChatFormatting.RED);
+            this.sendSystemMessage(minecraft, ItemEditorText.str("dialog.raw_data.export_failed", this.errorMessage(exception)), ChatFormatting.RED);
             String statusMessage = ItemEditorText.str("dialog.raw_data.export_failed", this.errorMessage(exception));
             feedback.error(statusMessage);
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.RED);
@@ -695,8 +558,7 @@ final class ItemEditorDialogController {
         if (minecraft.player == null) {
             return;
         }
-        minecraft.player.sendSystemMessage(
-                Component.literal(ItemEditorText.prefixedMessage(message)).withStyle(color));
+        minecraft.player.sendSystemMessage(Component.literal(ItemEditorText.prefixedMessage(message)).withStyle(color));
     }
 
     private void sendOverlayMessage(Minecraft minecraft, String message, ChatFormatting color) {
@@ -706,25 +568,14 @@ final class ItemEditorDialogController {
         minecraft.player.sendOverlayMessage(Component.literal(message).withStyle(color));
     }
 
-    void openSearchablePickerDialog(
-            String title,
-            String body,
-            List<String> values,
-            Function<String, String> labelMapper,
-            Consumer<String> onSelect) {
-        this.showDialog(SearchablePickerDialog.create(
-                title,
-                body,
-                values,
-                labelMapper,
-                value -> this.clearThen(() -> {
-                    onSelect.accept(value);
-                    if (this.screen.isDialogClosed()) {
-                        this.screen.refreshCurrentPanel();
-                        this.screen.refreshPreview();
-                    }
-                }),
-                this::clearDialog));
+    void openSearchablePickerDialog(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect) {
+        this.showDialog(SearchablePickerDialog.create(title, body, values, labelMapper, value -> this.clearThen(() -> {
+            onSelect.accept(value);
+            if (this.screen.isDialogClosed()) {
+                this.screen.refreshCurrentPanel();
+                this.screen.refreshPreview();
+            }
+        }), this::clearDialog));
     }
 
     void openEditorSearch(List<EditorSearchDialog.Target> targets) {
@@ -736,23 +587,20 @@ final class ItemEditorDialogController {
     }
 
     void openPlayerUuidPicker(String title, Map<String, String> players, Consumer<String> onSelect) {
-        this.showDialog(SearchablePickerDialog.create(
-                title,
-                "",
-                new ArrayList<>(players.keySet()),
-                uuid -> players.get(uuid) + " | " + uuid,
-                uuid -> this.clearThen(() -> onSelect.accept(uuid)),
-                this::clearDialog,
-                players));
+        this.showDialog(SearchablePickerDialog.create(title, "", new ArrayList<>(players.keySet()), uuid -> players.get(uuid) + " | " + uuid,
+                uuid -> this.clearThen(() -> onSelect.accept(uuid)), this::clearDialog, players));
     }
 
-    private void showDialog(
-            String title, String body, String confirmText, Runnable onConfirm, String cancelText, Runnable onCancel) {
+    private void showDialog(String title, String body, String confirmText, Runnable onConfirm, String cancelText, Runnable onCancel) {
         this.showDialog(ConfirmationDialog.create(title, body, confirmText, onConfirm, cancelText, onCancel));
     }
 
     private void showDialog(FlowLayout dialog) {
         this.showDialog(dialog, null);
+    }
+
+    private void showDialog(UnifiedColorPickerDialog.Dialog dialog) {
+        this.showDialog(dialog.layout(), dialog.apply());
     }
 
     private void showDialog(FlowLayout dialog, Runnable confirmShortcut) {
@@ -774,13 +622,7 @@ final class ItemEditorDialogController {
     }
 
     private void showInfoDialog(String title, String body) {
-        this.showDialog(
-                title,
-                body,
-                ItemEditorText.str("common.close"),
-                this::clearDialog,
-                ItemEditorText.str("common.dismiss"),
-                this::clearDialog);
+        this.showDialog(title, body, ItemEditorText.str("common.close"), this::clearDialog, ItemEditorText.str("common.dismiss"), this::clearDialog);
     }
 
     private void performApply(ItemStack expectedPreview) {
@@ -793,8 +635,7 @@ final class ItemEditorDialogController {
         var result = this.session().apply();
 
         if (minecraft.player != null && !result.message().isBlank()) {
-            minecraft.player.sendOverlayMessage(Component.literal(result.message())
-                    .withStyle(result.success() ? ChatFormatting.GREEN : ChatFormatting.RED));
+            minecraft.player.sendOverlayMessage(Component.literal(result.message()).withStyle(result.success() ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
 
         if (!result.success()) {
@@ -804,14 +645,10 @@ final class ItemEditorDialogController {
 
         if (verificationSlot >= 0) {
             PostApplyVerificationService.schedule(minecraft, expectedPreview, verificationSlot, verification -> {
-                if (minecraft.player == null
-                        || verification.matchesExpected()
-                        || verification.message().isBlank()) {
+                if (minecraft.player == null || verification.matchesExpected() || verification.message().isBlank()) {
                     return;
                 }
-                minecraft.player.sendSystemMessage(
-                        Component.literal(ItemEditorText.prefixedMessage(verification.message()))
-                                .withStyle(ChatFormatting.YELLOW));
+                minecraft.player.sendSystemMessage(Component.literal(ItemEditorText.prefixedMessage(verification.message())).withStyle(ChatFormatting.YELLOW));
             });
         }
 
@@ -821,22 +658,18 @@ final class ItemEditorDialogController {
     private void performStorageSave(ItemEditorSessionOrigin.Storage origin, ItemStack preview, boolean placeAfterSave) {
         this.clearDialog();
         Minecraft minecraft = this.minecraft();
-        StorageServices.savedItems()
-                .enqueueReplaceSavedItem(origin.entry(), preview, this.session().registryAccess())
+        StorageServices.savedItems().enqueueReplaceSavedItem(origin.entry(), preview, this.session().registryAccess())
                 .whenComplete((result, throwable) -> minecraft.execute(() -> {
                     if (throwable != null) {
                         this.showStorageSaveFailure(throwable.getMessage());
                         return;
                     }
                     if (result == null || !result.success()) {
-                        this.showStorageSaveFailure(
-                                result == null ? ItemEditorText.str("raw.unknown_error") : result.message());
+                        this.showStorageSaveFailure(result == null ? ItemEditorText.str("raw.unknown_error") : result.message());
                         return;
                     }
                     if (minecraft.player != null) {
-                        minecraft.player.sendOverlayMessage(ItemEditorText.tr("editor.apply.save_storage_success")
-                                .copy()
-                                .withStyle(ChatFormatting.GREEN));
+                        minecraft.player.sendOverlayMessage(ItemEditorText.tr("editor.apply.save_storage_success").copy().withStyle(ChatFormatting.GREEN));
                     }
                     if (placeAfterSave) {
                         this.performApply(preview.copy());
@@ -847,8 +680,7 @@ final class ItemEditorDialogController {
     }
 
     private void showStorageSaveFailure(String detail) {
-        String message = ItemEditorText.str(
-                "editor.apply.save_storage_failed",
+        String message = ItemEditorText.str("editor.apply.save_storage_failed",
                 detail == null || detail.isBlank() ? ItemEditorText.str("raw.unknown_error") : detail);
         Minecraft minecraft = this.minecraft();
         if (minecraft.player != null) {
@@ -871,10 +703,7 @@ final class ItemEditorDialogController {
         this.clearDialog();
         Minecraft minecraft = this.minecraft();
         if (minecraft != null) {
-            minecraft.setScreen(
-                    this.session().origin() instanceof ItemEditorSessionOrigin.External external
-                            ? external.returnScreen()
-                            : null);
+            minecraft.setScreen(this.session().origin() instanceof ItemEditorSessionOrigin.External external ? external.returnScreen() : null);
         }
     }
 

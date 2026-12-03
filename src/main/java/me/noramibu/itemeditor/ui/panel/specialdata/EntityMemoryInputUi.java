@@ -30,13 +30,8 @@ final class EntityMemoryInputUi {
 
     private EntityMemoryInputUi() {}
 
-    static List<EditorSearchDialog.Target> searchTargets(
-            SpecialDataPanelContext context,
-            ItemEditorState.EntitySpawnDraft draft,
-            EntityTagFields.Field field,
-            List<String> path,
-            String scope,
-            Runnable expand) {
+    static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field,
+            List<String> path, String scope, Runnable expand) {
         var result = new ArrayList<EditorSearchDialog.Target>();
         CompoundTag root;
         try {
@@ -45,18 +40,11 @@ final class EntityMemoryInputUi {
             return result;
         }
         var ids = new TreeSet<>(root.getCompoundOrEmpty("memories").keySet());
-        draft.uiExpandedTagGroups.stream()
-                .filter(key -> key.startsWith(SELECTION))
-                .map(key -> key.substring(SELECTION.length()))
-                .filter(key -> !key.isBlank())
+        draft.uiExpandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).filter(key -> !key.isBlank())
                 .forEach(ids::add);
         for (String id : ids) {
             var identifier = Identifier.tryParse(id);
-            var module = identifier == null
-                    ? null
-                    : BuiltInRegistries.MEMORY_MODULE_TYPE
-                            .getOptional(identifier)
-                            .orElse(null);
+            var module = identifier == null ? null : BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(identifier).orElse(null);
             if (module == null || module.getCodec().isEmpty()) continue;
             var memoryPath = new ArrayList<>(path);
             memoryPath.add(id);
@@ -64,11 +52,9 @@ final class EntityMemoryInputUi {
                 expand.run();
                 select(draft, id);
             };
-            result.addAll(SpecialDataSearch.targets(
-                    context, EditorCategory.SPECIAL_DATA, memoryPath, scope, reveal, Field.values()));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, memoryPath, scope, reveal, Field.values()));
             if (module == MemoryModuleType.ANGRY_AT || module == MemoryModuleType.LIKED_PLAYER) {
-                result.addAll(SpecialDataSearch.targets(
-                        context, EditorCategory.SPECIAL_DATA, memoryPath, scope, reveal, PICK_PLAYER));
+                result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, memoryPath, scope, reveal, PICK_PLAYER));
             }
         }
         return result;
@@ -79,21 +65,12 @@ final class EntityMemoryInputUi {
         draft.uiExpandedTagGroups.add(SELECTION + id);
     }
 
-    static FlowLayout build(
-            SpecialDataPanelContext context,
-            ItemEditorState.EntitySpawnDraft draft,
-            EntityTagFields.Field field,
-            Consumer<String> setter) {
+    static FlowLayout build(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field, Consumer<String> setter) {
         FlowLayout result = UiFactory.column();
-        String id = draft.uiExpandedTagGroups.stream()
-                .filter(key -> key.startsWith(SELECTION))
-                .map(key -> key.substring(SELECTION.length()))
-                .findFirst()
+        String id = draft.uiExpandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).findFirst()
                 .orElse("");
         if (id.isBlank()) return result;
-        var module = BuiltInRegistries.MEMORY_MODULE_TYPE
-                .getOptional(Identifier.parse(id))
-                .orElse(null);
+        var module = BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(Identifier.parse(id)).orElse(null);
         if (module == null || module.getCodec().isEmpty()) return result;
         CompoundTag previous;
         try {
@@ -102,37 +79,28 @@ final class EntityMemoryInputUi {
             return result;
         }
         CompoundTag original = previous.getCompoundOrEmpty("memories").getCompoundOrEmpty(id);
-        String[] value = {
-            Objects.toString(original.get("value"), ""),
-            original.contains("ttl") ? Long.toString(original.getLongOr("ttl", 0)) : ""
-        };
+        String[] value = {Objects.toString(original.get("value"), ""), original.contains("ttl") ? Long.toString(original.getLongOr("ttl", 0)) : ""};
         CompoundTag[] validated = {null};
-        ButtonComponent apply =
-                UiFactory.button(Field.MEMORY_APPLY.text(), UiFactory.ButtonTextPreset.COMPACT, button -> {
-                    try {
-                        if (validated[0] == null) return;
-                        CompoundTag root = withEntry(readRoot(draft, field), id, validated[0]);
-                        context.mutateRefresh(() -> setter.accept(root.toString()));
-                    } catch (Exception exception) {
-                        button.active(false);
-                    }
-                });
+        ButtonComponent apply = UiFactory.button(Field.MEMORY_APPLY.text(), UiFactory.ButtonTextPreset.COMPACT, button -> {
+            try {
+                if (validated[0] == null) return;
+                CompoundTag root = withEntry(readRoot(draft, field), id, validated[0]);
+                context.mutateRefresh(() -> setter.accept(root.toString()));
+            } catch (Exception exception) {
+                button.active(false);
+            }
+        });
         Runnable validate = () -> {
             try {
                 CompoundTag entry = entry(value[0], value[1]);
-                module.getCodec()
-                        .orElseThrow()
-                        .parse(
-                                context.screen().session().registryAccess().createSerializationContext(NbtOps.INSTANCE),
-                                entry)
+                module.getCodec().orElseThrow().parse(context.screen().session().registryAccess().createSerializationContext(NbtOps.INSTANCE), entry)
                         .getOrThrow();
                 validated[0] = entry;
             } catch (Exception exception) {
                 validated[0] = null;
             }
             apply.active(validated[0] != null);
-            apply.tooltip(List.of(ItemEditorText.tr(
-                    validated[0] != null ? "special.entity.tags.memory_apply" : "special.entity.tags.memory_invalid")));
+            apply.tooltip(List.of(ItemEditorText.tr(validated[0] != null ? "special.entity.tags.memory_apply" : "special.entity.tags.memory_invalid")));
         };
         result.child(UiFactory.muted(Component.literal(id)).horizontalSizing(Sizing.fill(100)));
         result.child(UiFactory.muted(Field.MEMORY_VALUE.text()).horizontalSizing(Sizing.fill(100)));
@@ -143,15 +111,9 @@ final class EntityMemoryInputUi {
         input.setHint(Field.MEMORY_VALUE.text());
         result.child(input.horizontalSizing(Sizing.fill(100)));
         if (module == MemoryModuleType.ANGRY_AT || module == MemoryModuleType.LIKED_PLAYER) {
-            result.child(
-                    UiFactory.button(PICK_PLAYER.text(), UiFactory.ButtonTextPreset.COMPACT, button -> context.screen()
-                            .openPlayerUuidPicker(
-                                    id,
-                                    EntitySpawnDataUi.onlinePlayers(context),
-                                    uuid -> input.setValue(UUIDUtil.CODEC
-                                            .encodeStart(NbtOps.INSTANCE, UUID.fromString(uuid))
-                                            .getOrThrow()
-                                            .toString()))));
+            result.child(UiFactory.button(PICK_PLAYER.text(), UiFactory.ButtonTextPreset.COMPACT,
+                    button -> context.screen().openPlayerUuidPicker(id, EntitySpawnDataUi.onlinePlayers(context),
+                            uuid -> input.setValue(UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, UUID.fromString(uuid)).getOrThrow().toString()))));
         }
         result.child(UiFactory.muted(Field.MEMORY_EXPIRY.text()).horizontalSizing(Sizing.fill(100)));
         var expiry = UiFactory.textBox(value[1], text -> {
@@ -171,8 +133,7 @@ final class EntityMemoryInputUi {
         return result;
     }
 
-    private static CompoundTag readRoot(ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field)
-            throws Exception {
+    private static CompoundTag readRoot(ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field) throws Exception {
         String current = draft.entityTagEdits.getOrDefault(field.key(), field.read(draft.originalEntityTag));
         return current.isBlank() ? new CompoundTag() : (CompoundTag) field.parse(current);
     }
@@ -200,10 +161,8 @@ final class EntityMemoryInputUi {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        MEMORY_APPLY("special.entity.tags.memory_apply"),
-        MEMORY_VALUE("special.entity.tags.memory_value"),
-        MEMORY_EXPIRY("special.entity.tags.memory_expiry"),
-        REMOVE("common.remove");
+        MEMORY_APPLY("special.entity.tags.memory_apply"), MEMORY_VALUE("special.entity.tags.memory_value"), MEMORY_EXPIRY(
+                "special.entity.tags.memory_expiry"), REMOVE("common.remove");
 
         private final String key;
 

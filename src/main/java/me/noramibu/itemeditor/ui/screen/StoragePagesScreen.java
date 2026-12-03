@@ -1,5 +1,6 @@
 package me.noramibu.itemeditor.ui.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.wispforest.owo.ui.base.BaseOwoScreen;
 import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.component.LabelComponent;
@@ -15,10 +16,13 @@ import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.Surface;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.service.ClientInventorySyncService;
 import me.noramibu.itemeditor.storage.SavedItemStorageService;
@@ -34,11 +38,13 @@ import me.noramibu.itemeditor.ui.util.MenuBackgroundSurface;
 import me.noramibu.itemeditor.ui.util.ScrollStateUtil;
 import me.noramibu.itemeditor.ui.util.UiColors;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import me.noramibu.itemeditor.util.AsyncDispatchUtil;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import me.noramibu.itemeditor.util.TextColorPresets;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -47,6 +53,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import org.jetbrains.annotations.NotNull;
+import org.slf4j.LoggerFactory;
 
 public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
 
@@ -55,7 +62,6 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     private static final Surface PAGE_ROW_SURFACE = Surface.flat(0xAA1B222B).and(Surface.outline(0xFF414B56));
     private static final int ACTION_NEW_EMPTY_WIDTH = 138;
     private static final int ACTION_REMOVE_EMPTY_WIDTH = 156;
-    private static final int ACTION_MOVE_WIDTH = 24;
     private static final String SYMBOL_UP = "^";
     private static final String SYMBOL_DOWN = "v";
 
@@ -80,35 +86,28 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     private ScrollContainer<FlowLayout> pageScroll;
     private StackLayout rootLayout;
     private FlowLayout activeDialog;
+    private Runnable colorDialogApply;
+    private long pageListRequest;
+    private List<SavedItemStorageService.PageInfo> cachedPages = List.of();
+    private int totalPages;
+    private int loadedPageLimit;
+    private long pageListGeneration = Long.MIN_VALUE;
+    private boolean pageListLoading;
+    private long nextPageListRefresh;
+    private boolean pageOperationPending;
 
     public StoragePagesScreen(Minecraft minecraft, Screen returnScreen) {
-        this(
-                minecraft,
-                StorageScreen.lastRuntimePage(),
-                StorageScreen.lastRuntimeQuery(),
-                StorageScreen.lastRuntimeSortMode(),
-                StorageScreen.rememberedMode(),
+        this(minecraft, StorageScreen.lastRuntimePage(), StorageScreen.lastRuntimeQuery(), StorageScreen.lastRuntimeSortMode(), StorageScreen.rememberedMode(),
                 returnScreen);
     }
 
-    public StoragePagesScreen(
-            Minecraft minecraft,
-            int returnPage,
-            String returnQuery,
-            StorageSortMode returnSortMode,
-            StorageScreenMode returnMode,
+    public StoragePagesScreen(Minecraft minecraft, int returnPage, String returnQuery, StorageSortMode returnSortMode, StorageScreenMode returnMode,
             Screen returnScreen) {
         this(minecraft, returnPage, returnQuery, returnSortMode, returnMode, returnScreen, null);
     }
 
-    public StoragePagesScreen(
-            Minecraft minecraft,
-            int returnPage,
-            String returnQuery,
-            StorageSortMode returnSortMode,
-            StorageScreenMode returnMode,
-            Screen returnScreen,
-            Consumer<ItemStack> pickedStackConsumer) {
+    public StoragePagesScreen(Minecraft minecraft, int returnPage, String returnQuery, StorageSortMode returnSortMode, StorageScreenMode returnMode,
+            Screen returnScreen, Consumer<ItemStack> pickedStackConsumer) {
         super(ItemEditorText.tr("storage.pages.title"));
         this.minecraft = minecraft;
         this.returnPage = Math.max(1, returnPage);
@@ -134,62 +133,52 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         boolean dense = this.denseLayout();
         FlowLayout shell = UiFactory.card();
         int shellMargin = dense ? 8 : 24;
-        shell.horizontalSizing(Sizing.fixed(Math.max(300, this.width - shellMargin)));
+        shell.horizontalSizing(Sizing.fixed(Math.max(1, this.width - shellMargin)));
         shell.verticalSizing(Sizing.fixed(Math.max(210, this.height - shellMargin)));
         shell.gap(dense ? 1 : UiFactory.scaledPixels(5));
 
         FlowLayout header = UiFactory.row();
-        header.child(UiFactory.title(ItemEditorText.tr("storage.pages.title"), dense ? 0.82F : 1.0F)
-                .horizontalSizing(Sizing.expand(100)));
-        header.child(
-                this.headerButton(ItemEditorText.tr("common.cancel"), 88, () -> this.openStoragePage(this.returnPage)));
+        header.child(UiFactory.title(ItemEditorText.tr("storage.pages.title"), dense ? 0.82F : 1.0F).horizontalSizing(Sizing.expand(100)));
+        header.child(this.headerButton(ItemEditorText.tr("common.cancel"), 88, () -> this.openStoragePage(this.returnPage)));
         shell.child(header);
 
         TextBoxComponent search = UiFactory.textBox(this.filter, value -> {
             this.filter = value == null ? "" : value;
-            this.refreshPageList();
+            this.renderPageList();
         });
         search.horizontalSizing(Sizing.fill(100));
         shell.child(search);
-        shell.child(UiFactory.muted(
-                ItemEditorText.tr("storage.pages.search_help"), this.contentTextWidth(), dense ? 0.82F : 1.0F));
-        var displayEmpty = UiFactory.checkbox(
-                ItemEditorText.tr("storage.pages.display_empty"), this.displayEmptyPages, checked -> {
-                    this.displayEmptyPages = checked;
-                    this.refreshPageList();
-                });
+        shell.child(UiFactory.muted(ItemEditorText.tr("storage.pages.search_help"), this.contentTextWidth(), dense ? 0.82F : 1.0F));
+        var displayEmpty = UiFactory.checkbox(ItemEditorText.tr("storage.pages.display_empty"), this.displayEmptyPages, checked -> {
+            this.displayEmptyPages = checked;
+            this.renderPageList();
+        });
         displayEmpty.tooltip(List.of(ItemEditorText.tr("storage.pages.display_empty")));
         FlowLayout pageTools = UiFactory.packedActionButtonRow(
-                this.headerButton(
-                        ItemEditorText.tr("storage.pages.import_screen"),
-                        100,
+                this.headerButton(ItemEditorText.tr("storage.pages.import_screen"), 100,
                         () -> this.minecraft.setScreen(new ImportScreen(this.minecraft, this))),
-                this.headerButton(
-                        ItemEditorText.tr("storage.pages.new_empty").copy().withColor(UiColors.SUCCESS),
-                        ACTION_NEW_EMPTY_WIDTH,
-                        this::createPage),
-                this.headerButton(
-                        ItemEditorText.tr("storage.pages.remove_empty").copy().withColor(UiColors.DANGER),
-                        ACTION_REMOVE_EMPTY_WIDTH,
+                this.headerButton(ItemEditorText.tr("storage.pages.new_empty").copy().withColor(UiColors.SUCCESS), ACTION_NEW_EMPTY_WIDTH, this::createPage),
+                this.headerButton(ItemEditorText.tr("storage.pages.remove_empty").copy().withColor(UiColors.DANGER), ACTION_REMOVE_EMPTY_WIDTH,
                         this::removeEmptyPages));
         shell.child(displayEmpty);
+        pageTools.child(
+                this.headerButton(ItemEditorText.tr("storage.maintenance.title"), 120, () -> this.minecraft.setScreen(new StorageMaintenanceScreen(this))));
         shell.child(pageTools);
 
         this.summaryLabel = UiFactory.muted(Component.literal(" "), this.contentTextWidth(), dense ? 0.82F : 1.0F);
         shell.child(this.summaryLabel);
 
         this.pageList = UiFactory.scrollContentColumn(SCROLLBAR_THICKNESS);
+        this.renderPageList();
         this.refreshPageList();
-        ScrollContainer<FlowLayout> scroll =
-                UIContainers.verticalScroll(Sizing.fill(100), Sizing.expand(100), this.pageList);
+        ScrollContainer<FlowLayout> scroll = UIContainers.verticalScroll(Sizing.fill(100), Sizing.expand(100), this.pageList);
         this.pageScroll = scroll;
         scroll.scrollbar(ScrollContainer.Scrollbar.vanillaFlat());
         scroll.scrollbarThiccness(UiFactory.scaledScrollbarThickness(SCROLLBAR_THICKNESS));
         scroll.scrollStep(UiFactory.scaledScrollStep(10));
         shell.child(scroll);
 
-        this.statusLabel =
-                UiFactory.message(Component.literal(" "), UiColors.MUTED).maxWidth(Math.max(100, this.width - 60));
+        this.statusLabel = UiFactory.message(Component.literal(" "), UiColors.MUTED).maxWidth(Math.max(100, this.width - 60));
         shell.child(this.statusLabel);
 
         UiFactory.centerInRoot(root, shell, dense ? 3 : 8);
@@ -210,38 +199,57 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         this.restorePageScroll(scrollOffset);
     }
 
+    @Override
+    public void tick() {
+        super.tick();
+        if (System.nanoTime() >= this.nextPageListRefresh) this.refreshPageList();
+    }
+
     private void refreshPageList() {
-        if (this.pageList == null) {
-            return;
-        }
+        if (this.pageList == null || this.pageOperationPending || this.pageListLoading) return;
+        this.nextPageListRefresh = System.nanoTime() + 2_000_000_000L;
+        this.pageListLoading = true;
+        long request = ++this.pageListRequest;
+        int includePage = this.visiblePageLimit;
+        long knownGeneration = this.loadedPageLimit == includePage ? this.pageListGeneration : Long.MIN_VALUE;
+        this.storage.refreshPageListAsync(includePage, knownGeneration).whenComplete((snapshot, failure) -> this.minecraft.execute(() -> {
+            if (request != this.pageListRequest) return;
+            this.pageListLoading = false;
+            if (failure != null) {
+                this.pageOperationFailed(failure);
+                return;
+            }
+            snapshot.ifPresent(loaded -> {
+                this.cachedPages = loaded.pages();
+                this.totalPages = loaded.totalPages();
+                this.loadedPageLimit = includePage;
+                this.pageListGeneration = loaded.generation();
+            });
+            if (snapshot.isPresent()) this.renderPageList();
+        }));
+    }
+
+    private void renderPageList() {
+        if (this.pageList == null || this.pageOperationPending) return;
         double scrollOffset = ScrollStateUtil.offset(this.pageScroll);
         this.pageList.clearChildren();
-        List<SavedItemStorageService.PageInfo> pages =
-                this.storage.listPages(Math.max(this.returnPage, this.visiblePageLimit));
-        this.updateSummary(pages);
-        for (SavedItemStorageService.PageInfo page : this.filteredPages(pages)) {
+        this.updateSummary(this.cachedPages);
+        for (SavedItemStorageService.PageInfo page : this.filteredPages(this.cachedPages))
             this.pageList.child(this.buildPageRow(page));
-        }
         this.restorePageScroll(scrollOffset);
     }
 
     private FlowLayout buildPageRow(SavedItemStorageService.PageInfo page) {
         FlowLayout row = UIContainers.verticalFlow(Sizing.fill(100), Sizing.content());
         row.gap(this.denseLayout() ? 1 : Math.max(1, UiFactory.scaleProfile().tightSpacing()));
-        row.padding(Insets.of(
-                this.denseLayout() ? 2 : Math.max(4, UiFactory.scaleProfile().padding() - 1)));
+        row.padding(Insets.of(this.denseLayout() ? 2 : Math.max(4, UiFactory.scaleProfile().padding() - 1)));
         row.surface(PAGE_ROW_SURFACE);
         row.allowOverflow(false);
         FlowLayout summary = UiFactory.row();
-        summary.child(UiFactory.title(pageTitleComponent(page), this.denseLayout() ? 0.74F : 1.0F)
-                .shadow(false)
-                .horizontalSizing(Sizing.expand(100)));
+        summary.child(UiFactory.title(pageTitleComponent(page), this.denseLayout() ? 0.74F : 1.0F).shadow(false).horizontalSizing(Sizing.expand(100)));
         row.child(summary);
         if (this.denseLayout()) {
-            row.child(UiFactory.muted(
-                    Component.literal(pageMetaLine(page) + " | " + pageTimeLine(page)),
-                    this.contentTextWidth(),
-                    0.78F));
+            row.child(UiFactory.muted(Component.literal(pageMetaLine(page) + " | " + pageTimeLine(page)), this.contentTextWidth(), 0.78F));
         } else {
             row.child(UiFactory.muted(Component.literal(pageMetaLine(page)), this.contentTextWidth()));
             row.child(UiFactory.muted(Component.literal(pageTimeLine(page)), this.contentTextWidth()));
@@ -250,13 +258,8 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         if (page.id().equals(this.renamingPageId)) {
             row.child(this.buildRenameEditor());
             row.child(UiFactory.actionButtonRow(
-                    UiFactory.positiveButton(
-                            ItemEditorText.tr("common.save"),
-                            UiFactory.ButtonTextPreset.STANDARD,
-                            button -> this.renamePage(page)),
-                    UiFactory.button(
-                            ItemEditorText.tr("common.cancel"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.positiveButton(ItemEditorText.tr("common.save"), UiFactory.ButtonTextPreset.STANDARD, button -> this.renamePage(page)),
+                    UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.updatePageState(this.filter, "", "", "", ""))));
             return row;
         }
@@ -264,47 +267,28 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         if (page.id().equals(this.confirmingDeletePageId)) {
             row.child(UiFactory.message(ItemEditorText.tr("storage.pages.delete_confirm"), UiColors.DANGER));
             row.child(UiFactory.actionButtonRow(
-                    UiFactory.negativeButton(
-                            ItemEditorText.tr("common.delete"),
-                            UiFactory.ButtonTextPreset.STANDARD,
-                            button -> this.deletePage(page, true)),
-                    UiFactory.button(
-                            ItemEditorText.tr("common.cancel"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.negativeButton(ItemEditorText.tr("common.delete"), UiFactory.ButtonTextPreset.STANDARD, button -> this.deletePage(page, true)),
+                    UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.updatePageState(this.filter, "", "", "", ""))));
             return row;
         }
 
         if (page.id().equals(this.exportingPageId)) {
             row.child(UiFactory.actionButtonRow(
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_chest"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_chest"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPage(page, false)),
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_shulker"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_shulker"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPage(page, true)),
-                    UiFactory.button(
-                            ItemEditorText.tr("common.cancel"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.updatePageState(this.filter, "", "", "", ""))));
             row.child(UiFactory.actionButtonRow(
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_give_chest"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_give_chest"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPageCommands(page, false, false)),
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_item_chest"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_item_chest"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPageCommands(page, false, true)),
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_give_shulker"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_give_shulker"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPageCommands(page, true, false)),
-                    UiFactory.button(
-                            ItemEditorText.tr("storage.pages.export_item_shulker"),
-                            UiFactory.ButtonTextPreset.STANDARD,
+                    UiFactory.button(ItemEditorText.tr("storage.pages.export_item_shulker"), UiFactory.ButtonTextPreset.STANDARD,
                             button -> this.exportPageCommands(page, true, true))));
             return row;
         }
@@ -314,13 +298,8 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private ButtonComponent headerButton(Component label, int widthPixels, Runnable action) {
-        int width = UiFactory.scaledPixels(
-                this.denseLayout()
-                        ? Math.max(22, Math.round(widthPixels * (widthPixels <= 80 ? 0.74F : 0.95F)))
-                        : widthPixels);
-        ButtonComponent button = UiFactory.button(
-                label,
-                this.denseLayout() ? UiFactory.ButtonTextPreset.COMPACT : UiFactory.ButtonTextPreset.STANDARD,
+        int width = UiFactory.scaledPixels(this.denseLayout() ? Math.max(22, Math.round(widthPixels * (widthPixels <= 80 ? 0.74F : 0.95F))) : widthPixels);
+        ButtonComponent button = UiFactory.button(label, this.denseLayout() ? UiFactory.ButtonTextPreset.COMPACT : UiFactory.ButtonTextPreset.STANDARD,
                 ignored -> action.run());
         button.horizontalSizing(Sizing.fixed(width));
         button.verticalSizing(Sizing.fixed(UiFactory.scaledPixels(this.denseLayout() ? 15 : 18)));
@@ -330,48 +309,22 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
 
     private FlowLayout buildPageActions(SavedItemStorageService.PageInfo page) {
         return UiFactory.packedActionButtonRow(
-                pageActionButton(
-                        ItemEditorText.tr("storage.pages.open"),
-                        UiColors.SUCCESS,
-                        true,
-                        () -> this.openStoragePage(page.pageNumber())),
-                pageActionButton(
-                        ItemEditorText.tr("storage.pages.rename"),
-                        UiColors.MUTED,
-                        true,
+                pageActionButton(ItemEditorText.tr("storage.pages.open"), UiColors.SUCCESS, true, () -> this.openStoragePage(page.pageNumber())),
+                pageActionButton(ItemEditorText.tr("storage.pages.rename"), UiColors.MUTED, true,
                         () -> this.updatePageState(this.filter, page.id(), page.name(), "", "")),
-                pageActionButton(
-                        ItemEditorText.tr("common.duplicate"),
-                        UiColors.MUTED,
-                        !page.placeholderPage(),
-                        () -> this.duplicatePage(page)),
-                pageActionButton(
-                        ItemEditorText.tr("storage.pages.backup"), UiColors.MUTED, true, () -> this.backupPage(page)),
-                pageActionButton(
-                        ItemEditorText.tr("storage.pages.export"),
-                        UiColors.MUTED,
-                        !page.placeholderPage(),
+                pageActionButton(ItemEditorText.tr("common.duplicate"), UiColors.MUTED, !page.placeholderPage(), () -> this.duplicatePage(page)),
+                pageActionButton(ItemEditorText.tr("storage.pages.backup"), UiColors.MUTED, true, () -> this.backupPage(page)),
+                pageActionButton(ItemEditorText.tr("storage.pages.export"), UiColors.MUTED, !page.placeholderPage(),
                         () -> this.updatePageState(this.filter, "", "", "", page.id())),
-                pageActionButton(
-                        ItemEditorText.tr("common.delete"), UiColors.DANGER, true, () -> this.deletePage(page, false)),
-                this.smallMoveButton(
-                        SYMBOL_UP,
-                        ItemEditorText.tr("common.up"),
-                        !page.placeholderPage(),
-                        () -> this.movePage(page, -1)),
-                this.smallMoveButton(
-                        SYMBOL_DOWN,
-                        ItemEditorText.tr("common.down"),
-                        !page.placeholderPage(),
-                        () -> this.movePage(page, 1)));
+                pageActionButton(ItemEditorText.tr("common.delete"), UiColors.DANGER, true, () -> this.deletePage(page, false)),
+                this.smallMoveButton(SYMBOL_UP, ItemEditorText.tr("common.up"), !page.placeholderPage(), () -> this.movePage(page, -1)),
+                this.smallMoveButton(SYMBOL_DOWN, ItemEditorText.tr("common.down"), !page.placeholderPage(), () -> this.movePage(page, 1)));
     }
 
     private FlowLayout buildRenameEditor() {
         FlowLayout box = UiFactory.column();
         box.gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
-        RichTextAreaComponent editor = new RichTextAreaComponent(
-                Sizing.fill(100),
-                Sizing.fixed(UiFactory.scaledPixels(RENAME_EDITOR_HEIGHT)),
+        RichTextAreaComponent editor = new RichTextAreaComponent(Sizing.fill(100), Sizing.fixed(UiFactory.scaledPixels(RENAME_EDITOR_HEIGHT)),
                 RichTextDocument.fromMarkup(this.renameDraft));
         editor.placeholder(ItemEditorText.str("storage.pages.rename"));
         editor.displayCharCount(true);
@@ -381,8 +334,7 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         editor.validator(document -> document.logicalLineCount() > 1
                 ? ItemEditorText.str("text.validation.single_line", ItemEditorText.str("storage.pages.rename"))
                 : null);
-        editor.onDocumentChanged()
-                .subscribe(document -> this.renameDraft = TextComponentUtil.toMarkup(document.toComponent()));
+        editor.onDocumentChanged().subscribe(document -> this.renameDraft = TextComponentUtil.toMarkup(document.toComponent()));
         box.child(this.buildRenameToolbar(editor));
         box.child(editor);
         return box;
@@ -395,22 +347,10 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         tools.child(toolButton("I", ItemEditorText.tr("toolbar.tooltip.italic"), editor::toggleItalic));
         tools.child(toolButton("U", ItemEditorText.tr("toolbar.tooltip.underline"), editor::toggleUnderline));
         tools.child(toolButton("S", ItemEditorText.tr("toolbar.tooltip.strikethrough"), editor::toggleStrikethrough));
-        tools.child(toolButton(
-                ItemEditorText.str("toolbar.color"),
-                ItemEditorText.tr("toolbar.tooltip.color"),
-                () -> this.openColorDialog(editor)));
-        tools.child(toolButton(
-                ItemEditorText.str("toolbar.head"),
-                ItemEditorText.tr("toolbar.tooltip.head"),
-                () -> this.openHeadDialog(editor)));
-        tools.child(toolButton(
-                ItemEditorText.str("toolbar.sprite"),
-                ItemEditorText.tr("toolbar.tooltip.sprite"),
-                () -> this.openSpriteDialog(editor)));
-        tools.child(toolButton(
-                ItemEditorText.str("common.reset"),
-                ItemEditorText.tr("toolbar.tooltip.reset"),
-                editor::clearFormatting));
+        tools.child(toolButton(ItemEditorText.str("toolbar.color"), ItemEditorText.tr("toolbar.tooltip.color"), () -> this.openColorDialog(editor)));
+        tools.child(toolButton(ItemEditorText.str("toolbar.head"), ItemEditorText.tr("toolbar.tooltip.head"), () -> this.openHeadDialog(editor)));
+        tools.child(toolButton(ItemEditorText.str("toolbar.sprite"), ItemEditorText.tr("toolbar.tooltip.sprite"), () -> this.openSpriteDialog(editor)));
+        tools.child(toolButton(ItemEditorText.str("common.reset"), ItemEditorText.tr("toolbar.tooltip.reset"), editor::clearFormatting));
         return tools;
     }
 
@@ -487,14 +427,13 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
             items += page.itemCount();
             bytes += page.nbtBytes();
         }
-        this.summaryLabel.text(ItemEditorText.tr(
-                "storage.pages.summary",
-                pages.size(),
-                named,
-                empty,
-                placeholders,
-                items,
-                StorageSizeText.sizeLine(bytes)));
+        int hidden = Math.max(0, this.totalPages - pages.size());
+        var summary = ItemEditorText
+                .tr("storage.pages.summary", this.totalPages, named, empty + hidden, placeholders + hidden, items, StorageSizeText.sizeLine(bytes)).copy();
+        if (hidden > 0 && this.displayEmptyPages) {
+            summary.append(" | ").append(ItemEditorText.tr("storage.pages.hidden_placeholders", hidden));
+        }
+        this.summaryLabel.text(summary);
     }
 
     private static boolean failsNumberFilter(int value, String expression, boolean byteSize) {
@@ -555,27 +494,26 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private ButtonComponent smallMoveButton(String label, Component tooltip, boolean enabled, Runnable action) {
-        ButtonComponent button =
-                UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
-        button.tooltip(List.of(tooltip));
-        button.horizontalSizing(Sizing.fixed(UiFactory.scaledPixels(ACTION_MOVE_WIDTH)));
-        button.verticalSizing(Sizing.fixed(UiFactory.scaledPixels(this.denseLayout() ? 14 : 18)));
-        button.active(enabled);
-        return button;
+        return this.pageActionButton(Component.literal(label), tooltip, enabled, action);
     }
 
     private ButtonComponent pageActionButton(Component label, int color, boolean enabled, Runnable action) {
-        ButtonComponent button = UiFactory.button(
-                label.copy().withColor(color), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
-        button.verticalSizing(Sizing.fixed(UiFactory.scaledPixels(this.denseLayout() ? 14 : 18)));
-        button.tooltip(List.of(label));
+        return this.pageActionButton(label.copy().withColor(color), label, enabled, action);
+    }
+
+    private ButtonComponent pageActionButton(Component label, Component tooltip, boolean enabled, Runnable action) {
+        boolean compact = this.minecraft.getWindow().getGuiScale() >= 4 || this.width < 420 || this.height < 280;
+        int padding = UiFactory.scaledPixels(compact ? 10 : 14);
+        int width = Math.max(UiFactory.scaledPixels(compact ? 24 : 30), this.minecraft.font.width(label) + padding);
+        ButtonComponent button = UiFactory.fixedWidthButton(label, UiFactory.ButtonTextPreset.STANDARD, width, ignored -> action.run());
+        button.verticalSizing(Sizing.fixed(compact ? UiFactory.scaledPixels(16) : UiFactory.scaleProfile().controlHeight()));
+        button.tooltip(List.of(tooltip));
         button.active(enabled);
         return button;
     }
 
     private static ButtonComponent toolButton(String label, Component tooltip, Runnable action) {
-        ButtonComponent button =
-                UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
+        ButtonComponent button = UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
         if (tooltip != null && !tooltip.getString().isBlank()) {
             button.tooltip(List.of(tooltip));
         }
@@ -584,20 +522,9 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void openColorDialog(RichTextAreaComponent editor) {
-        this.attachDialog(UnifiedColorPickerDialog.create(
-                ItemEditorText.str("storage.pages.color_title"),
-                new UnifiedColorPickerDialog.Options(
-                        UnifiedColorPickerDialog.PaintMode.COLOR,
-                        false,
-                        List.of(0xFFFFFF, TextColorPresets.gradientEndFor(0xFFFFFF)),
-                        true,
-                        true,
-                        true,
-                        true,
-                        true,
-                        true,
-                        0xFFFFFF,
-                        editor.selectedTextOr(""),
+        var dialog = UnifiedColorPickerDialog.create(ItemEditorText.str("storage.pages.color_title"),
+                new UnifiedColorPickerDialog.Options(UnifiedColorPickerDialog.PaintMode.COLOR, false,
+                        List.of(0xFFFFFF, TextColorPresets.gradientEndFor(0xFFFFFF)), true, true, true, true, true, true, 0xFFFFFF, editor.selectedTextOr(""),
                         false),
                 result -> {
                     this.clearDialog();
@@ -613,30 +540,25 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
                         editor.applyColor(result.colors().getFirst());
                     }
                     editor.resumeEditing();
-                },
-                this::clearDialog));
+                }, this::clearDialog);
+        this.attachDialog(dialog.layout());
+        this.colorDialogApply = dialog.apply();
     }
 
     private void openHeadDialog(RichTextAreaComponent editor) {
-        this.attachDialog(RichTextTokenDialog.createHead(
-                ItemEditorText.str("toolbar.tooltip.head"),
-                token -> {
-                    this.clearDialog();
-                    editor.insertTemplate(token);
-                    editor.resumeEditing();
-                },
-                this::clearDialog));
+        this.attachDialog(RichTextTokenDialog.createHead(ItemEditorText.str("toolbar.tooltip.head"), token -> {
+            this.clearDialog();
+            editor.insertTemplate(token);
+            editor.resumeEditing();
+        }, this::clearDialog));
     }
 
     private void openSpriteDialog(RichTextAreaComponent editor) {
-        this.attachDialog(RichTextTokenDialog.createSprite(
-                ItemEditorText.str("toolbar.tooltip.sprite"),
-                token -> {
-                    this.clearDialog();
-                    editor.insertTemplate(token);
-                    editor.resumeEditing();
-                },
-                this::clearDialog));
+        this.attachDialog(RichTextTokenDialog.createSprite(ItemEditorText.str("toolbar.tooltip.sprite"), token -> {
+            this.clearDialog();
+            editor.insertTemplate(token);
+            editor.resumeEditing();
+        }, this::clearDialog));
     }
 
     private void attachDialog(FlowLayout dialog) {
@@ -648,6 +570,7 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void clearDialog() {
+        this.colorDialogApply = null;
         if (this.activeDialog == null) {
             return;
         }
@@ -657,140 +580,166 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         this.activeDialog = null;
     }
 
+    @Override
+    public boolean keyPressed(KeyEvent input) {
+        if (this.colorDialogApply != null && input.hasControlDownWithQuirk() && input.key() == InputConstants.KEY_S) {
+            this.colorDialogApply.run();
+            return true;
+        }
+        return super.keyPressed(input);
+    }
+
+    private <T> void runPageOperation(Supplier<CompletableFuture<T>> operation, Consumer<T> success) {
+        if (this.pageOperationPending) return;
+        this.pageOperationPending = true;
+        this.pageListLoading = false;
+        this.pageListGeneration = Long.MIN_VALUE;
+        ++this.pageListRequest;
+        try {
+            operation.get().whenComplete((result, failure) -> this.minecraft.execute(() -> {
+                this.pageOperationPending = false;
+                if (failure != null) {
+                    this.pageOperationFailed(failure);
+                    this.refreshPageList();
+                    return;
+                }
+                long request = this.pageListRequest;
+                success.accept(result);
+                if (request == this.pageListRequest) this.refreshPageList();
+            }));
+        } catch (RuntimeException failure) {
+            this.pageOperationPending = false;
+            this.pageOperationFailed(failure);
+            this.refreshPageList();
+        }
+    }
+
+    private void pageOperationFailed(Throwable failure) {
+        Throwable cause = AsyncDispatchUtil.unwrapCompletion(failure);
+        LoggerFactory.getLogger(StoragePagesScreen.class).warn("Storage page operation failed", cause);
+        this.setStatus(ItemEditorText.tr("storage.load_failed", cause.getMessage() == null ? ItemEditorText.str("raw.unknown_error") : cause.getMessage()),
+                UiColors.DANGER);
+    }
+
     private void renamePage(SavedItemStorageService.PageInfo page) {
-        this.storage.enqueueRenamePage(page.id(), page.pageNumber(), this.renameDraft);
-        this.storage.flushQueuedWrites();
-        this.updatePageState(this.filter, "", "", "", "");
+        this.runPageOperation(() -> {
+            this.storage.enqueueRenamePage(page.id(), page.pageNumber(), this.renameDraft);
+            return this.storage.flushQueuedWritesAsync();
+        }, ignored -> this.updatePageState(this.filter, "", "", "", ""));
     }
 
     private void createPage() {
-        this.visiblePageLimit =
-                Math.max(this.visiblePageLimit, this.storage.nextEmptyPageNumber(this.visiblePageLimit));
-        this.setStatus(ItemEditorText.tr("storage.pages.created", this.visiblePageLimit), UiColors.SUCCESS);
-        this.refreshPageList();
+        this.runPageOperation(() -> this.storage.nextEmptyPageNumberAsync(this.visiblePageLimit), next -> {
+            this.visiblePageLimit = Math.max(this.visiblePageLimit, next);
+            this.setStatus(ItemEditorText.tr("storage.pages.created", this.visiblePageLimit), UiColors.SUCCESS);
+            this.refreshPageList();
+        });
     }
 
     private void removeEmptyPages() {
-        int includePage = Math.max(this.returnPage, this.visiblePageLimit);
-        long visibleEmptyPages = this.storage.listPages(includePage).stream()
-                .filter(page -> page.itemCount() == 0)
-                .count();
-        int removedStoredPages = this.storage.enqueueRemoveEmptyPages().join();
-        this.storage.flushQueuedWrites();
-        this.visiblePageLimit = Math.max(1, this.storage.nextEmptyPageNumber(1) - 1);
-        this.setStatus(
-                ItemEditorText.tr("storage.pages.removed_empty", Math.max(visibleEmptyPages, removedStoredPages)),
-                UiColors.SUCCESS);
-        this.updatePageState(this.filter, "", "", "", "");
+        this.runPageOperation(() -> this.storage.refreshPageListAsync(this.visiblePageLimit, Long.MIN_VALUE).thenCompose(snapshot -> {
+            var list = snapshot.orElseThrow();
+            long emptyPages = list.totalPages() - list.pages().stream().filter(page -> page.itemCount() > 0).count();
+            return this.storage.enqueueRemoveEmptyPages()
+                    .thenCompose(removed -> this.storage.nextEmptyPageNumberAsync(1).thenApply(next -> new long[]{Math.max(emptyPages, removed), next}));
+        }), result -> {
+            this.visiblePageLimit = Math.max(1, (int) result[1] - 1);
+            this.setStatus(ItemEditorText.tr("storage.pages.removed_empty", result[0]), UiColors.SUCCESS);
+            this.updatePageState(this.filter, "", "", "", "");
+        });
     }
 
     private void duplicatePage(SavedItemStorageService.PageInfo page) {
-        int copiedPage = this.storage.enqueueDuplicatePage(page.pageNumber()).join();
-        this.storage.flushQueuedWrites();
-        if (copiedPage < 1) {
-            this.setStatus(ItemEditorText.tr("storage.pages.duplicate_failed"), UiColors.DANGER);
-            return;
-        }
-        this.setStatus(ItemEditorText.tr("storage.pages.duplicated", copiedPage), UiColors.SUCCESS);
-        this.updatePageState(this.filter, "", "", "", "");
+        this.runPageOperation(() -> this.storage.enqueueDuplicatePage(page.id()), copiedPage -> {
+            if (copiedPage < 1) {
+                this.setStatus(ItemEditorText.tr("storage.pages.duplicate_failed"), UiColors.DANGER);
+                return;
+            }
+            this.setStatus(ItemEditorText.tr("storage.pages.duplicated", copiedPage), UiColors.SUCCESS);
+            this.updatePageState(this.filter, "", "", "", "");
+        });
     }
 
     private void movePage(SavedItemStorageService.PageInfo page, int offset) {
-        this.storage.enqueueMovePage(page.id(), offset);
-        this.storage.flushQueuedWrites();
-        this.updatePageState(this.filter, "", "", "", "");
+        this.runPageOperation(() -> {
+            this.storage.enqueueMovePage(page.id(), offset);
+            return this.storage.flushQueuedWritesAsync();
+        }, ignored -> this.updatePageState(this.filter, "", "", "", ""));
     }
 
     private void backupPage(SavedItemStorageService.PageInfo page) {
-        this.storage
-                .enqueueBackupPage(page.pageNumber())
-                .whenComplete((backup, throwable) -> this.minecraft.execute(() -> {
-                    if (throwable != null || backup == null) {
-                        this.setStatus(ItemEditorText.tr("storage.pages.backup_failed"), UiColors.DANGER);
-                        return;
-                    }
-                    Path fileName = backup.getFileName();
-                    this.setStatus(
-                            ItemEditorText.tr(
-                                    "storage.pages.backed_up",
-                                    fileName == null ? backup.toString() : fileName.toString()),
-                            UiColors.SUCCESS);
-                }));
+        this.runPageOperation(() -> this.storage.enqueueBackupPage(page.id()), backup -> {
+            if (backup == null) {
+                this.setStatus(ItemEditorText.tr("storage.pages.backup_failed"), UiColors.DANGER);
+                return;
+            }
+            Path fileName = backup.getFileName();
+            this.setStatus(ItemEditorText.tr("storage.pages.backed_up", fileName == null ? backup.toString() : fileName.toString()), UiColors.SUCCESS);
+        });
     }
 
     private void deletePage(SavedItemStorageService.PageInfo page, boolean confirmed) {
+        if (this.pageOperationPending) return;
         if (!confirmed && page.itemCount() > 0) {
             this.updatePageState(this.filter, "", "", page.id(), "");
             return;
         }
-        int firstVirtualTrailingPage = this.storage.nextEmptyPageNumber(this.returnPage);
-        if (page.placeholderPage() && page.pageNumber() >= firstVirtualTrailingPage) {
-            this.visiblePageLimit = Math.max(this.returnPage, this.visiblePageLimit - 1);
-            this.updatePageState(this.filter, "", "", "", "");
-            return;
-        }
-        boolean deleted =
-                this.storage.enqueueDeletePageNumber(page.pageNumber()).join();
-        this.storage.flushQueuedWrites();
-        if (deleted) {
-            if (this.visiblePageLimit >= page.pageNumber()) {
-                this.visiblePageLimit = Math.max(this.returnPage, this.visiblePageLimit - 1);
+        this.runPageOperation(() -> page.virtualPage() ? CompletableFuture.completedFuture(true) : this.storage.enqueueDeletePage(page.id()), deleted -> {
+            if (deleted) {
+                if (this.visiblePageLimit >= page.pageNumber()) {
+                    this.visiblePageLimit = Math.max(1, this.visiblePageLimit - 1);
+                }
+                this.updatePageState(this.filter, "", "", "", "");
             }
-            this.updatePageState(this.filter, "", "", "", "");
-        }
+        });
     }
 
     private void exportPage(SavedItemStorageService.PageInfo page, boolean shulker) {
-        this.storage
-                .loadSnapshotAsync(page.pageNumber(), "", StorageSortMode.REGULAR, false, this.registryAccess())
-                .whenComplete((snapshot, throwable) -> this.minecraft.execute(() -> {
-                    if (throwable != null || snapshot == null) {
-                        this.setStatus(ItemEditorText.tr("storage.pages.export_failed"), UiColors.DANGER);
-                        return;
-                    }
-                    int exported = this.giveExportContainers(page, snapshot, shulker);
-                    this.setStatus(ItemEditorText.tr("storage.pages.exported", exported), UiColors.SUCCESS);
-                }));
+        this.withExportSnapshot(page, snapshot -> {
+            int exported = 0;
+            for (ItemStack container : this.exportContainers(page, snapshot, shulker)) {
+                if (ClientInventorySyncService.putInFreeSlot(this.minecraft, container)) {
+                    exported++;
+                }
+            }
+            this.setStatus(ItemEditorText.tr("storage.pages.exported", exported), UiColors.SUCCESS);
+        });
     }
 
     private void exportPageCommands(SavedItemStorageService.PageInfo page, boolean shulker, boolean itemCommand) {
-        this.storage
-                .loadSnapshotAsync(page.pageNumber(), "", StorageSortMode.REGULAR, false, this.registryAccess())
-                .whenComplete((snapshot, throwable) -> this.minecraft.execute(() -> {
-                    if (throwable != null || snapshot == null) {
-                        this.setStatus(ItemEditorText.tr("storage.pages.export_failed"), UiColors.DANGER);
-                        return;
-                    }
-                    RegistryAccess access = this.registryAccess();
-                    List<String> commands = new ArrayList<>();
-                    for (ItemStack container : this.exportContainers(page, snapshot, shulker)) {
-                        String command = itemCommand
-                                ? RawItemDataUtil.serializeItemCommand(container, access)
-                                : RawItemDataUtil.serializeGiveCommand(container, access);
-                        if (!command.isBlank()) {
-                            commands.add(command);
-                        }
-                    }
-                    this.minecraft.keyboardHandler.setClipboard(String.join("\n", commands));
-                    this.setStatus(
-                            ItemEditorText.tr("storage.pages.commands_copied", commands.size()), UiColors.SUCCESS);
-                    this.updatePageState(this.filter, "", "", "", "");
-                }));
-    }
-
-    private int giveExportContainers(
-            SavedItemStorageService.PageInfo page, SavedItemStorageService.PageSnapshot snapshot, boolean shulker) {
-        int added = 0;
-        for (ItemStack container : this.exportContainers(page, snapshot, shulker)) {
-            if (ClientInventorySyncService.putInFreeSlot(this.minecraft, container)) {
-                added++;
+        this.withExportSnapshot(page, snapshot -> {
+            RegistryAccess access = this.registryAccess();
+            List<String> commands = new ArrayList<>();
+            for (ItemStack container : this.exportContainers(page, snapshot, shulker)) {
+                String command = itemCommand
+                        ? RawItemDataUtil.serializeItemCommand(container, access)
+                        : RawItemDataUtil.serializeGiveCommand(container, access);
+                if (!command.isBlank()) {
+                    commands.add(command);
+                }
             }
-        }
-        return added;
+            this.minecraft.keyboardHandler.setClipboard(String.join("\n", commands));
+            this.setStatus(ItemEditorText.tr("storage.pages.commands_copied", commands.size()), UiColors.SUCCESS);
+            this.updatePageState(this.filter, "", "", "", "");
+        });
     }
 
-    private List<ItemStack> exportContainers(
-            SavedItemStorageService.PageInfo page, SavedItemStorageService.PageSnapshot snapshot, boolean shulker) {
+    private void withExportSnapshot(SavedItemStorageService.PageInfo page, Consumer<SavedItemStorageService.PageSnapshot> action) {
+        this.storage.snapshotPageAsync(page.id(), this.registryAccess()).whenComplete((snapshot, throwable) -> this.minecraft.execute(() -> {
+            if (throwable != null || snapshot == null || !snapshot.available() || snapshot.cacheGeneration() != this.storage.decodedCacheGeneration()) {
+                this.setStatus(ItemEditorText.tr("storage.pages.export_failed"), UiColors.DANGER);
+                return;
+            }
+            try {
+                action.accept(snapshot);
+            } catch (RuntimeException failure) {
+                LoggerFactory.getLogger(StoragePagesScreen.class).warn("Storage page export failed", failure);
+                this.setStatus(ItemEditorText.tr("storage.pages.export_failed"), UiColors.DANGER);
+            }
+        }));
+    }
+
+    private List<ItemStack> exportContainers(SavedItemStorageService.PageInfo page, SavedItemStorageService.PageSnapshot snapshot, boolean shulker) {
         List<ItemStack> first = emptyContainerSlots();
         List<ItemStack> second = emptyContainerSlots();
         Map<String, ItemStack> stacks = snapshot.loadedStacks();
@@ -820,43 +769,32 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     private ItemStack createContainer(String name, List<ItemStack> contents, boolean shulker) {
         Item item = shulker ? Items.SHULKER_BOX : Items.CHEST;
         ItemStack container = new ItemStack(item);
-        container.set(
-                DataComponents.CUSTOM_NAME,
-                TextComponentUtil.parseMarkup(
-                        name == null || name.isBlank() ? ItemEditorText.str("storage.pages.default_name") : name));
+        container.set(DataComponents.CUSTOM_NAME,
+                TextComponentUtil.parseMarkup(name == null || name.isBlank() ? ItemEditorText.str("storage.pages.default_name") : name));
         container.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(contents));
         return container;
     }
 
     private static List<ItemStack> emptyContainerSlots() {
-        List<ItemStack> stacks = new ArrayList<>();
-        for (int slot = 0; slot < 27; slot++) {
-            stacks.add(ItemStack.EMPTY);
-        }
-        return stacks;
+        return new ArrayList<>(Collections.nCopies(27, ItemStack.EMPTY));
     }
 
     private void openStoragePage(int page) {
-        this.minecraft.setScreen(new StorageScreen(
-                page,
-                this.returnQuery,
-                this.returnSortMode,
-                this.returnMode,
-                this.returnScreen,
-                this.pickedStackConsumer));
+        if (this.minecraft.player == null) {
+            this.minecraft.setScreen(this.returnScreen);
+            return;
+        }
+        this.minecraft.setScreen(new StorageScreen(page, this.returnQuery, this.returnSortMode, this.returnMode, this.returnScreen, this.pickedStackConsumer));
     }
 
-    private void updatePageState(
-            String nextFilter,
-            String nextRenamingPageId,
-            String nextRenameDraft,
-            String nextConfirmingDeletePageId,
+    private void updatePageState(String nextFilter, String nextRenamingPageId, String nextRenameDraft, String nextConfirmingDeletePageId,
             String nextExportingPageId) {
         this.filter = nextFilter == null ? "" : nextFilter;
         this.renamingPageId = nextRenamingPageId == null ? "" : nextRenamingPageId;
         this.renameDraft = nextRenameDraft == null ? "" : nextRenameDraft;
         this.confirmingDeletePageId = nextConfirmingDeletePageId == null ? "" : nextConfirmingDeletePageId;
         this.exportingPageId = nextExportingPageId == null ? "" : nextExportingPageId;
+        this.renderPageList();
         this.refreshPageList();
     }
 
@@ -888,18 +826,13 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private static String pageTitle(SavedItemStorageService.PageInfo page) {
-        String name = page.namePlain() == null || page.namePlain().isBlank()
-                ? ItemEditorText.str("storage.default_page")
-                : page.namePlain();
+        String name = page.namePlain() == null || page.namePlain().isBlank() ? ItemEditorText.str("storage.default_page") : page.namePlain();
         return "#" + page.pageNumber() + " " + name;
     }
 
     private static String pageMetaLine(SavedItemStorageService.PageInfo page) {
-        return ItemEditorText.str(
-                page.placeholderPage() ? "storage.pages.meta_placeholder" : "storage.pages.meta",
-                page.itemCount(),
-                StorageSizeText.sizeLine(page.nbtBytes()),
-                page.chunkId());
+        return ItemEditorText.str(page.placeholderPage() ? "storage.pages.meta_placeholder" : "storage.pages.meta", page.itemCount(),
+                StorageSizeText.sizeLine(page.nbtBytes()), page.chunkId());
     }
 
     private static String pageTimeLine(SavedItemStorageService.PageInfo page) {
@@ -913,13 +846,8 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private static Component pageTitleComponent(SavedItemStorageService.PageInfo page) {
-        Component name = TextComponentUtil.parseMarkup(
-                page.name() == null || page.name().isBlank()
-                        ? ItemEditorText.str("storage.default_page")
-                        : page.name());
-        return Component.literal("#" + page.pageNumber() + " ")
-                .withColor(UiColors.MUTED)
-                .append(name);
+        Component name = TextComponentUtil.parseMarkup(page.name() == null || page.name().isBlank() ? ItemEditorText.str("storage.default_page") : page.name());
+        return Component.literal("#" + page.pageNumber() + " ").withColor(UiColors.MUTED).append(name);
     }
 
     private static String relativeTime(long epochMillis) {

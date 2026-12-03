@@ -30,84 +30,29 @@ import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.world.item.ItemStack;
 
 public final class SpecialDataEditorPanel implements EditorPanel {
-    private record Section(
-            Predicate<ItemStack> supports,
-            Function<SpecialDataPanelContext, UIComponent> build,
+    private record Section(Predicate<ItemStack> supports, Function<SpecialDataPanelContext, UIComponent> build,
             Function<SpecialDataPanelContext, List<EditorSearchDialog.Target>> search) {}
 
     private static final List<Section> SECTIONS = List.of(
-            new Section(
-                    PotionSpecialDataSection::supports,
-                    PotionSpecialDataSection::build,
-                    PotionSpecialDataSection::searchTargets),
-            new Section(
-                    StewSpecialDataSection::supports,
-                    StewSpecialDataSection::build,
-                    StewSpecialDataSection::searchTargets),
-            new Section(
-                    FireworkSpecialDataSection::supportsRocket,
-                    FireworkSpecialDataSection::buildRocket,
-                    FireworkSpecialDataSection::searchRocketTargets),
-            new Section(
-                    FireworkSpecialDataSection::supportsStar,
-                    FireworkSpecialDataSection::buildStar,
-                    FireworkSpecialDataSection::searchStarTargets),
-            new Section(
-                    BannerSpecialDataSection::supports,
-                    BannerSpecialDataSection::build,
-                    BannerSpecialDataSection::searchTargets),
-            new Section(
-                    ArmorStandSpecialDataSection::supports,
-                    ArmorStandSpecialDataSection::build,
-                    ArmorStandSpecialDataSection::searchTargets),
-            new Section(
-                    ItemFrameSpecialDataSection::supports,
-                    ItemFrameSpecialDataSection::build,
-                    ItemFrameSpecialDataSection::searchTargets),
-            new Section(
-                    SpawnEggSpecialDataSection::supports,
-                    SpawnEggSpecialDataSection::build,
-                    SpawnEggSpecialDataSection::searchTargets),
-            new Section(
-                    EntityVariantSpecialDataSection::supports,
-                    EntityVariantSpecialDataSection::build,
-                    EntityVariantSpecialDataSection::searchTargets),
-            new Section(
-                    BucketCreatureSpecialDataSection::supports,
-                    BucketCreatureSpecialDataSection::build,
-                    BucketCreatureSpecialDataSection::searchTargets),
-            new Section(
-                    MiscSpecialDataSections::supportsProfile,
-                    MiscSpecialDataSections::buildProfile,
-                    MiscSpecialDataSections::searchProfileTargets),
-            new Section(
-                    MiscSpecialDataSections::supportsInstrument,
-                    MiscSpecialDataSections::buildInstrument,
+            new Section(PotionSpecialDataSection::supports, PotionSpecialDataSection::build, PotionSpecialDataSection::searchTargets),
+            new Section(StewSpecialDataSection::supports, StewSpecialDataSection::build, StewSpecialDataSection::searchTargets),
+            new Section(FireworkSpecialDataSection::supportsRocket, FireworkSpecialDataSection::buildRocket, FireworkSpecialDataSection::searchRocketTargets),
+            new Section(FireworkSpecialDataSection::supportsStar, FireworkSpecialDataSection::buildStar, FireworkSpecialDataSection::searchStarTargets),
+            new Section(BannerSpecialDataSection::supports, BannerSpecialDataSection::build, BannerSpecialDataSection::searchTargets),
+            new Section(ArmorStandSpecialDataSection::supports, ArmorStandSpecialDataSection::build, ArmorStandSpecialDataSection::searchTargets),
+            new Section(ItemFrameSpecialDataSection::supports, ItemFrameSpecialDataSection::build, ItemFrameSpecialDataSection::searchTargets),
+            new Section(SpawnEggSpecialDataSection::supports, SpawnEggSpecialDataSection::build, SpawnEggSpecialDataSection::searchTargets),
+            new Section(EntityVariantSpecialDataSection::supports, EntityVariantSpecialDataSection::build, EntityVariantSpecialDataSection::searchTargets),
+            new Section(BucketCreatureSpecialDataSection::supports, BucketCreatureSpecialDataSection::build, BucketCreatureSpecialDataSection::searchTargets),
+            new Section(MiscSpecialDataSections::supportsProfile, MiscSpecialDataSections::buildProfile, MiscSpecialDataSections::searchProfileTargets),
+            new Section(MiscSpecialDataSections::supportsInstrument, MiscSpecialDataSections::buildInstrument,
                     MiscSpecialDataSections::searchInstrumentTargets),
-            new Section(
-                    DebugStickSpecialDataSection::supports,
-                    DebugStickSpecialDataSection::build,
-                    DebugStickSpecialDataSection::searchTargets),
-            new Section(
-                    ContainerSpecialDataSection::supports,
-                    ContainerSpecialDataSection::build,
-                    ContainerSpecialDataSection::searchTargets),
-            new Section(
-                    BundleSpecialDataSection::supports,
-                    BundleSpecialDataSection::build,
-                    BundleSpecialDataSection::searchTargets),
-            new Section(
-                    SignSpecialDataSection::supports,
-                    SignSpecialDataSection::build,
-                    SignSpecialDataSection::searchTargets),
-            new Section(
-                    CommandBlockSpecialDataSection::supports,
-                    CommandBlockSpecialDataSection::build,
-                    CommandBlockSpecialDataSection::searchTargets),
-            new Section(
-                    SpawnerSpecialDataSection::supports,
-                    SpawnerSpecialDataSection::build,
-                    SpawnerSpecialDataSection::searchTargets));
+            new Section(DebugStickSpecialDataSection::supports, DebugStickSpecialDataSection::build, DebugStickSpecialDataSection::searchTargets),
+            new Section(ContainerSpecialDataSection::supports, ContainerSpecialDataSection::build, ContainerSpecialDataSection::searchTargets),
+            new Section(BundleSpecialDataSection::supports, BundleSpecialDataSection::build, BundleSpecialDataSection::searchTargets),
+            new Section(SignSpecialDataSection::supports, SignSpecialDataSection::build, SignSpecialDataSection::searchTargets),
+            new Section(CommandBlockSpecialDataSection::supports, CommandBlockSpecialDataSection::build, CommandBlockSpecialDataSection::searchTargets),
+            new Section(SpawnerSpecialDataSection::supports, SpawnerSpecialDataSection::build, SpawnerSpecialDataSection::searchTargets));
 
     private final SpecialDataPanelContext context;
 

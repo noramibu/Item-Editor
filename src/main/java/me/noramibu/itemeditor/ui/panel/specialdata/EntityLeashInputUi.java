@@ -29,50 +29,33 @@ import net.minecraft.world.phys.HitResult;
 final class EntityLeashInputUi {
     private EntityLeashInputUi() {}
 
-    static List<EditorSearchDialog.Target> searchTargets(
-            SpecialDataPanelContext context, List<String> path, String scope, Runnable expand) {
+    static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context, List<String> path, String scope, Runnable expand) {
         return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, expand, Field.values());
     }
 
-    static FlowLayout build(
-            SpecialDataPanelContext context,
-            ItemEditorState.EntitySpawnDraft draft,
-            EntityTagFields.Field field,
-            String current,
+    static FlowLayout build(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field, String current,
             Consumer<String> setter) {
         var minecraft = context.screen().session().minecraft();
         UUID self = ownUuid(draft);
         String targetValue = attachment(minecraft.crosshairPickEntity, minecraft.level, self);
         String fenceValue = null;
-        if (minecraft.level != null
-                && minecraft.hitResult instanceof BlockHitResult hit
-                && hit.getType() == HitResult.Type.BLOCK
+        if (minecraft.level != null && minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
                 && minecraft.level.getBlockState(hit.getBlockPos()).is(BlockTags.FENCES)) {
-            fenceValue = BlockPos.CODEC
-                    .encodeStart(NbtOps.INSTANCE, hit.getBlockPos())
-                    .getOrThrow()
-                    .toString();
+            fenceValue = BlockPos.CODEC.encodeStart(NbtOps.INSTANCE, hit.getBlockPos()).getOrThrow().toString();
         }
 
         FlowLayout result = UiFactory.column().gap(2);
         result.child(UiFactory.muted(summary(field, current)).horizontalSizing(Sizing.fill(100)));
-        var input = UiFactory.textBox(
-                uuidText(current), context.bindText(value -> setter.accept(withUuid(current, value))));
+        var input = UiFactory.textBox(uuidText(current), context.bindText(value -> setter.accept(withUuid(current, value))));
         input.setHint(Component.literal("UUID"));
         input.tooltip(List.of(Component.literal("UUID")));
         result.child(input.horizontalSizing(Sizing.fill(100)));
-        result.child(UiFactory.packedActionButtonRow(
-                UiFactory.button(
-                        Field.LEASH_ATTACH_PLAYER.text(), UiFactory.ButtonTextPreset.COMPACT, button -> context.screen()
-                                .openPlayerUuidPicker(
-                                        Field.LEASH_ATTACH_PLAYER.text().getString(),
-                                        new LinkedHashMap<>(EntitySpawnDataUi.onlinePlayers(context)),
-                                        uuid -> {
-                                            if (!UUID.fromString(uuid).equals(self))
-                                                context.mutateRefresh(() -> setter.accept(withUuid(current, uuid)));
-                                        })),
-                action(context, Field.LEASH_ATTACH_TARGET, targetValue, setter),
-                action(context, Field.LEASH_ATTACH_FENCE, fenceValue, setter),
+        result.child(UiFactory.packedActionButtonRow(UiFactory.button(Field.LEASH_ATTACH_PLAYER.text(), UiFactory.ButtonTextPreset.COMPACT,
+                button -> context.screen().openPlayerUuidPicker(Field.LEASH_ATTACH_PLAYER.text().getString(),
+                        new LinkedHashMap<>(EntitySpawnDataUi.onlinePlayers(context)), uuid -> {
+                            if (!UUID.fromString(uuid).equals(self)) context.mutateRefresh(() -> setter.accept(withUuid(current, uuid)));
+                        })),
+                action(context, Field.LEASH_ATTACH_TARGET, targetValue, setter), action(context, Field.LEASH_ATTACH_FENCE, fenceValue, setter),
                 action(context, Field.UNSET, "", setter)));
         return result;
     }
@@ -103,8 +86,7 @@ final class EntityLeashInputUi {
         return new CompoundTag();
     }
 
-    private static ButtonComponent action(
-            SpecialDataPanelContext context, Field field, String value, Consumer<String> setter) {
+    private static ButtonComponent action(SpecialDataPanelContext context, Field field, String value, Consumer<String> setter) {
         var button = UiFactory.button(field.text(), UiFactory.ButtonTextPreset.COMPACT, ignored -> {
             if (value != null) context.mutateRefresh(() -> setter.accept(value));
         });
@@ -114,12 +96,7 @@ final class EntityLeashInputUi {
     }
 
     private static String attachment(Entity entity, Level level, UUID self) {
-        if (entity == null
-                || level == null
-                || entity.level() != level
-                || entity.isRemoved()
-                || !entity.isAlive()
-                || entity.getUUID().equals(self)) return null;
+        if (entity == null || level == null || entity.level() != level || entity.isRemoved() || !entity.isAlive() || entity.getUUID().equals(self)) return null;
         CompoundTag attachment = new CompoundTag();
         attachment.store("UUID", UUIDUtil.CODEC, entity.getUUID());
         return attachment.toString();
@@ -158,10 +135,8 @@ final class EntityLeashInputUi {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        LEASH_ATTACH_PLAYER("special.entity.tags.leash_attach_player"),
-        LEASH_ATTACH_TARGET("special.entity.tags.leash_attach_target"),
-        LEASH_ATTACH_FENCE("special.entity.tags.leash_attach_fence"),
-        UNSET("common.unset");
+        LEASH_ATTACH_PLAYER("special.entity.tags.leash_attach_player"), LEASH_ATTACH_TARGET("special.entity.tags.leash_attach_target"), LEASH_ATTACH_FENCE(
+                "special.entity.tags.leash_attach_fence"), UNSET("common.unset");
 
         private final String key;
 

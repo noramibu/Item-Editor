@@ -2,22 +2,21 @@ package me.noramibu.itemeditor.service;
 
 import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import me.noramibu.itemeditor.util.IdFieldNormalizer;
+import me.noramibu.itemeditor.storage.StorageMetadataUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
-import net.minecraft.client.player.inventory.Hotbar;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.ItemStack;
 
 public final class ItemImportService {
@@ -32,17 +31,25 @@ public final class ItemImportService {
         if (tag != null && tag.getStringOr("backupType", "").equals("storage_page")) {
             return ImportResult.failure(ItemEditorText.str("import.storage_page"));
         }
-        List<ItemStack> stacks = this.extractHotbarStacks(tag, registryAccess, fixerUpper);
-        if (stacks.isEmpty()) {
-            stacks = this.extractItemsList(tag, registryAccess);
+        try {
+            List<ItemStack> stacks = this.extractHotbarStacks(tag, registryAccess, fixerUpper);
+            if (stacks.isEmpty()) {
+                stacks = this.extractItemsList(tag, registryAccess, fixerUpper);
+            }
+            if (stacks.size() > 1) {
+                return ImportResult.successMany(stacks, ItemEditorText.str("import.multi_success", stacks.size()));
+            }
+            if (stacks.size() == 1) {
+                return ImportResult.success(stacks.getFirst(), ItemEditorText.str("import.success"));
+            }
+            CompoundTag item = tag.getCompound("item").orElse(tag);
+            int currentVersion = StorageMetadataUtil.currentDataVersion();
+            int sourceVersion = NbtUtils.getDataVersion(item, NbtUtils.getDataVersion(tag, currentVersion));
+            CompoundTag upgraded = upgradeItem(item, fixerUpper, sourceVersion, currentVersion);
+            return this.resultFromParse(RawItemDataUtil.parseTagFlexible(upgraded == item ? tag : upgraded, registryAccess));
+        } catch (RuntimeException exception) {
+            return ImportResult.failure(ItemEditorText.str("import.parse_failed", exception.getMessage()));
         }
-        if (stacks.size() > 1) {
-            return ImportResult.successMany(stacks, ItemEditorText.str("import.multi_success", stacks.size()));
-        }
-        if (stacks.size() == 1) {
-            return ImportResult.success(stacks.getFirst(), ItemEditorText.str("import.success"));
-        }
-        return this.resultFromParse(RawItemDataUtil.parseTagFlexible(tag, registryAccess));
     }
 
     ImportResult resultFromParse(RawItemDataUtil.ParseResult parseResult) {
@@ -62,46 +69,16 @@ public final class ItemImportService {
             return List.of();
         }
 
-        List<ItemStack> directStacks = this.extractHotbarStacksWithCodec(tag, registryAccess);
-        if (!directStacks.isEmpty()) {
-            return directStacks;
+        int current = StorageMetadataUtil.currentDataVersion();
+        int version = hotbarDataVersion(tag);
+        if (fixerUpper != null && version < current) {
+            tag = DataFixTypes.HOTBAR.updateToCurrentVersion(fixerUpper, tag.copy(), version);
         }
-
-        if (fixerUpper != null) {
-            try {
-                int version = NbtUtils.getDataVersion(tag, DEFAULT_HOTBAR_DATA_VERSION);
-                CompoundTag fixedTag = DataFixTypes.HOTBAR.updateToCurrentVersion(fixerUpper, tag.copy(), version);
-                List<ItemStack> fixedStacks = this.extractHotbarStacksWithCodec(fixedTag, registryAccess);
-                if (!fixedStacks.isEmpty()) {
-                    return fixedStacks;
-                }
-            } catch (RuntimeException ignored) {
-                // Some hotbar-like files are not in vanilla HOTBAR datafixer shape; parse their lists directly below.
-            }
-        }
-
-        return this.extractHotbarStacksFromLists(tag, registryAccess);
-    }
-
-    private List<ItemStack> extractHotbarStacksWithCodec(CompoundTag tag, RegistryAccess registryAccess) {
-        List<ItemStack> stacks = new ArrayList<>();
-        for (int index = 0; index < HOTBAR_SLOT_COUNT; index++) {
-            Tag hotbarEntry = tag.get(Integer.toString(index));
-            if (hotbarEntry == null) {
-                continue;
-            }
-            DataResult<Hotbar> hotbar = Hotbar.CODEC.parse(NbtOps.INSTANCE, hotbarEntry);
-            hotbar.result().ifPresent(value -> stacks.addAll(this.nonEmptyCopies(value.load(registryAccess))));
-        }
-        return stacks;
-    }
-
-    private List<ItemStack> extractHotbarStacksFromLists(CompoundTag tag, RegistryAccess registryAccess) {
         List<ItemStack> stacks = new ArrayList<>();
         for (int index = 0; index < HOTBAR_SLOT_COUNT; index++) {
             Tag hotbarEntry = tag.get(Integer.toString(index));
             if (hotbarEntry instanceof ListTag list) {
-                stacks.addAll(this.parseItemList(list, registryAccess));
+                stacks.addAll(this.parseItemList(list, registryAccess, null, current));
             }
         }
         return stacks;
@@ -116,65 +93,71 @@ public final class ItemImportService {
         return false;
     }
 
-    private List<ItemStack> extractItemsList(CompoundTag tag, RegistryAccess registryAccess) {
-        return tag.getList("Items")
-                .map(list -> this.parseItemList(list, registryAccess))
-                .orElseGet(List::of);
+    static int hotbarDataVersion(CompoundTag tag) {
+        int fallback = StorageMetadataUtil.currentDataVersion();
+        for (String key : tag.keySet()) {
+            if (tag.get(key) instanceof ListTag items
+                    && items.stream().anyMatch(item -> item instanceof CompoundTag compound && RawItemDataUtil.isLegacyItem(compound))) {
+                fallback = DEFAULT_HOTBAR_DATA_VERSION;
+                break;
+            }
+        }
+        return NbtUtils.getDataVersion(tag, fallback);
     }
 
-    private List<ItemStack> parseItemList(ListTag list, RegistryAccess registryAccess) {
+    private List<ItemStack> extractItemsList(CompoundTag tag, RegistryAccess registryAccess, DataFixer fixerUpper) {
+        int currentVersion = StorageMetadataUtil.currentDataVersion();
+        int sourceVersion = NbtUtils.getDataVersion(tag, currentVersion);
+        return tag.getList("Items").map(list -> this.parseItemList(list, registryAccess, fixerUpper, sourceVersion)).orElseGet(List::of);
+    }
+
+    private List<ItemStack> parseItemList(ListTag list, RegistryAccess registryAccess, DataFixer fixerUpper, int sourceVersion) {
+        int currentVersion = StorageMetadataUtil.currentDataVersion();
         List<SlottedStack> slottedStacks = new ArrayList<>();
         for (int index = 0; index < list.size(); index++) {
             Tag entry = list.get(index);
             if (!(entry instanceof CompoundTag itemTag)) {
+                throw new IllegalArgumentException("Item " + (index + 1) + " is not an item compound");
+            }
+            if (itemTag.isEmpty()) {
                 continue;
             }
-            ItemStack stack = parseItemStack(itemTag, registryAccess);
-            if (stack.isEmpty()) {
-                continue;
+            int slot = itemTag.getByte("Slot").map(Byte::intValue).orElse(index);
+            CompoundTag upgraded = upgradeItem(itemTag, fixerUpper, sourceVersion, currentVersion);
+            ItemStack stack = decodeItemStack(upgraded, registryAccess).getOrThrow();
+            if (!stack.isEmpty()) {
+                slottedStacks.add(new SlottedStack(slot, stack));
             }
-            slottedStacks.add(new SlottedStack(itemTag.getByteOr("Slot", (byte) index), index, stack.copy()));
         }
-        slottedStacks.sort(Comparator.comparingInt(SlottedStack::slot).thenComparingInt(SlottedStack::index));
+        slottedStacks.sort(Comparator.comparingInt(SlottedStack::slot));
         return slottedStacks.stream().map(SlottedStack::stack).toList();
     }
 
+    private static CompoundTag upgradeItem(CompoundTag item, DataFixer fixer, int sourceVersion, int currentVersion) {
+        if (sourceVersion <= 0 || sourceVersion >= currentVersion) {
+            return item;
+        }
+        if (fixer == null) {
+            throw new IllegalArgumentException("Item requires a data version upgrade before import");
+        }
+        Tag upgraded = fixer.update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, item.copy()), sourceVersion, currentVersion).getValue();
+        if (upgraded instanceof CompoundTag compound) {
+            return compound;
+        }
+        throw new IllegalArgumentException("Could not upgrade item data");
+    }
+
     static ItemStack parseItemStack(CompoundTag itemTag, RegistryAccess registryAccess) {
-        DataResult<ItemStack> optional =
-                ItemStack.OPTIONAL_CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), itemTag);
-        return optional.result().orElseGet(() -> {
-            DataResult<ItemStack> strict =
-                    ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), itemTag);
-            return strict.result().orElseGet(() -> parseLegacyItemStack(itemTag));
-        });
+        return decodeItemStack(itemTag, registryAccess).result().orElse(ItemStack.EMPTY);
     }
 
-    private static ItemStack parseLegacyItemStack(CompoundTag itemTag) {
-        String rawId = itemTag.getString("id").orElse("");
-        if (rawId.isBlank()) {
-            return ItemStack.EMPTY;
-        }
-        Identifier id = Identifier.tryParse(IdFieldNormalizer.normalize(rawId));
-        if (id == null) {
-            return ItemStack.EMPTY;
-        }
-        var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        if (item == null) {
-            return ItemStack.EMPTY;
-        }
-        int count = itemTag.getInt("count")
-                .orElseGet(() -> itemTag.getByte("Count").map(Byte::intValue).orElse(1));
-        return count <= 0 ? ItemStack.EMPTY : new ItemStack(item, count);
+    private static DataResult<ItemStack> decodeItemStack(CompoundTag itemTag, RegistryAccess registryAccess) {
+        if (itemTag.isEmpty()) return DataResult.success(ItemStack.EMPTY);
+        var decoded = RawItemDataUtil.parseTagFlexible(itemTag, registryAccess);
+        return decoded.success() ? DataResult.success(decoded.stack()) : DataResult.error(decoded::error);
     }
 
-    private List<ItemStack> nonEmptyCopies(List<ItemStack> stacks) {
-        return stacks.stream()
-                .filter(stack -> stack != null && !stack.isEmpty())
-                .map(ItemStack::copy)
-                .toList();
-    }
-
-    private record SlottedStack(int slot, int index, ItemStack stack) {}
+    private record SlottedStack(int slot, ItemStack stack) {}
 
     public record ImportResult(boolean success, ItemStack stack, List<ItemStack> stacks, String message) {
         public static ImportResult success(ItemStack stack, String message) {
@@ -182,10 +165,7 @@ public final class ItemImportService {
         }
 
         public static ImportResult successMany(List<ItemStack> stacks, String message) {
-            List<ItemStack> copies = stacks.stream()
-                    .filter(stack -> stack != null && !stack.isEmpty())
-                    .map(ItemStack::copy)
-                    .toList();
+            List<ItemStack> copies = stacks.stream().filter(stack -> stack != null && !stack.isEmpty()).map(ItemStack::copy).toList();
             return new ImportResult(true, ItemStack.EMPTY, copies, message);
         }
 

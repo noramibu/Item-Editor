@@ -40,53 +40,44 @@ public final class ItemEntryScreen extends BaseOwoScreen<StackLayout> {
         card.child(UiFactory.muted(ItemEditorText.tr("entry.subtitle"), UiFactory.scaledPixels(220)));
 
         boolean canCreate = this.canCreateItems();
-        var createButton =
-                UiFactory.button(ItemEditorText.tr("entry.create"), UiFactory.ButtonTextPreset.LARGE, button -> {
-                    if (!this.canCreateItems()) {
-                        this.showCreativeRequired();
-                        return;
-                    }
-                    this.minecraft.setScreen(new ItemPickerScreen(this.minecraft, new ItemEntryScreen(this.minecraft)));
-                });
+        var createButton = UiFactory.button(ItemEditorText.tr("entry.create"), UiFactory.ButtonTextPreset.LARGE, button -> {
+            if (!this.canCreateItems()) {
+                this.showCreativeRequired();
+                return;
+            }
+            this.minecraft.setScreen(new ItemPickerScreen(this.minecraft, new ItemEntryScreen(this.minecraft)));
+        });
         createButton.horizontalSizing(Sizing.fill(100));
         createButton.active(canCreate);
         card.child(createButton);
 
-        var storageButton = UiFactory.button(
-                ItemEditorText.tr("entry.storage"),
-                UiFactory.ButtonTextPreset.LARGE,
+        var storageButton = UiFactory.button(ItemEditorText.tr("entry.storage"), UiFactory.ButtonTextPreset.LARGE,
                 button -> this.minecraft.setScreen(new StorageScreen()));
         storageButton.horizontalSizing(Sizing.fill(100));
         card.child(storageButton);
 
-        var storagePagesButton = UiFactory.button(
-                ItemEditorText.tr("storage.pages.title"),
-                UiFactory.ButtonTextPreset.LARGE,
-                button -> this.minecraft.setScreen(
-                        new StoragePagesScreen(this.minecraft, new ItemEntryScreen(this.minecraft))));
+        var storagePagesButton = UiFactory.button(ItemEditorText.tr("storage.pages.title"), UiFactory.ButtonTextPreset.LARGE,
+                button -> this.minecraft.setScreen(new StoragePagesScreen(this.minecraft, new ItemEntryScreen(this.minecraft))));
         storagePagesButton.horizontalSizing(Sizing.fill(100));
         card.child(storagePagesButton);
 
-        var importButton =
-                UiFactory.button(ItemEditorText.tr("entry.import"), UiFactory.ButtonTextPreset.LARGE, button -> {
-                    if (!this.canCreateItems()) {
-                        this.showCreativeRequired();
-                        return;
-                    }
-                    this.minecraft.setScreen(new ImportScreen(this.minecraft, new ItemEntryScreen(this.minecraft)));
-                });
+        var importButton = UiFactory.button(ItemEditorText.tr("entry.import"), UiFactory.ButtonTextPreset.LARGE, button -> {
+            if (!this.canCreateItems()) {
+                this.showCreativeRequired();
+                return;
+            }
+            this.minecraft.setScreen(new ImportScreen(this.minecraft, new ItemEntryScreen(this.minecraft)));
+        });
         importButton.horizontalSizing(Sizing.fill(100));
         importButton.active(canCreate);
         card.child(importButton);
 
         if (!canCreate) {
             card.child(
-                    UiFactory.message(ItemEditorText.tr("launcher.creation_requires_creative"), UiColors.DANGER, 0.9F)
-                            .maxWidth(UiFactory.scaledPixels(220)));
+                    UiFactory.message(ItemEditorText.tr("launcher.creation_requires_creative"), UiColors.DANGER, 0.9F).maxWidth(UiFactory.scaledPixels(220)));
         }
 
-        var cancel = UiFactory.button(
-                ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD, button -> this.onClose());
+        var cancel = UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD, button -> this.onClose());
         cancel.horizontalSizing(Sizing.fill(100));
         card.child(cancel);
 
@@ -94,15 +85,13 @@ public final class ItemEntryScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private boolean canCreateItems() {
-        return this.minecraft.hasSingleplayerServer()
-                || (this.minecraft.player != null && this.minecraft.player.hasInfiniteMaterials());
+        return this.minecraft.hasSingleplayerServer() || (this.minecraft.player != null && this.minecraft.player.hasInfiniteMaterials());
     }
 
     private void showCreativeRequired() {
         if (this.minecraft.player == null) {
             return;
         }
-        this.minecraft.player.sendOverlayMessage(
-                ItemEditorText.tr("launcher.creation_requires_creative").copy().withStyle(ChatFormatting.RED));
+        this.minecraft.player.sendOverlayMessage(ItemEditorText.tr("launcher.creation_requires_creative").copy().withStyle(ChatFormatting.RED));
     }
 }

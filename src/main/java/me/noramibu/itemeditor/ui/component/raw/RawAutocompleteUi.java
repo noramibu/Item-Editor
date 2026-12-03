@@ -10,15 +10,9 @@ import net.minecraft.core.RegistryAccess;
 public final class RawAutocompleteUi {
     private RawAutocompleteUi() {}
 
-    public static boolean applySelected(
-            RawTextAreaComponent editor,
-            RawAutocompleteUtil.AutocompleteResult result,
-            int selectedIndex,
-            RegistryAccess registryAccess,
-            String fallbackItemId,
-            List<String> lootTableIds) {
-        RawAutocompleteUtil.AutocompleteResult effective =
-                resolve(editor, result, registryAccess, fallbackItemId, lootTableIds);
+    public static boolean applySelected(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, int selectedIndex,
+            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds) {
+        RawAutocompleteUtil.AutocompleteResult effective = resolve(editor, result, registryAccess, fallbackItemId, lootTableIds);
         if (effective.suggestions().isEmpty()) {
             return false;
         }
@@ -26,12 +20,7 @@ public final class RawAutocompleteUi {
         return apply(editor, effective, effective.suggestions().get(index).insertText(), registryAccess);
     }
 
-    public static int refresh(
-            RawTextAreaComponent editor,
-            RawAutocompleteUtil.AutocompleteResult result,
-            int selected,
-            boolean forced,
-            boolean suppressed) {
+    public static int refresh(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, int selected, boolean forced, boolean suppressed) {
         if (result.suggestions().isEmpty() || suppressed || (!forced && !shouldAutoShow(editor, result))) {
             hide(editor);
             return 0;
@@ -45,14 +34,11 @@ public final class RawAutocompleteUi {
             return 0;
         }
 
-        int selectedSuggestion =
-                selected < 0 || selected >= result.suggestions().size() ? Math.max(predictive, 0) : selected;
-        String ghost = ghostSuffix(
-                editor, result, result.suggestions().get(selectedSuggestion).insertText());
+        int selectedSuggestion = selected < 0 || selected >= result.suggestions().size() ? Math.max(predictive, 0) : selected;
+        String ghost = ghostSuffix(editor, result, result.suggestions().get(selectedSuggestion).insertText());
         if (ghost.isEmpty() && predictive >= 0 && predictive != selectedSuggestion) {
             selectedSuggestion = predictive;
-            ghost = ghostSuffix(
-                    editor, result, result.suggestions().get(selectedSuggestion).insertText());
+            ghost = ghostSuffix(editor, result, result.suggestions().get(selectedSuggestion).insertText());
         }
 
         editor.ghostSuggestion(correctionMode ? "" : ghost);
@@ -60,12 +46,8 @@ public final class RawAutocompleteUi {
         return selectedSuggestion;
     }
 
-    private static RawAutocompleteUtil.AutocompleteResult resolve(
-            RawTextAreaComponent editor,
-            RawAutocompleteUtil.AutocompleteResult result,
-            RegistryAccess registryAccess,
-            String fallbackItemId,
-            List<String> lootTableIds) {
+    private static RawAutocompleteUtil.AutocompleteResult resolve(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result,
+            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds) {
         if (editor.hasVirtualCaret() && !editor.hasSelection()) {
             return RawAutocompleteUtil.AutocompleteResult.empty(editor.caretIndex());
         }
@@ -73,15 +55,10 @@ public final class RawAutocompleteUi {
             return result;
         }
         RawAutocompleteIndex index = RawAutocompleteIndex.create(editor.getValue());
-        return RawAutocompleteUtil.suggest(
-                editor.getValue(), editor.caretIndex(), registryAccess, index, fallbackItemId, lootTableIds);
+        return RawAutocompleteUtil.suggest(editor.getValue(), editor.caretIndex(), registryAccess, index, fallbackItemId, lootTableIds);
     }
 
-    private static boolean apply(
-            RawTextAreaComponent editor,
-            RawAutocompleteUtil.AutocompleteResult result,
-            String insertText,
-            RegistryAccess registryAccess) {
+    private static boolean apply(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String insertText, RegistryAccess registryAccess) {
         if (insertText == null || insertText.isEmpty()) {
             return false;
         }
@@ -91,10 +68,8 @@ public final class RawAutocompleteUi {
             editor.replaceRange(start, end, insertText);
             return true;
         }
-        int replaceStart =
-                Math.clamp(result.replaceStart(), 0, editor.getValue().length());
-        int replaceEnd =
-                Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
+        int replaceStart = Math.clamp(result.replaceStart(), 0, editor.getValue().length());
+        int replaceEnd = Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
         String insert = repairedInsert(editor.getValue(), replaceStart, replaceEnd, insertText, registryAccess);
         int caretOffset = snippetCaretOffset(insert);
         editor.replaceRange(replaceStart, replaceEnd, insert);
@@ -123,8 +98,7 @@ public final class RawAutocompleteUi {
         return -1;
     }
 
-    private static String repairedInsert(
-            String text, int replaceStart, int replaceEnd, String insertText, RegistryAccess registryAccess) {
+    private static String repairedInsert(String text, int replaceStart, int replaceEnd, String insertText, RegistryAccess registryAccess) {
         if (registryAccess == null || !text.substring(replaceEnd).isBlank()) {
             return insertText;
         }
@@ -135,9 +109,7 @@ public final class RawAutocompleteUi {
         }
 
         String closingSuffix = RawAutocompleteUtil.closingSuffix(candidate);
-        if (!closingSuffix.isBlank()
-                && RawItemDataUtil.parse(candidate + closingSuffix, registryAccess)
-                        .success()) {
+        if (!closingSuffix.isBlank() && RawItemDataUtil.parse(candidate + closingSuffix, registryAccess).success()) {
             return insertText + closingSuffix;
         }
         return insertText;
@@ -147,15 +119,13 @@ public final class RawAutocompleteUi {
         editor.clearAutocompleteOverlay();
     }
 
-    private static String ghostSuffix(
-            RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String insertText) {
+    private static String ghostSuffix(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String insertText) {
         if (insertText == null || insertText.isEmpty() || editor.hasSelection()) {
             return "";
         }
         int caret = editor.caretIndex();
         int replaceStart = Math.clamp(result.replaceStart(), 0, caret);
-        int replaceEnd =
-                Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
+        int replaceEnd = Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
         if (replaceEnd < caret) {
             return "";
         }
@@ -180,30 +150,23 @@ public final class RawAutocompleteUi {
         }
         String local = insertText.substring(separator + 1);
         int typedSeparator = typed.indexOf(':');
-        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length()
-                ? typed.substring(typedSeparator + 1)
-                : typed;
+        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length() ? typed.substring(typedSeparator + 1) : typed;
         return local.length() > localTyped.length() && local.regionMatches(true, 0, localTyped, 0, localTyped.length())
                 ? local.substring(localTyped.length())
                 : "";
     }
 
-    private static int firstGhostSuggestion(
-            RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
+    private static int firstGhostSuggestion(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
         for (int index = 0; index < result.suggestions().size(); index++) {
-            if (!ghostSuffix(editor, result, result.suggestions().get(index).insertText())
-                    .isEmpty()) {
+            if (!ghostSuffix(editor, result, result.suggestions().get(index).insertText()).isEmpty()) {
                 return index;
             }
         }
         return -1;
     }
 
-    private static List<RawTextAreaComponent.AutocompletePopupEntry> popupEntries(
-            List<RawAutocompleteUtil.Suggestion> suggestions) {
-        return suggestions.stream()
-                .map(suggestion -> new RawTextAreaComponent.AutocompletePopupEntry(
-                        suggestion.label(), popupDescription(suggestion)))
+    private static List<RawTextAreaComponent.AutocompletePopupEntry> popupEntries(List<RawAutocompleteUtil.Suggestion> suggestions) {
+        return suggestions.stream().map(suggestion -> new RawTextAreaComponent.AutocompletePopupEntry(suggestion.label(), popupDescription(suggestion)))
                 .toList();
     }
 
@@ -235,17 +198,13 @@ public final class RawAutocompleteUi {
 
         int caret = editor.caretIndex();
         int replaceStart = Math.clamp(result.replaceStart(), 0, caret);
-        int replaceEnd =
-                Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
+        int replaceEnd = Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
         String typed = editor.getValue().substring(replaceStart, caret);
         if (replaceEnd < caret) {
             return true;
         }
-        if (!typed.isBlank()
-                && (shouldSuppressCompletedKeyEcho(editor, result, typed)
-                        || isCursorAtCompletedToken(editor, result)
-                        || (!hasPredictive(result, typed) && !hasStructural(result))
-                        || onlyEchoesTypedToken(result, typed))) {
+        if (!typed.isBlank() && (shouldSuppressCompletedKeyEcho(editor, result, typed) || isCursorAtCompletedToken(editor, result)
+                || (!hasPredictive(result, typed) && !hasStructural(result)) || onlyEchoesTypedToken(result, typed))) {
             return false;
         }
         return replaceStart < caret || isTriggerAfterWhitespace(editor.getValue(), caret);
@@ -256,12 +215,7 @@ public final class RawAutocompleteUi {
             return false;
         }
         char previous = previousTriggerChar(text, caret);
-        return previous == ':'
-                || previous == '"'
-                || previous == '\''
-                || previous == '['
-                || previous == '{'
-                || previous == ',';
+        return previous == ':' || previous == '"' || previous == '\'' || previous == '[' || previous == '{' || previous == ',';
     }
 
     private static char previousTriggerChar(String text, int caret) {
@@ -277,8 +231,7 @@ public final class RawAutocompleteUi {
         return '\0';
     }
 
-    private static boolean isCursorAtCompletedToken(
-            RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
+    private static boolean isCursorAtCompletedToken(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
         int caret = editor.caretIndex();
         String text = editor.getValue();
         if (caret == 0 || caret > text.length() || Math.clamp(result.replaceStart(), 0, caret) == caret) {
@@ -292,18 +245,12 @@ public final class RawAutocompleteUi {
     }
 
     private static boolean isTokenChar(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '_'
-                || value == ':'
-                || value == '.'
-                || value == '-'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '.' || value == '-' || value == '/';
     }
 
     private static boolean hasPredictive(RawAutocompleteUtil.AutocompleteResult result, String typed) {
         return result.suggestions().stream()
-                .anyMatch(suggestion -> isPredictiveMatch(suggestion.insertText(), typed)
-                        || isPredictiveMatch(suggestion.label(), typed));
+                .anyMatch(suggestion -> isPredictiveMatch(suggestion.insertText(), typed) || isPredictiveMatch(suggestion.label(), typed));
     }
 
     private static boolean isPredictiveMatch(String candidate, String typed) {
@@ -319,38 +266,28 @@ public final class RawAutocompleteUi {
         }
         String localCandidate = candidate.substring(candidateSeparator + 1);
         int typedSeparator = typed.indexOf(':');
-        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length()
-                ? typed.substring(typedSeparator + 1)
-                : typed;
-        return localCandidate.length() > localTyped.length()
-                && localCandidate.regionMatches(true, 0, localTyped, 0, localTyped.length());
+        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length() ? typed.substring(typedSeparator + 1) : typed;
+        return localCandidate.length() > localTyped.length() && localCandidate.regionMatches(true, 0, localTyped, 0, localTyped.length());
     }
 
     private static boolean onlyEchoesTypedToken(RawAutocompleteUtil.AutocompleteResult result, String typed) {
         return !result.suggestions().isEmpty()
-                && result.suggestions().stream()
-                        .allMatch(suggestion -> suggestion.insertText() != null
-                                && suggestion.insertText().equalsIgnoreCase(typed));
+                && result.suggestions().stream().allMatch(suggestion -> suggestion.insertText() != null && suggestion.insertText().equalsIgnoreCase(typed));
     }
 
     private static boolean hasStructural(RawAutocompleteUtil.AutocompleteResult result) {
-        return result.suggestions().stream()
-                .anyMatch(suggestion -> suggestion.kind() == RawAutocompleteUtil.SuggestionKind.STRUCTURAL);
+        return result.suggestions().stream().anyMatch(suggestion -> suggestion.kind() == RawAutocompleteUtil.SuggestionKind.STRUCTURAL);
     }
 
-    private static boolean shouldSuppressCompletedKeyEcho(
-            RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String typed) {
-        if ((typed != null && typed.contains(":"))
-                || !hasColonAheadOnSameLine(editor.getValue(), editor.caretIndex())) {
+    private static boolean shouldSuppressCompletedKeyEcho(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String typed) {
+        if ((typed != null && typed.contains(":")) || !hasColonAheadOnSameLine(editor.getValue(), editor.caretIndex())) {
             return false;
         }
 
         String normalizedTyped = normalizeKeyToken(typed);
         for (RawAutocompleteUtil.Suggestion suggestion : result.suggestions()) {
             String insert = suggestion.insertText();
-            if (suggestion.kind() == RawAutocompleteUtil.SuggestionKind.STRUCTURAL
-                    && insert != null
-                    && insert.trim().startsWith(":")) {
+            if (suggestion.kind() == RawAutocompleteUtil.SuggestionKind.STRUCTURAL && insert != null && insert.trim().startsWith(":")) {
                 continue;
             }
             if (insert != null && !normalizeKeyToken(insert).equalsIgnoreCase(normalizedTyped)) {
@@ -372,9 +309,7 @@ public final class RawAutocompleteUi {
         if (value.endsWith(":")) {
             value = value.substring(0, value.length() - 1).trim();
         }
-        return value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"'
-                ? value.substring(1, value.length() - 1)
-                : value;
+        return value.length() >= 2 && value.charAt(0) == '"' && value.charAt(value.length() - 1) == '"' ? value.substring(1, value.length() - 1) : value;
     }
 
     private static boolean hasColonAheadOnSameLine(String text, int cursor) {
@@ -428,10 +363,8 @@ public final class RawAutocompleteUi {
 
     private static boolean isCorrection(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
         int caret = editor.caretIndex();
-        int replaceStart =
-                Math.clamp(result.replaceStart(), 0, editor.getValue().length());
-        int replaceEnd =
-                Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
+        int replaceStart = Math.clamp(result.replaceStart(), 0, editor.getValue().length());
+        int replaceEnd = Math.clamp(result.replaceEnd(), replaceStart, editor.getValue().length());
         return replaceStart < caret && replaceEnd < caret;
     }
 }

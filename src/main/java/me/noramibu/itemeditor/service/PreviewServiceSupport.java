@@ -7,16 +7,19 @@ import net.minecraft.world.item.ItemStack;
 
 abstract class PreviewServiceSupport {
 
+    protected final <T> void setOrClearComponent(ItemStack preview, DataComponentType<T> componentType, T value, boolean cleared) {
+        preview.set(componentType, cleared ? preview.getPrototype().get(componentType) : value);
+    }
+
     protected final <T> void clearToPrototype(ItemStack preview, DataComponentType<T> componentType) {
         preview.set(componentType, preview.getPrototype().get(componentType));
     }
 
-    protected final <T> void restoreOriginalComponent(
-            ItemStack originalStack, ItemStack preview, DataComponentType<T> componentType) {
+    protected final <T> void restoreOriginalComponent(ItemStack originalStack, ItemStack preview, DataComponentType<T> componentType) {
         preview.set(componentType, originalStack.get(componentType));
     }
 
-    protected final <T> boolean sameList(List<T> current, List<T> baseline, BiPredicate<T, T> matcher) {
+    protected static <T> boolean sameList(List<T> current, List<T> baseline, BiPredicate<T, T> matcher) {
         if (current.size() != baseline.size()) {
             return false;
         }

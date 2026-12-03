@@ -2,29 +2,20 @@ package me.noramibu.itemeditor.util;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import me.noramibu.itemeditor.storage.ColorPresetService;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
 public final class TextColorPresets {
 
-    public static final List<Preset> STANDARD = List.of(
-            new Preset("builtin:black", "&0", 0x000000),
-            new Preset("builtin:dark_blue", "&1", 0x0000AA),
-            new Preset("builtin:dark_green", "&2", 0x00AA00),
-            new Preset("builtin:dark_aqua", "&3", 0x00AAAA),
-            new Preset("builtin:dark_red", "&4", 0xAA0000),
-            new Preset("builtin:dark_purple", "&5", 0xAA00AA),
-            new Preset("builtin:gold", "&6", 0xFFAA00),
-            new Preset("builtin:gray", "&7", 0xAAAAAA),
-            new Preset("builtin:dark_gray", "&8", 0x555555),
-            new Preset("builtin:blue", "&9", 0x5555FF),
-            new Preset("builtin:green", "&a", 0x55FF55),
-            new Preset("builtin:aqua", "&b", 0x55FFFF),
-            new Preset("builtin:red", "&c", 0xFF5555),
-            new Preset("builtin:purple", "&d", 0xFF55FF),
-            new Preset("builtin:yellow", "&e", 0xFFFF55),
-            new Preset("builtin:white", "&f", 0xFFFFFF));
+    public static final List<Preset> STANDARD = List.of(new Preset("builtin:black", "&0", 0x000000), new Preset("builtin:dark_blue", "&1", 0x0000AA),
+            new Preset("builtin:dark_green", "&2", 0x00AA00), new Preset("builtin:dark_aqua", "&3", 0x00AAAA), new Preset("builtin:dark_red", "&4", 0xAA0000),
+            new Preset("builtin:dark_purple", "&5", 0xAA00AA), new Preset("builtin:gold", "&6", 0xFFAA00), new Preset("builtin:gray", "&7", 0xAAAAAA),
+            new Preset("builtin:dark_gray", "&8", 0x555555), new Preset("builtin:blue", "&9", 0x5555FF), new Preset("builtin:green", "&a", 0x55FF55),
+            new Preset("builtin:aqua", "&b", 0x55FFFF), new Preset("builtin:red", "&c", 0xFF5555), new Preset("builtin:purple", "&d", 0xFF55FF),
+            new Preset("builtin:yellow", "&e", 0xFFFF55), new Preset("builtin:white", "&f", 0xFFFFFF));
 
     private TextColorPresets() {}
 
@@ -48,8 +39,7 @@ public final class TextColorPresets {
         ColorPresetService.instance().saveStylePreset(text, shadow, shadowEnabled);
     }
 
-    public static boolean updateStylePreset(
-            String id, List<Integer> text, List<Integer> shadow, boolean shadowEnabled) {
+    public static boolean updateStylePreset(String id, List<Integer> text, List<Integer> shadow, boolean shadowEnabled) {
         return ColorPresetService.instance().updateStylePreset(id, text, shadow, shadowEnabled);
     }
 
@@ -66,19 +56,19 @@ public final class TextColorPresets {
     }
 
     public static void saveGradientPreset(List<Integer> colors) {
-        ColorPresetService.instance().saveGradientPreset("", normalizeGradientStops(colors));
+        ColorPresetService.instance().saveGradientPreset("", colors);
     }
 
     public static void saveShadowPreset(List<Integer> colors) {
-        ColorPresetService.instance().saveShadowPreset("", normalizeShadowStops(colors));
+        ColorPresetService.instance().saveShadowPreset("", colors);
     }
 
     public static boolean updateGradientPreset(String id, List<Integer> colors) {
-        return ColorPresetService.instance().updateGradientPreset(id, "", normalizeGradientStops(colors));
+        return ColorPresetService.instance().updateGradientPreset(id, "", colors);
     }
 
     public static boolean updateShadowPreset(String id, List<Integer> colors) {
-        return ColorPresetService.instance().updateShadowPreset(id, "", normalizeShadowStops(colors));
+        return ColorPresetService.instance().updateShadowPreset(id, "", colors);
     }
 
     public static void removeColorPreset(String id) {
@@ -106,16 +96,8 @@ public final class TextColorPresets {
     }
 
     public static int gradientEndFor(int startRgb) {
-        List<Preset> presets = new ArrayList<>(STANDARD);
-        for (CustomColorPreset custom : customColorPresets()) {
-            presets.add(new Preset(custom.id(), custom.name(), custom.rgb()));
-        }
-        for (Preset preset : presets.reversed()) {
-            if ((preset.rgb() & 0xFFFFFF) != (startRgb & 0xFFFFFF)) {
-                return preset.rgb();
-            }
-        }
-        return 0x55FFFF;
+        return IntStream.concat(customColorPresets().reversed().stream().mapToInt(CustomColorPreset::rgb), STANDARD.reversed().stream().mapToInt(Preset::rgb))
+                .filter(rgb -> (rgb & 0xFFFFFF) != (startRgb & 0xFFFFFF)).findFirst().orElse(0x55FFFF);
     }
 
     public static Component gradientLabel(String text, List<Integer> colors) {
@@ -127,11 +109,10 @@ public final class TextColorPresets {
 
         int codePointCount = text.codePointCount(0, text.length());
         int colorIndex = 0;
-        for (int index = 0; index < text.length(); ) {
+        for (int index = 0; index < text.length();) {
             int codePoint = text.codePointAt(index);
             float progress = codePointCount == 1 ? 0f : (float) colorIndex / (codePointCount - 1);
-            root.append(Component.literal(Character.toString(codePoint))
-                    .withColor(ColorInterpolationUtil.interpolateRgb(gradientColors, progress)));
+            root.append(Component.literal(Character.toString(codePoint)).withColor(ColorInterpolationUtil.interpolateRgb(gradientColors, progress)));
             colorIndex++;
             index += Character.charCount(codePoint);
         }
@@ -152,14 +133,7 @@ public final class TextColorPresets {
 
     public static String gradientSummary(List<Integer> colors) {
         List<Integer> normalized = normalizeGradientStops(colors);
-        StringBuilder builder = new StringBuilder().append(normalized.size()).append(" colors: ");
-        for (int index = 0; index < normalized.size(); index++) {
-            if (index > 0) {
-                builder.append(" -> ");
-            }
-            builder.append(ValidationUtil.toHex(normalized.get(index)));
-        }
-        return builder.toString();
+        return normalized.size() + " colors: " + normalized.stream().map(ValidationUtil::toHex).collect(Collectors.joining(" -> "));
     }
 
     public static List<Integer> normalizeShadowStops(List<Integer> colors) {
@@ -207,11 +181,10 @@ public final class TextColorPresets {
         }
     }
 
-    public record CustomStylePreset(
-            String id, String name, List<Integer> text, List<Integer> shadow, boolean shadowEnabled) {
+    public record CustomStylePreset(String id, String name, List<Integer> text, List<Integer> shadow, boolean shadowEnabled) {
         public CustomStylePreset {
-            text = List.copyOf(normalizeShadowStops(text));
-            shadow = List.copyOf(normalizeShadowStopsOrDefault(shadow));
+            text = normalizeShadowStops(text);
+            shadow = normalizeShadowStopsOrDefault(shadow);
         }
     }
 }

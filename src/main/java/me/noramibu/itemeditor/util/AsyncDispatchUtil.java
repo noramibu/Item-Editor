@@ -1,6 +1,7 @@
 package me.noramibu.itemeditor.util;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -14,6 +15,10 @@ public final class AsyncDispatchUtil {
 
     private AsyncDispatchUtil() {}
 
+    public static Throwable unwrapCompletion(Throwable failure) {
+        return failure instanceof CompletionException completion && completion.getCause() != null ? completion.getCause() : failure;
+    }
+
     public static ThreadFactory daemonThreadFactory(String threadName) {
         return runnable -> Thread.ofPlatform().name(threadName).daemon().unstarted(runnable);
     }
@@ -26,8 +31,7 @@ public final class AsyncDispatchUtil {
         return consumer == null ? ignored -> {} : consumer;
     }
 
-    public static <T> void deliverIfLatest(
-            CompletableFuture<T> future, AtomicLong requestVersion, long requestId, Consumer<T> onResult) {
+    public static <T> void deliverIfLatest(CompletableFuture<T> future, AtomicLong requestVersion, long requestId, Consumer<T> onResult) {
         future.thenAccept(result -> {
             if (requestId != requestVersion.get()) {
                 return;
@@ -42,8 +46,7 @@ public final class AsyncDispatchUtil {
         });
     }
 
-    public static <T> void requestLatest(
-            AtomicLong requestVersion, Executor executor, Supplier<T> supplier, Consumer<T> onResult) {
+    public static <T> void requestLatest(AtomicLong requestVersion, Executor executor, Supplier<T> supplier, Consumer<T> onResult) {
         long requestId = requestVersion.incrementAndGet();
         CompletableFuture<T> future = CompletableFuture.supplyAsync(supplier, executor);
         deliverIfLatest(future, requestVersion, requestId, onResult);

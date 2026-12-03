@@ -22,12 +22,8 @@ final class ContainerSpecialDataApplier extends AbstractPreviewApplierSupport im
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (this.sameList(
-                context.special().containerEntries,
-                context.baselineSpecial().containerEntries,
-                (left, right) -> Objects.equals(left.slot, right.slot)
-                        && Objects.equals(left.itemId, right.itemId)
-                        && Objects.equals(left.count, right.count)
+        if (sameList(context.special().containerEntries, context.baselineSpecial().containerEntries,
+                (left, right) -> Objects.equals(left.slot, right.slot) && Objects.equals(left.itemId, right.itemId) && Objects.equals(left.count, right.count)
                         && ItemStack.matches(left.templateStack, right.templateStack))) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.CONTAINER);
             return;
@@ -46,35 +42,32 @@ final class ContainerSpecialDataApplier extends AbstractPreviewApplierSupport im
                 continue;
             }
 
-            Integer slot = ValidationUtil.parseInt(
-                    draft.slot, ItemEditorText.str("special.container.slot_index"), 0, 255, context.messages());
+            Integer slot = ValidationUtil.parseInt(draft.slot, ItemEditorText.str("special.container.slot_index"), 0, 255, context.messages());
             if (slot == null) {
                 continue;
             }
 
             Identifier itemId = IdFieldNormalizer.parse(draft.itemId);
             if (itemId == null) {
-                context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str("preview.validation.container_item_id")));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.container_item_id")));
                 continue;
             }
 
             Item item = BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
             if (item == null || item == Items.AIR) {
                 context.messages()
-                        .add(ValidationMessage.error(ItemEditorText.str(
-                                "validation.registry_missing", ItemEditorText.str("special.container.item"), itemId)));
+                        .add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("special.container.item"), itemId)));
                 continue;
             }
 
-            int maxStackSize = this.maxStackSize(draft, item);
-            Integer count = ValidationUtil.parseInt(
-                    draft.count, ItemEditorText.str("common.count"), 1, maxStackSize, context.messages());
+            ItemStack entryStack = draft.createStack(item);
+            int maxStackSize = Math.max(1, entryStack.getMaxStackSize());
+            Integer count = ValidationUtil.parseInt(draft.count, ItemEditorText.str("common.count"), 1, maxStackSize, context.messages());
             if (count == null) {
                 continue;
             }
 
-            ItemStack entryStack = this.buildContainerEntryStack(draft, item, count);
+            entryStack.setCount(count);
             if (!entryStack.isEmpty()) {
                 slotStacks.put(slot, entryStack);
                 maxSlot = Math.max(maxSlot, slot);
@@ -93,24 +86,6 @@ final class ContainerSpecialDataApplier extends AbstractPreviewApplierSupport im
         slotStacks.forEach(slots::set);
 
         ItemContainerContents contents = ItemContainerContents.fromItems(slots);
-        if (contents.equals(ItemContainerContents.EMPTY)) {
-            this.clearToPrototype(context.previewStack(), DataComponents.CONTAINER);
-        } else {
-            context.previewStack().set(DataComponents.CONTAINER, contents);
-        }
-    }
-
-    private ItemStack buildContainerEntryStack(ItemEditorState.ContainerEntryDraft draft, Item item, int count) {
-        if (draft.templateStack != null && !draft.templateStack.isEmpty() && draft.templateStack.is(item)) {
-            return draft.templateStack.copyWithCount(count);
-        }
-        return new ItemStack(item, count);
-    }
-
-    private int maxStackSize(ItemEditorState.ContainerEntryDraft draft, Item item) {
-        if (draft.templateStack != null && !draft.templateStack.isEmpty() && draft.templateStack.is(item)) {
-            return Math.max(1, draft.templateStack.getMaxStackSize());
-        }
-        return Math.max(1, new ItemStack(item).getMaxStackSize());
+        this.setOrClearComponent(context.previewStack(), DataComponents.CONTAINER, contents, contents.equals(ItemContainerContents.EMPTY));
     }
 }

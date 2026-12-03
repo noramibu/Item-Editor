@@ -21,13 +21,11 @@ final class CommandBlockSpecialDataApplier extends AbstractPreviewApplierSupport
         }
 
         if (this.sameCommandBlockData(context.special(), context.baselineSpecial())) {
-            this.restoreOriginalComponent(
-                    context.originalStack(), context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
+            this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
             return;
         }
 
-        if (this.isCommandBlockDataDefault(context.special())
-                && context.special().commandBlockOriginalTag.isEmpty()) {
+        if (this.isCommandBlockDataDefault(context.special()) && context.special().commandBlockOriginalTag.isEmpty()) {
             this.clearToPrototype(context.previewStack(), DataComponents.BLOCK_ENTITY_DATA);
             return;
         }
@@ -80,12 +78,7 @@ final class CommandBlockSpecialDataApplier extends AbstractPreviewApplierSupport
             blockTag.remove("SuccessCount");
             return true;
         }
-        Integer parsed = ValidationUtil.parseInt(
-                raw,
-                ItemEditorText.str("special.command_block.success_count"),
-                0,
-                Integer.MAX_VALUE,
-                context.messages());
+        Integer parsed = ValidationUtil.parseInt(raw, ItemEditorText.str("special.command_block.success_count"), 0, Integer.MAX_VALUE, context.messages());
         if (parsed == null) {
             return false;
         }
@@ -100,11 +93,9 @@ final class CommandBlockSpecialDataApplier extends AbstractPreviewApplierSupport
         }
         String label = ItemEditorText.str("special.command_block.last_execution");
         try {
-            long parsed = Long.parseLong(raw);
+            long parsed = Long.parseLong(raw.trim());
             if (parsed < -1L) {
-                context.messages()
-                        .add(ValidationMessage.error(
-                                ItemEditorText.str("validation.range", label, -1L, Long.MAX_VALUE)));
+                context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.range", label, -1L, Long.MAX_VALUE)));
                 return false;
             }
             blockTag.putLong("LastExecution", parsed);
@@ -116,19 +107,14 @@ final class CommandBlockSpecialDataApplier extends AbstractPreviewApplierSupport
     }
 
     private BlockEntityType<?> resolveCommandBlockType(SpecialDataApplyContext context) {
-        return context.resolveBlockEntityType(
-                BlockEntityType.COMMAND_BLOCK,
-                context.previewStack().is(Items.COMMAND_BLOCK)
-                        || context.previewStack().is(Items.REPEATING_COMMAND_BLOCK)
-                        || context.previewStack().is(Items.CHAIN_COMMAND_BLOCK));
+        return context.resolveBlockEntityType(BlockEntityType.COMMAND_BLOCK, context.previewStack().is(Items.COMMAND_BLOCK)
+                || context.previewStack().is(Items.REPEATING_COMMAND_BLOCK) || context.previewStack().is(Items.CHAIN_COMMAND_BLOCK));
     }
 
     private boolean sameCommandBlockData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {
         return Objects.equals(current.commandBlockCommand, baseline.commandBlockCommand)
-                && Objects.equals(current.commandBlockCustomName, baseline.commandBlockCustomName)
-                && current.commandBlockAuto == baseline.commandBlockAuto
-                && current.commandBlockPowered == baseline.commandBlockPowered
-                && current.commandBlockConditionMet == baseline.commandBlockConditionMet
+                && Objects.equals(current.commandBlockCustomName, baseline.commandBlockCustomName) && current.commandBlockAuto == baseline.commandBlockAuto
+                && current.commandBlockPowered == baseline.commandBlockPowered && current.commandBlockConditionMet == baseline.commandBlockConditionMet
                 && current.commandBlockTrackOutput == baseline.commandBlockTrackOutput
                 && current.commandBlockUpdateLastExecution == baseline.commandBlockUpdateLastExecution
                 && Objects.equals(current.commandBlockSuccessCount, baseline.commandBlockSuccessCount)
@@ -137,16 +123,9 @@ final class CommandBlockSpecialDataApplier extends AbstractPreviewApplierSupport
     }
 
     private boolean isCommandBlockDataDefault(ItemEditorState.SpecialData special) {
-        return isBlank(special.commandBlockCommand)
-                && isBlank(special.commandBlockCustomName)
-                && !special.commandBlockAuto
-                && !special.commandBlockPowered
-                && !special.commandBlockConditionMet
-                && special.commandBlockTrackOutput
-                && special.commandBlockUpdateLastExecution
-                && isBlank(special.commandBlockSuccessCount)
-                && isBlank(special.commandBlockLastExecution)
-                && isBlank(special.commandBlockLastOutput);
+        return isBlank(special.commandBlockCommand) && isBlank(special.commandBlockCustomName) && !special.commandBlockAuto && !special.commandBlockPowered
+                && !special.commandBlockConditionMet && special.commandBlockTrackOutput && special.commandBlockUpdateLastExecution
+                && isBlank(special.commandBlockSuccessCount) && isBlank(special.commandBlockLastExecution) && isBlank(special.commandBlockLastOutput);
     }
 
     private static void setDefaultTrueBoolean(CompoundTag tag, String key, boolean value) {

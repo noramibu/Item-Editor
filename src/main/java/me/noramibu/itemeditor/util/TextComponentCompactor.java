@@ -14,8 +14,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
 
 public final class TextComponentCompactor {
-    private static final List<String> STYLES =
-            List.of("color", "shadow_color", "font", "bold", "italic", "underlined", "strikethrough", "obfuscated");
+    private static final List<String> STYLES = List.of("color", "shadow_color", "font", "bold", "italic", "underlined", "strikethrough", "obfuscated");
 
     private TextComponentCompactor() {}
 
@@ -25,25 +24,12 @@ public final class TextComponentCompactor {
     }
 
     private static boolean isSmaller(Component source, Component optimized) {
-        var beforeJson = ComponentSerialization.CODEC
-                .encodeStart(JsonOps.INSTANCE, source)
-                .result();
-        var afterJson = ComponentSerialization.CODEC
-                .encodeStart(JsonOps.INSTANCE, optimized)
-                .result();
-        var beforeNbt = ComponentSerialization.CODEC
-                .encodeStart(NbtOps.INSTANCE, source)
-                .result();
-        var afterNbt = ComponentSerialization.CODEC
-                .encodeStart(NbtOps.INSTANCE, optimized)
-                .result();
-        return beforeJson.isPresent()
-                && afterJson.isPresent()
-                && beforeNbt.isPresent()
-                && afterNbt.isPresent()
-                && afterJson.get().toString().length()
-                        < beforeJson.get().toString().length()
-                && afterNbt.get().sizeInBytes() <= beforeNbt.get().sizeInBytes();
+        var beforeJson = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, source).result();
+        var afterJson = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, optimized).result();
+        var beforeNbt = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, source).result();
+        var afterNbt = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, optimized).result();
+        return beforeJson.isPresent() && afterJson.isPresent() && beforeNbt.isPresent() && afterNbt.isPresent()
+                && afterJson.get().toString().length() < beforeJson.get().toString().length() && afterNbt.get().sizeInBytes() <= beforeNbt.get().sizeInBytes();
     }
 
     static Component compactGeneratedArt(Component source) {
@@ -52,12 +38,8 @@ public final class TextComponentCompactor {
         for (Component child : source.getSiblings()) {
             Component next = child;
             var style = child.getStyle().applyTo(source.getStyle());
-            if (child.getSiblings().isEmpty()
-                    && !style.isUnderlined()
-                    && !style.isStrikethrough()
-                    && !style.isObfuscated()
-                    && child.getString().codePoints().allMatch(c -> c == ' ' || c == 0x200c)
-                    && child.getStyle().getColor() != null) {
+            if (child.getSiblings().isEmpty() && !style.isUnderlined() && !style.isStrikethrough() && !style.isObfuscated()
+                    && child.getString().codePoints().allMatch(c -> c == ' ' || c == 0x200c) && child.getStyle().getColor() != null) {
                 next = child.copy().setStyle(child.getStyle().withColor((TextColor) null));
                 changed = true;
             }
@@ -70,13 +52,8 @@ public final class TextComponentCompactor {
     }
 
     public static Component compact(Component component) {
-        return ComponentSerialization.CODEC
-                .encodeStart(NbtOps.INSTANCE, component)
-                .result()
-                .flatMap(tag -> ComponentSerialization.CODEC
-                        .parse(NbtOps.INSTANCE, compact(tag, new CompoundTag()))
-                        .result())
-                .orElse(component);
+        return ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, component).result()
+                .flatMap(tag -> ComponentSerialization.CODEC.parse(NbtOps.INSTANCE, compact(tag, new CompoundTag())).result()).orElse(component);
     }
 
     private static Tag compact(Tag tag, CompoundTag inherited) {
@@ -89,10 +66,7 @@ public final class TextComponentCompactor {
         if (node.getString("text").filter(String::isEmpty).isPresent() && children.size() > 1) {
             for (String key : STYLES) {
                 Tag common = children.getFirst() instanceof CompoundTag first ? first.get(key) : null;
-                if (common != null
-                        && children.stream()
-                                .allMatch(
-                                        child -> child instanceof CompoundTag value && common.equals(value.get(key)))) {
+                if (common != null && children.stream().allMatch(child -> child instanceof CompoundTag value && common.equals(value.get(key)))) {
                     node.put(key, common);
                 }
             }
@@ -111,9 +85,7 @@ public final class TextComponentCompactor {
         for (Tag child : groupFonts(children, effective)) {
             Tag next = compact(child, effective, optimizeDefaults);
             if (next instanceof CompoundTag literal && literal.contains("text") && !literal.contains("extra")) {
-                if (previous != null
-                        && text.length() + literal.getStringOr("text", "").length() <= 16000
-                        && sameStyle(previous, literal)) {
+                if (previous != null && text.length() + literal.getStringOr("text", "").length() <= 16000 && sameStyle(previous, literal)) {
                     text.append(literal.getStringOr("text", ""));
                     continue;
                 }
@@ -130,9 +102,7 @@ public final class TextComponentCompactor {
         if (previous != null) previous.putString("text", text.toString());
         if (!optimized.isEmpty()) node.put("extra", optimized);
         else node.remove("extra");
-        if (node.getString("text").filter(String::isEmpty).isPresent()
-                && optimized.size() == 1
-                && optimized.getFirst() instanceof CompoundTag child) {
+        if (node.getString("text").filter(String::isEmpty).isPresent() && optimized.size() == 1 && optimized.getFirst() instanceof CompoundTag child) {
             node.remove("text");
             node.remove("extra");
             node.merge(child);
@@ -147,9 +117,7 @@ public final class TextComponentCompactor {
             if (!(current instanceof ByteTag flag)) continue;
             ByteTag replacement = ByteTag.valueOf(flag.byteValue() == 0);
             ListTag children = node.getListOrEmpty("extra");
-            long matches = children.stream()
-                    .filter(child -> child instanceof CompoundTag value && replacement.equals(value.get(key)))
-                    .count();
+            long matches = children.stream().filter(child -> child instanceof CompoundTag value && replacement.equals(value.get(key))).count();
             if (matches < 2) continue;
             CompoundTag candidate = node.copy();
             candidate.put(key, replacement);
@@ -181,9 +149,7 @@ public final class TextComponentCompactor {
     }
 
     private static boolean sameStyle(CompoundTag first, CompoundTag second) {
-        return first.size() == second.size()
-                && first.keySet().stream()
-                        .allMatch(key -> key.equals("text") || Objects.equals(first.get(key), second.get(key)));
+        return first.size() == second.size() && first.keySet().stream().allMatch(key -> key.equals("text") || Objects.equals(first.get(key), second.get(key)));
     }
 
     private static boolean invisibleWhitespace(CompoundTag node, CompoundTag effective) {
@@ -192,22 +158,18 @@ public final class TextComponentCompactor {
         for (String key : List.of("underlined", "strikethrough", "obfuscated")) {
             if (!ByteTag.valueOf(false).equals(effective.get(key))) return false;
         }
-        return node.getString("text")
-                .filter(text -> !text.isEmpty())
-                .filter(text -> text.codePoints().allMatch(c -> c == ' ' || c == 0x200c))
-                .isPresent();
+        return node.getString("text").filter(text -> !text.isEmpty()).filter(text -> text.codePoints().allMatch(c -> c == ' ' || c == 0x200c)).isPresent();
     }
 
     private static ListTag groupFonts(ListTag children, CompoundTag inherited) {
         ListTag grouped = new ListTag();
-        for (int start = 0; start < children.size(); ) {
+        for (int start = 0; start < children.size();) {
             Tag first = children.get(start);
             Tag font = first instanceof CompoundTag node ? node.get("font") : null;
             int end = start + 1;
             if (font != null && !font.equals(inherited.get("font"))) {
-                while (end < children.size()
-                        && children.get(end) instanceof CompoundTag next
-                        && font.equals(next.get("font"))) end++;
+                while (end < children.size() && children.get(end) instanceof CompoundTag next && font.equals(next.get("font")))
+                    end++;
             }
             if (end == start + 1) {
                 grouped.add(first);
@@ -216,7 +178,8 @@ public final class TextComponentCompactor {
                 group.putString("text", "");
                 group.put("font", font);
                 ListTag members = new ListTag();
-                for (int index = start; index < end; index++) members.add(children.get(index));
+                for (int index = start; index < end; index++)
+                    members.add(children.get(index));
                 group.put("extra", members);
                 grouped.add(group);
             }

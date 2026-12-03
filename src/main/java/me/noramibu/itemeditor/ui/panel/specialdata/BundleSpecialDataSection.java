@@ -24,8 +24,7 @@ import org.apache.commons.lang3.math.Fraction;
 
 public final class BundleSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        return SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, "special.bundle.title", "bundle", () -> {}, Field.values());
+        return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.bundle.title", "bundle", () -> {}, Field.values());
     }
 
     private static final int EMPTY_HINT_WIDTH = 280;
@@ -45,9 +44,7 @@ public final class BundleSpecialDataSection {
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.bundle.title"), Component.empty());
         section.id("bundle");
         section.child(buildMetricsCard(special));
-        section.child(UiFactory.muted(
-                ItemEditorText.tr("special.bundle.summary", special.bundleEntries.size(), maxPage + 1),
-                EMPTY_HINT_WIDTH));
+        section.child(UiFactory.muted(ItemEditorText.tr("special.bundle.summary", special.bundleEntries.size(), maxPage + 1), EMPTY_HINT_WIDTH));
         section.child(UiFactory.actionButtonRow(openButton(context, special)));
         section.child(UiFactory.actionButtonRow(resetButton(context, special), clearButton(context, special)));
         section.child(UiFactory.muted(ItemEditorText.tr("special.bundle.editor_hint"), EMPTY_HINT_WIDTH));
@@ -74,12 +71,7 @@ public final class BundleSpecialDataSection {
         Fraction weight = weightResult.result().orElseGet(() -> Fraction.getFraction(0, 1));
         double fillPercent = weight.doubleValue() * 100d;
         card.child(UiFactory.muted(
-                ItemEditorText.tr(
-                        "special.bundle.metrics.value",
-                        contents.size(),
-                        weight.getNumerator(),
-                        weight.getDenominator(),
-                        formatPercent(fillPercent)),
+                ItemEditorText.tr("special.bundle.metrics.value", contents.size(), weight.getNumerator(), weight.getDenominator(), formatPercent(fillPercent)),
                 METRICS_HINT_WIDTH));
 
         if (fillPercent > 100d) {
@@ -90,29 +82,21 @@ public final class BundleSpecialDataSection {
     }
 
     private static ButtonComponent openButton(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        return UiFactory.button(
-                Field.OPEN_EDITOR.text(), UiFactory.ButtonTextPreset.COMPACT, ignored -> context.screen()
-                        .session()
-                        .minecraft()
-                        .setScreen(ContainerEditorScreen.bundle(context.screen(), special)));
+        return UiFactory.button(Field.OPEN_EDITOR.text(), UiFactory.ButtonTextPreset.COMPACT,
+                ignored -> context.screen().session().minecraft().setScreen(ContainerEditorScreen.bundle(context.screen(), special)));
     }
 
     private static ButtonComponent resetButton(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        return UiFactory.button(
-                Field.RESET.text(),
-                UiFactory.ButtonTextPreset.COMPACT,
+        return UiFactory.button(Field.RESET.text(), UiFactory.ButtonTextPreset.COMPACT,
                 ignored -> context.mutateRefresh(() -> resetFromOriginal(special, context.originalStack())));
     }
 
     private static ButtonComponent clearButton(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        return UiFactory.button(
-                Field.CLEAR_ALL.text().copy().withColor(0xFF8A8A),
-                UiFactory.ButtonTextPreset.COMPACT,
-                ignored -> context.mutateRefresh(() -> {
-                    special.bundleEntries.clear();
-                    special.selectedBundleIndex = -1;
-                    special.bundleEditorPage = 0;
-                }));
+        return UiFactory.button(Field.CLEAR_ALL.text().copy().withColor(0xFF8A8A), UiFactory.ButtonTextPreset.COMPACT, ignored -> context.mutateRefresh(() -> {
+            special.bundleEntries.clear();
+            special.selectedBundleIndex = -1;
+            special.bundleEditorPage = 0;
+        }));
     }
 
     private static void resetFromOriginal(ItemEditorState.SpecialData special, ItemStack originalStack) {
@@ -130,8 +114,7 @@ public final class BundleSpecialDataSection {
             if (stack.isEmpty() || stack.is(Items.AIR)) {
                 continue;
             }
-            special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(
-                    index, stack.copyWithCount(Math.max(1, template.count()))));
+            special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(index, stack.copyWithCount(Math.max(1, template.count()))));
             index++;
         }
         special.selectedBundleIndex = special.bundleEntries.isEmpty() ? -1 : 0;
@@ -185,9 +168,7 @@ public final class BundleSpecialDataSection {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        OPEN_EDITOR("special.bundle.open_editor"),
-        RESET("common.reset"),
-        CLEAR_ALL("common.clear_all");
+        OPEN_EDITOR("special.bundle.open_editor"), RESET("common.reset"), CLEAR_ALL("common.clear_all");
 
         private final String key;
 

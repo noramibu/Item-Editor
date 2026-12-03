@@ -3,6 +3,8 @@ package me.noramibu.itemeditor.storage.search;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import me.noramibu.itemeditor.storage.search.StorageSearchQuery.Mode;
+import me.noramibu.itemeditor.storage.search.StorageSearchQuery.NumericFilter;
 
 public final class StorageSearchParser {
 
@@ -18,61 +20,49 @@ public final class StorageSearchParser {
             if (token.isBlank()) {
                 continue;
             }
-            String lowered = token.toLowerCase(Locale.ROOT);
-            if (addTextFilter(lowered, token, "item:", query.itemTokens)
-                    || addTextFilter(lowered, token, "name:", query.nameTokens)
-                    || addTextFilter(lowered, token, "lore:", query.loreTokens)
-                    || addDurationFilter(lowered, token, "before:", query.beforeDurationsMs)
-                    || addDurationFilter(lowered, token, "after:", query.afterDurationsMs)
-                    || addNumericFilter(lowered, token, "amount:", query.amountFilters)
-                    || addNumericFilter(lowered, token, "a:", query.amountFilters)
-                    || addNumericFilter(lowered, token, "size:", query.nbtSizeFilters)
-                    || addNumericFilter(lowered, token, "bytes:", query.nbtSizeFilters)) {
-                continue;
-            }
-
-            String cleaned = cleanValue(token).toLowerCase(Locale.ROOT);
-            if (looksLikeItemKey(cleaned)) {
-                query.itemTokens.add(cleaned);
-            } else if (!cleaned.isBlank()) {
-                query.freeTokens.add(cleaned);
+            int separator = token.indexOf(':');
+            String prefix = separator < 0 ? "" : token.substring(0, separator).toLowerCase(Locale.ROOT);
+            String value = separator < 0 ? token : token.substring(separator + 1);
+            switch (prefix) {
+                case "item" -> addTextFilter(value, query.itemTokens);
+                case "name" -> addTextFilter(value, query.nameTokens);
+                case "lore" -> addTextFilter(value, query.loreTokens);
+                case "before" -> addDurationFilter(value, query.beforeDurationsMs);
+                case "after" -> addDurationFilter(value, query.afterDurationsMs);
+                case "amount", "a" -> addNumericFilter(value, query.amountFilters);
+                case "size", "bytes" -> addNumericFilter(value, query.nbtSizeFilters);
+                default -> {
+                    String cleaned = cleanValue(token).toLowerCase(Locale.ROOT);
+                    if (looksLikeItemKey(cleaned)) {
+                        query.itemTokens.add(cleaned);
+                    } else if (!cleaned.isBlank()) {
+                        query.freeTokens.add(cleaned);
+                    }
+                }
             }
         }
         return query;
     }
 
-    private static boolean addTextFilter(String lowered, String token, String prefix, List<String> target) {
-        if (!lowered.startsWith(prefix)) {
-            return false;
-        }
-        String value = cleanValue(token.substring(prefix.length()));
+    private static void addTextFilter(String raw, List<String> target) {
+        String value = cleanValue(raw);
         if (!value.isBlank()) {
             target.add(value.toLowerCase(Locale.ROOT));
         }
-        return true;
     }
 
-    private static boolean addDurationFilter(String lowered, String token, String prefix, List<Long> target) {
-        if (!lowered.startsWith(prefix)) {
-            return false;
-        }
-        Long duration = parseDurationMillis(token.substring(prefix.length()));
+    private static void addDurationFilter(String raw, List<Long> target) {
+        Long duration = parseDurationMillis(raw);
         if (duration != null) {
             target.add(duration);
         }
-        return true;
     }
 
-    private static boolean addNumericFilter(
-            String lowered, String token, String prefix, List<StorageSearchQuery.NumericFilter> target) {
-        if (!lowered.startsWith(prefix)) {
-            return false;
-        }
-        StorageSearchQuery.NumericFilter filter = parseNumericFilter(token.substring(prefix.length()));
+    private static void addNumericFilter(String raw, List<NumericFilter> target) {
+        NumericFilter filter = parseNumericFilter(raw);
         if (filter != null) {
             target.add(filter);
         }
-        return true;
     }
 
     private static List<String> tokenize(String query) {
@@ -131,35 +121,37 @@ public final class StorageSearchParser {
         if (count <= 0L) {
             return null;
         }
-        return switch (unit) {
-            case 'm' -> count * 60_000L;
-            case 'h' -> count * 3_600_000L;
-            case 'd' -> count * 86_400_000L;
-            default -> null;
+        long multiplier = switch (unit) {
+            case 'm' -> 60_000L;
+            case 'h' -> 3_600_000L;
+            case 'd' -> 86_400_000L;
+            default -> 0L;
         };
+        if (multiplier == 0L) return null;
+        try {
+            return Math.multiplyExact(count, multiplier);
+        } catch (ArithmeticException ignored) {
+            return null;
+        }
     }
 
-    private static StorageSearchQuery.NumericFilter parseNumericFilter(String raw) {
+    private static NumericFilter parseNumericFilter(String raw) {
         String value = cleanValue(raw).trim().toLowerCase(Locale.ROOT);
         if (value.isBlank()) {
             return null;
         }
 
         if (value.startsWith(">=")) {
-            Integer n = parsePositiveInt(value.substring(2));
-            return n == null ? null : new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.GTE, n, n);
+            return singleValueFilter(Mode.GTE, value.substring(2));
         }
         if (value.startsWith("<=")) {
-            Integer n = parsePositiveInt(value.substring(2));
-            return n == null ? null : new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.LTE, n, n);
+            return singleValueFilter(Mode.LTE, value.substring(2));
         }
         if (value.startsWith(">")) {
-            Integer n = parsePositiveInt(value.substring(1));
-            return n == null ? null : new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.GT, n, n);
+            return singleValueFilter(Mode.GT, value.substring(1));
         }
         if (value.startsWith("<")) {
-            Integer n = parsePositiveInt(value.substring(1));
-            return n == null ? null : new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.LT, n, n);
+            return singleValueFilter(Mode.LT, value.substring(1));
         }
 
         int dash = value.indexOf('-');
@@ -169,13 +161,15 @@ public final class StorageSearchParser {
             if (min == null || max == null) {
                 return null;
             }
-            int lower = Math.min(min, max);
-            int upper = Math.max(min, max);
-            return new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.RANGE, lower, upper);
+            return new NumericFilter(Mode.RANGE, Math.min(min, max), Math.max(min, max));
         }
 
-        Integer exact = parsePositiveInt(value);
-        return exact == null ? null : new StorageSearchQuery.NumericFilter(StorageSearchQuery.Mode.EQ, exact, exact);
+        return singleValueFilter(Mode.EQ, value);
+    }
+
+    private static NumericFilter singleValueFilter(Mode mode, String raw) {
+        Integer value = parsePositiveInt(raw);
+        return value == null ? null : new NumericFilter(mode, value, value);
     }
 
     private static Integer parsePositiveInt(String raw) {
@@ -183,16 +177,12 @@ public final class StorageSearchParser {
         if (value.isBlank()) {
             return null;
         }
-        int parsed;
         try {
-            parsed = Integer.parseInt(value);
+            int parsed = Integer.parseInt(value);
+            return parsed > 0 ? parsed : null;
         } catch (NumberFormatException ignored) {
             return null;
         }
-        if (parsed <= 0) {
-            return null;
-        }
-        return parsed;
     }
 
     private static String cleanValue(String value) {
@@ -218,14 +208,7 @@ public final class StorageSearchParser {
         if (separator <= 0 || separator == value.length() - 1) {
             return false;
         }
-        return value.chars()
-                .allMatch(ch -> Character.isLowerCase(ch)
-                        || Character.isDigit(ch)
-                        || ch == ':'
-                        || ch == '_'
-                        || ch == '-'
-                        || ch == '.'
-                        || ch == '/'
-                        || ch == '*');
+        return value.chars().allMatch(
+                ch -> Character.isLowerCase(ch) || Character.isDigit(ch) || ch == ':' || ch == '_' || ch == '-' || ch == '.' || ch == '/' || ch == '*');
     }
 }

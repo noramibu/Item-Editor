@@ -18,8 +18,7 @@ public final class ComponentRemovalService {
     }
 
     public static void apply(ItemStack preview, ItemEditorState state, ItemEditorState baseline) {
-        baseline.removedComponents.stream()
-                .filter(type -> !state.removedComponents.contains(type) && !preview.has(type))
+        baseline.removedComponents.stream().filter(type -> !state.removedComponents.contains(type) && !preview.has(type))
                 .forEach(type -> restoreDefault(preview, type));
         state.removedComponents.forEach(preview::remove);
     }

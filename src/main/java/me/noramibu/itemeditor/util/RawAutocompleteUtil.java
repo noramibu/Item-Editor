@@ -22,51 +22,32 @@ public final class RawAutocompleteUtil {
     private static final Pattern NAMESPACED_ID_PATTERN = Pattern.compile("^[a-z0-9_.-]+:[a-z0-9_./-]+$");
     private static final Pattern SIMPLE_KEY_PATTERN = Pattern.compile("^[A-Za-z0-9_.-]+$");
     private static final Pattern BARE_VALUE_PATTERN = Pattern.compile("^[A-Za-z0-9_.+-]+$");
-    private static final Pattern SIMPLE_STRING_FIELD_PATTERN =
-            Pattern.compile("(?:\"([A-Za-z0-9_.:-]+)\"|([A-Za-z0-9_.-]+))\\s*:\\s*\"([^\"]*)\"");
+    private static final Pattern SIMPLE_STRING_FIELD_PATTERN = Pattern.compile("(?:\"([A-Za-z0-9_.:-]+)\"|([A-Za-z0-9_.-]+))\\s*:\\s*\"([^\"]*)\"");
     private static final List<String> LITERAL_VALUES = List.of("true", "false", "null");
     private static final List<String> STRING_VALUE_TEMPLATES = List.of("\"\"");
 
     private RawAutocompleteUtil() {}
 
-    public static AutocompleteResult suggest(
-            String rawText,
-            int caretIndex,
-            RegistryAccess registryAccess,
-            RawAutocompleteIndex index,
-            String fallbackItemId) {
+    public static AutocompleteResult suggest(String rawText, int caretIndex, RegistryAccess registryAccess, RawAutocompleteIndex index, String fallbackItemId) {
         return suggest(rawText, caretIndex, registryAccess, index, fallbackItemId, List.of());
     }
 
-    public static AutocompleteResult suggest(
-            String rawText,
-            int caretIndex,
-            RegistryAccess registryAccess,
-            RawAutocompleteIndex index,
-            String fallbackItemId,
+    public static AutocompleteResult suggest(String rawText, int caretIndex, RegistryAccess registryAccess, RawAutocompleteIndex index, String fallbackItemId,
             List<String> lootTableIds) {
-        return RawAutocompleteHints.withExternalLootTableIds(
-                lootTableIds, () -> suggestInternal(rawText, caretIndex, registryAccess, index, fallbackItemId));
+        return RawAutocompleteHints.withExternalLootTableIds(lootTableIds, () -> suggestInternal(rawText, caretIndex, registryAccess, index, fallbackItemId));
     }
 
-    private static AutocompleteResult suggestInternal(
-            String rawText,
-            int caretIndex,
-            RegistryAccess registryAccess,
-            RawAutocompleteIndex index,
+    private static AutocompleteResult suggestInternal(String rawText, int caretIndex, RegistryAccess registryAccess, RawAutocompleteIndex index,
             String fallbackItemId) {
         String text = Objects.requireNonNullElse(rawText, "");
         int cursor = Math.clamp(caretIndex, 0, text.length());
-        RawAutocompleteIndex effectiveIndex =
-                index == null || !index.matches(text) ? RawAutocompleteIndex.create(text) : index;
+        RawAutocompleteIndex effectiveIndex = index == null || !index.matches(text) ? RawAutocompleteIndex.create(text) : index;
         RawCursorContext cursorContext = RawCursorContext.create(text, cursor);
 
         boolean insideQuote = cursorContext.insideString();
         int replaceStart = findTokenStart(text, cursor, insideQuote);
         String prefix = text.substring(replaceStart, cursor);
-        String currentKey = cursorContext.currentKey().isBlank()
-                ? effectiveIndex.lastObjectKeyAt(cursor)
-                : cursorContext.currentKey();
+        String currentKey = cursorContext.currentKey().isBlank() ? effectiveIndex.lastObjectKeyAt(cursor) : cursorContext.currentKey();
         RawAutocompleteIndex.Context context = cursorContext.indexContext();
         String topLevelItemId = detectTopLevelItemId(text);
         String fallbackId = Objects.requireNonNullElse(fallbackItemId, "");
@@ -74,8 +55,7 @@ public final class RawAutocompleteUtil {
             topLevelItemId = fallbackId;
         }
         List<String> activeProfiles = RawAutocompleteHints.inferItemProfiles(topLevelItemId, registryAccess);
-        List<String> profileComponents =
-                RawAutocompleteHints.componentsForContext(topLevelItemId, activeProfiles, registryAccess);
+        List<String> profileComponents = RawAutocompleteHints.componentsForContext(topLevelItemId, activeProfiles, registryAccess);
         boolean keyPosition = cursorContext.slot() == RawCursorContext.Slot.OBJECT_KEY;
         if (cursorContext.slot() == RawCursorContext.Slot.UNKNOWN) {
             keyPosition = isLikelyObjectKeyPosition(text, cursor, insideQuote);
@@ -94,53 +74,21 @@ public final class RawAutocompleteUtil {
                 ? null
                 : detectKeyCorrectionContext(text, cursor, keyPosition, insideQuote);
         if (correction != null) {
-            UnaryOperator<String> keyInsert =
-                    insideQuote ? quotedInsert(text, cursor, cursor) : RawAutocompleteUtil::formatKeyInsert;
-            UnaryOperator<String> dynamicKeyInsert = registryMapKeyInsert(
-                    text,
-                    cursor,
-                    correction.replaceEnd(),
-                    insideQuote,
-                    context.containerKey(),
-                    context.containerPath(),
-                    keyInsert);
-            RawSuggestionSources.Key keySources =
-                    RawSuggestionSources.key(context, topLevelItemId, activeProfiles, registryAccess);
+            UnaryOperator<String> keyInsert = insideQuote ? quotedInsert(text, cursor, cursor) : RawAutocompleteUtil::formatKeyInsert;
+            UnaryOperator<String> dynamicKeyInsert = registryMapKeyInsert(text, cursor, correction.replaceEnd(), insideQuote, context.containerKey(),
+                    context.containerPath(), keyInsert);
+            RawSuggestionSources.Key keySources = RawSuggestionSources.key(context, topLevelItemId, activeProfiles, registryAccess);
             List<String> seenContainerKeys = effectiveIndex.seenKeysForContainer(context.containerKey());
-            if (!isKnownContainerKey(
-                    correction.keyPrefix(),
-                    keySources.contextualKeys(),
-                    keySources.catalogObjectKeys(),
-                    keySources.componentNbtFields(),
-                    keySources.dynamicKeyHints(),
-                    seenContainerKeys)) {
+            if (!isKnownContainerKey(correction.keyPrefix(), keySources.contextualKeys(), keySources.catalogObjectKeys(), keySources.componentNbtFields(),
+                    keySources.dynamicKeyHints(), seenContainerKeys)) {
                 RawSuggestionBuilder correctionOutput = new RawSuggestionBuilder();
-                RawSuggestionSources.addKeyMatches(
-                        correctionOutput,
-                        keySources,
-                        seenContainerKeys,
-                        correction.keyPrefix(),
-                        itemStackKeyInsert(text, cursor, correction.replaceEnd(), insideQuote, context.containerPath()),
-                        dynamicKeyInsert,
-                        false);
-                RawSuggestionSources.addKeyMatches(
-                        correctionOutput,
-                        keySources,
-                        seenContainerKeys,
-                        correction.keyPrefix(),
-                        itemStackKeyInsert(text, cursor, correction.replaceEnd(), insideQuote, context.containerPath()),
-                        dynamicKeyInsert,
-                        true);
+                RawSuggestionSources.addKeyMatches(correctionOutput, keySources, seenContainerKeys, correction.keyPrefix(),
+                        itemStackKeyInsert(text, cursor, correction.replaceEnd(), insideQuote, context.containerPath()), dynamicKeyInsert, false);
+                RawSuggestionSources.addKeyMatches(correctionOutput, keySources, seenContainerKeys, correction.keyPrefix(),
+                        itemStackKeyInsert(text, cursor, correction.replaceEnd(), insideQuote, context.containerPath()), dynamicKeyInsert, true);
                 correctionOutput.suppressEchoTypedKeySuggestion(correction.keyPrefix());
-                AutocompleteResult correctionResult = autocompleteResult(
-                        text,
-                        cursor,
-                        correction.replaceStart(),
-                        correction.replaceEnd(),
-                        correctionOutput.values(),
-                        registryAccess,
-                        RawAutocompleteHints.expectedModesForSlot(RawSlotType.OBJECT_KEY),
-                        RawSlotType.OBJECT_KEY,
+                AutocompleteResult correctionResult = autocompleteResult(text, cursor, correction.replaceStart(), correction.replaceEnd(),
+                        correctionOutput.values(), registryAccess, RawAutocompleteHints.expectedModesForSlot(RawSlotType.OBJECT_KEY), RawSlotType.OBJECT_KEY,
                         context.containerKey());
                 if (!correctionResult.suggestions().isEmpty()) {
                     return correctionResult;
@@ -150,231 +98,97 @@ public final class RawAutocompleteUtil {
 
         if (keyPosition) {
             int keyReplaceEnd = keyReplaceEnd(text, cursor, insideQuote);
-            UnaryOperator<String> keyInsert =
-                    insideQuote ? quotedInsert(text, cursor, keyReplaceEnd) : RawAutocompleteUtil::formatKeyInsert;
-            RawSuggestionSources.Key keySources =
-                    RawSuggestionSources.key(context, topLevelItemId, activeProfiles, registryAccess);
+            UnaryOperator<String> keyInsert = insideQuote ? quotedInsert(text, cursor, keyReplaceEnd) : RawAutocompleteUtil::formatKeyInsert;
+            RawSuggestionSources.Key keySources = RawSuggestionSources.key(context, topLevelItemId, activeProfiles, registryAccess);
             Map<String, String> siblingValues = localSiblingValues(text, cursor);
             List<String> siblingKeys = localSiblingKeys(text, cursor);
-            List<String> siblingValueKeyHints = RawAutocompleteHints.objectKeyHintsForSiblingValues(
-                    context.containerKey(), context.containerPath(), siblingValues);
-            List<String> siblingKeyHints = RawAutocompleteHints.mergeUnique(
-                    siblingValueKeyHints,
-                    RawAutocompleteHints.mergeUnique(
-                            siblingKeys, RawAutocompleteHints.objectKeyHintsForSiblingKeys(siblingKeys)));
-            List<String> validatedRegistryKeyHints = RawAutocompleteHints.validatedRegistryMapKeyHints(
-                    text, replaceStart, keyReplaceEnd, context.containerKey(), context.containerPath(), registryAccess);
+            List<String> siblingValueKeyHints = RawAutocompleteHints.objectKeyHintsForSiblingValues(context.containerKey(), context.containerPath(),
+                    siblingValues);
+            List<String> siblingKeyHints = RawAutocompleteHints.mergeUnique(siblingValueKeyHints,
+                    RawAutocompleteHints.mergeUnique(siblingKeys, RawAutocompleteHints.objectKeyHintsForSiblingKeys(siblingKeys)));
+            List<String> validatedRegistryKeyHints = RawAutocompleteHints.validatedRegistryMapKeyHints(text, replaceStart, keyReplaceEnd,
+                    context.containerKey(), context.containerPath(), registryAccess);
             boolean focusedSiblingKeys = !siblingValueKeyHints.isEmpty();
-            boolean strictContextKeys = RawAutocompleteHints.shouldUseStrictContextKeySuggestions(
-                    context,
-                    keySources.contextualKeys(),
-                    keySources.catalogObjectKeys(),
-                    keySources.componentNbtFields(),
-                    RawAutocompleteHints.mergeUnique(
-                            validatedRegistryKeyHints,
-                            RawAutocompleteHints.mergeUnique(keySources.dynamicKeyHints(), siblingKeyHints)),
-                    profileComponents);
+            boolean strictContextKeys = RawAutocompleteHints
+                    .shouldUseStrictContextKeySuggestions(
+                            context, keySources.contextualKeys(), keySources.catalogObjectKeys(), keySources.componentNbtFields(), RawAutocompleteHints
+                                    .mergeUnique(validatedRegistryKeyHints, RawAutocompleteHints.mergeUnique(keySources.dynamicKeyHints(), siblingKeyHints)),
+                            profileComponents);
             List<String> seenContainerKeys = effectiveIndex.seenKeysForContainer(context.containerKey());
             List<String> currentObjectKeys = currentObjectKeys(text, cursor, insideQuote);
             boolean completingQuotedKeyWithColon = insideQuote && quotedKeyHasColonAfterCursor(text, cursor);
             UnaryOperator<String> componentKeyInsert = context.inComponentsObject()
                     ? componentKeyInsert(text, cursor, keyReplaceEnd, insideQuote, topLevelItemId, registryAccess)
                     : null;
-            UnaryOperator<String> itemStackKeyInsert =
-                    itemStackKeyInsert(text, cursor, keyReplaceEnd, insideQuote, context.containerPath());
-            UnaryOperator<String> dynamicKeyInsert = registryMapKeyInsert(
-                    text,
-                    cursor,
-                    keyReplaceEnd,
-                    insideQuote,
-                    context.containerKey(),
-                    context.containerPath(),
-                    keyInsert);
+            UnaryOperator<String> itemStackKeyInsert = itemStackKeyInsert(text, cursor, keyReplaceEnd, insideQuote, context.containerPath());
+            UnaryOperator<String> dynamicKeyInsert = registryMapKeyInsert(text, cursor, keyReplaceEnd, insideQuote, context.containerKey(),
+                    context.containerPath(), keyInsert);
             if (context.inComponentsObject()) {
-                output.addSuggestions(
-                        profileComponents,
-                        prefix,
-                        SuggestionKind.SNIPPET,
-                        componentKeyInsert,
-                        0,
-                        SuggestionSource.ITEM_PROFILE,
+                output.addSuggestions(profileComponents, prefix, SuggestionKind.SNIPPET, componentKeyInsert, 0, SuggestionSource.ITEM_PROFILE,
                         "item profile component");
                 if (!prefix.isBlank()) {
-                    output.addSuggestions(
-                            RawAutocompleteHints.componentIds(registryAccess),
-                            prefix,
-                            SuggestionKind.SNIPPET,
-                            componentKeyInsert,
-                            1,
-                            SuggestionSource.REGISTRY,
-                            "component registry");
+                    output.addSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.SNIPPET, componentKeyInsert, 1,
+                            SuggestionSource.REGISTRY, "component registry");
                     if (completingQuotedKeyWithColon) {
-                        output.addSuggestions(
-                                RawAutocompleteHints.componentIds(registryAccess),
-                                prefix,
-                                SuggestionKind.SNIPPET,
-                                keyInsert,
-                                1,
-                                SuggestionSource.REGISTRY,
-                                "component registry key");
+                        output.addSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.SNIPPET, keyInsert, 1,
+                                SuggestionSource.REGISTRY, "component registry key");
                     }
-                    output.addSuggestions(
-                            RawAutocompleteHints.componentIds(registryAccess),
-                            prefix,
-                            SuggestionKind.KEY,
-                            keyInsert,
-                            1,
-                            SuggestionSource.REGISTRY,
-                            "component registry key");
+                    output.addSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.KEY, keyInsert, 1,
+                            SuggestionSource.REGISTRY, "component registry key");
                 }
-            } else if (context.inRootObject()
-                    || (!context.inObject() && context.containerKey().isBlank())) {
-                output.addSuggestions(
-                        RawAutocompleteHints.topLevelKeys(),
-                        prefix,
-                        SuggestionKind.SNIPPET,
-                        itemStackKeyInsert,
-                        0,
-                        SuggestionSource.CATALOG,
+            } else if (context.inRootObject() || (!context.inObject() && context.containerKey().isBlank())) {
+                output.addSuggestions(RawAutocompleteHints.topLevelKeys(), prefix, SuggestionKind.SNIPPET, itemStackKeyInsert, 0, SuggestionSource.CATALOG,
                         "item stack key");
             }
             if (!focusedSiblingKeys) {
-                RawSuggestionSources.addKeyMatches(
-                        output, keySources, List.of(), prefix, itemStackKeyInsert, dynamicKeyInsert, false);
+                RawSuggestionSources.addKeyMatches(output, keySources, List.of(), prefix, itemStackKeyInsert, dynamicKeyInsert, false);
             }
-            output.addSuggestions(
-                    validatedRegistryKeyHints,
-                    prefix,
-                    SuggestionKind.KEY,
-                    dynamicKeyInsert,
-                    0,
-                    SuggestionSource.VALIDATED_REGISTRY,
+            output.addSuggestions(validatedRegistryKeyHints, prefix, SuggestionKind.KEY, dynamicKeyInsert, 0, SuggestionSource.VALIDATED_REGISTRY,
                     "validated registry key");
             if (completingQuotedKeyWithColon) {
-                output.addSuggestions(
-                        validatedRegistryKeyHints,
-                        prefix,
-                        SuggestionKind.SNIPPET,
-                        keyInsert,
-                        0,
-                        SuggestionSource.VALIDATED_REGISTRY,
+                output.addSuggestions(validatedRegistryKeyHints, prefix, SuggestionKind.SNIPPET, keyInsert, 0, SuggestionSource.VALIDATED_REGISTRY,
                         "validated registry key completion");
             }
-            output.addSuggestions(
-                    siblingKeyHints,
-                    prefix,
-                    SuggestionKind.KEY,
-                    itemStackKeyInsert,
-                    0,
-                    SuggestionSource.SIBLING,
-                    "sibling context key");
+            output.addSuggestions(siblingKeyHints, prefix, SuggestionKind.KEY, itemStackKeyInsert, 0, SuggestionSource.SIBLING, "sibling context key");
             if (!prefix.isBlank()) {
                 if (!focusedSiblingKeys) {
-                    output.addSuggestions(
-                            seenContainerKeys,
-                            prefix,
-                            SuggestionKind.KEY,
-                            itemStackKeyInsert,
-                            1,
-                            SuggestionSource.SEEN,
+                    output.addSuggestions(seenContainerKeys, prefix, SuggestionKind.KEY, itemStackKeyInsert, 1, SuggestionSource.SEEN,
                             "seen in this container");
                 }
                 if (!strictContextKeys) {
-                    output.addSuggestions(
-                            effectiveIndex.seenKeys(),
-                            prefix,
-                            SuggestionKind.KEY,
-                            keyInsert,
-                            2,
-                            SuggestionSource.SEEN,
-                            "seen in document");
+                    output.addSuggestions(effectiveIndex.seenKeys(), prefix, SuggestionKind.KEY, keyInsert, 2, SuggestionSource.SEEN, "seen in document");
                 }
 
                 if (!focusedSiblingKeys) {
-                    RawSuggestionSources.addKeyMatches(
-                            output, keySources, seenContainerKeys, prefix, itemStackKeyInsert, dynamicKeyInsert, true);
+                    RawSuggestionSources.addKeyMatches(output, keySources, seenContainerKeys, prefix, itemStackKeyInsert, dynamicKeyInsert, true);
                 }
                 if (completingQuotedKeyWithColon) {
-                    output.addSuggestions(
-                            keySources.dynamicKeyHints(),
-                            prefix,
-                            SuggestionKind.SNIPPET,
-                            keyInsert,
-                            0,
-                            SuggestionSource.REGISTRY,
+                    output.addSuggestions(keySources.dynamicKeyHints(), prefix, SuggestionKind.SNIPPET, keyInsert, 0, SuggestionSource.REGISTRY,
                             "registry map key completion");
                 }
-                output.addNearestSuggestions(
-                        validatedRegistryKeyHints,
-                        prefix,
-                        SuggestionKind.KEY,
-                        dynamicKeyInsert,
-                        0,
-                        SuggestionSource.VALIDATED_REGISTRY,
+                output.addNearestSuggestions(validatedRegistryKeyHints, prefix, SuggestionKind.KEY, dynamicKeyInsert, 0, SuggestionSource.VALIDATED_REGISTRY,
                         "near validated registry key");
                 if (completingQuotedKeyWithColon) {
-                    output.addNearestSuggestions(
-                            validatedRegistryKeyHints,
-                            prefix,
-                            SuggestionKind.SNIPPET,
-                            keyInsert,
-                            0,
-                            SuggestionSource.VALIDATED_REGISTRY,
+                    output.addNearestSuggestions(validatedRegistryKeyHints, prefix, SuggestionKind.SNIPPET, keyInsert, 0, SuggestionSource.VALIDATED_REGISTRY,
                             "near validated registry key completion");
                 }
-                output.addNearestSuggestions(
-                        siblingKeyHints,
-                        prefix,
-                        SuggestionKind.KEY,
-                        itemStackKeyInsert,
-                        0,
-                        SuggestionSource.SIBLING,
+                output.addNearestSuggestions(siblingKeyHints, prefix, SuggestionKind.KEY, itemStackKeyInsert, 0, SuggestionSource.SIBLING,
                         "near sibling context key");
                 if (!strictContextKeys) {
-                    output.addNearestSuggestions(
-                            effectiveIndex.seenKeys(),
-                            prefix,
-                            SuggestionKind.KEY,
-                            keyInsert,
-                            2,
-                            SuggestionSource.SEEN,
+                    output.addNearestSuggestions(effectiveIndex.seenKeys(), prefix, SuggestionKind.KEY, keyInsert, 2, SuggestionSource.SEEN,
                             "near seen document key");
                 }
                 if (context.inComponentsObject()) {
-                    output.addNearestSuggestions(
-                            profileComponents,
-                            prefix,
-                            SuggestionKind.SNIPPET,
-                            componentKeyInsert,
-                            0,
-                            SuggestionSource.ITEM_PROFILE,
+                    output.addNearestSuggestions(profileComponents, prefix, SuggestionKind.SNIPPET, componentKeyInsert, 0, SuggestionSource.ITEM_PROFILE,
                             "near item profile component");
-                    output.addNearestSuggestions(
-                            RawAutocompleteHints.componentIds(registryAccess),
-                            prefix,
-                            SuggestionKind.SNIPPET,
-                            componentKeyInsert,
-                            1,
-                            SuggestionSource.REGISTRY,
-                            "near component registry");
+                    output.addNearestSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.SNIPPET, componentKeyInsert, 1,
+                            SuggestionSource.REGISTRY, "near component registry");
                     if (completingQuotedKeyWithColon) {
-                        output.addNearestSuggestions(
-                                RawAutocompleteHints.componentIds(registryAccess),
-                                prefix,
-                                SuggestionKind.SNIPPET,
-                                keyInsert,
-                                1,
-                                SuggestionSource.REGISTRY,
-                                "near component registry key");
+                        output.addNearestSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.SNIPPET, keyInsert, 1,
+                                SuggestionSource.REGISTRY, "near component registry key");
                     }
-                    output.addNearestSuggestions(
-                            RawAutocompleteHints.componentIds(registryAccess),
-                            prefix,
-                            SuggestionKind.KEY,
-                            keyInsert,
-                            1,
-                            SuggestionSource.REGISTRY,
-                            "near component registry key");
+                    output.addNearestSuggestions(RawAutocompleteHints.componentIds(registryAccess), prefix, SuggestionKind.KEY, keyInsert, 1,
+                            SuggestionSource.REGISTRY, "near component registry key");
                 }
             }
             if (!currentObjectKeys.isEmpty()) {
@@ -387,101 +201,39 @@ public final class RawAutocompleteUtil {
                 addKeyStructuralSuggestions(output, text, cursor, insideQuote, prefix);
             }
             output.suppressDuplicateLabels();
-            return autocompleteResult(
-                    text,
-                    cursor,
-                    replaceStart,
-                    keyReplaceEnd,
-                    output.values(),
-                    registryAccess,
-                    RawAutocompleteHints.expectedModesForSlot(RawSlotType.OBJECT_KEY),
-                    RawSlotType.OBJECT_KEY,
-                    currentKey);
+            return autocompleteResult(text, cursor, replaceStart, keyReplaceEnd, output.values(), registryAccess,
+                    RawAutocompleteHints.expectedModesForSlot(RawSlotType.OBJECT_KEY), RawSlotType.OBJECT_KEY, currentKey);
         }
 
         if (cursorContext.slot() == RawCursorContext.Slot.AFTER_VALUE && !insideQuote && prefix.isBlank()) {
             addAfterValueStructuralSuggestions(output, text, cursor);
-            return autocompleteResult(
-                    text,
-                    cursor,
-                    replaceStart,
-                    cursor,
-                    output.values(),
-                    registryAccess,
-                    EnumSet.of(RawValueMode.NONE),
-                    RawSlotType.VALUE_UNKNOWN,
-                    currentKey);
+            return autocompleteResult(text, cursor, replaceStart, cursor, output.values(), registryAccess, EnumSet.of(RawValueMode.NONE),
+                    RawSlotType.VALUE_UNKNOWN, currentKey);
         }
 
-        RawSuggestionSources.Value valueSources = RawSuggestionSources.value(
-                text,
-                replaceStart,
-                cursor,
-                insideQuote,
-                prefix,
-                currentKey,
-                context,
-                localSiblingValues(text, cursor),
-                activeProfiles,
-                topLevelItemId,
-                registryAccess);
+        RawSuggestionSources.Value valueSources = RawSuggestionSources.value(text, replaceStart, cursor, insideQuote, prefix, currentKey, context,
+                localSiblingValues(text, cursor), activeProfiles, topLevelItemId, registryAccess);
         RawSlotType slotType = valueSources.slotType();
         EnumSet<RawValueMode> expectedModes = valueSources.expectedModes();
         List<String> typedCatalogValueHints = valueSources.typedCatalogHints();
         List<String> typedRegistryHints = valueSources.typedRegistryHints();
-        BooleanInsertStyle booleanInsertStyle =
-                detectBooleanInsertStyle(text, replaceStart, context.containerPath(), currentKey);
+        BooleanInsertStyle booleanInsertStyle = detectBooleanInsertStyle(text, replaceStart, context.containerPath(), currentKey);
         int valueReplaceEnd = valueReplaceEnd(text, cursor, insideQuote);
         UnaryOperator<String> stringValueInsert = valueInsert(text, cursor, valueReplaceEnd, insideQuote);
         UnaryOperator<String> rawValueInsert = rawValueInsert(text, valueReplaceEnd);
         String specificValueSnippet = RawAutocompleteHints.valueSnippet(currentKey, topLevelItemId, registryAccess);
         boolean hasSpecificValueSnippet = !specificValueSnippet.isEmpty();
-        boolean hasCompositeSpecificValueSnippet =
-                specificValueSnippet.startsWith("{") || specificValueSnippet.startsWith("[");
+        boolean hasCompositeSpecificValueSnippet = specificValueSnippet.startsWith("{") || specificValueSnippet.startsWith("[");
 
         if (insideQuote) {
-            output.addSuggestions(
-                    typedRegistryHints,
-                    prefix,
-                    SuggestionKind.VALUE,
-                    stringValueInsert,
-                    0,
-                    SuggestionSource.REGISTRY,
-                    "registry value");
-            output.addSuggestions(
-                    typedCatalogValueHints,
-                    prefix,
-                    SuggestionKind.VALUE,
-                    stringValueInsert,
-                    1,
-                    SuggestionSource.CATALOG,
-                    "catalog value");
+            output.addSuggestions(typedRegistryHints, prefix, SuggestionKind.VALUE, stringValueInsert, 0, SuggestionSource.REGISTRY, "registry value");
+            output.addSuggestions(typedCatalogValueHints, prefix, SuggestionKind.VALUE, stringValueInsert, 1, SuggestionSource.CATALOG, "catalog value");
         } else {
             if (expectedModes.contains(RawValueMode.STRING)) {
-                output.addSuggestions(
-                        typedRegistryHints,
-                        prefix,
-                        SuggestionKind.VALUE,
-                        stringValueInsert,
-                        0,
-                        SuggestionSource.REGISTRY,
-                        "registry value");
-                output.addSuggestions(
-                        typedCatalogValueHints,
-                        prefix,
-                        SuggestionKind.VALUE,
-                        stringValueInsert,
-                        1,
-                        SuggestionSource.CATALOG,
-                        "catalog value");
+                output.addSuggestions(typedRegistryHints, prefix, SuggestionKind.VALUE, stringValueInsert, 0, SuggestionSource.REGISTRY, "registry value");
+                output.addSuggestions(typedCatalogValueHints, prefix, SuggestionKind.VALUE, stringValueInsert, 1, SuggestionSource.CATALOG, "catalog value");
                 if (prefix.isBlank()) {
-                    output.addSuggestions(
-                            STRING_VALUE_TEMPLATES,
-                            prefix,
-                            SuggestionKind.STRUCTURAL,
-                            rawValueInsert,
-                            2,
-                            SuggestionSource.STRUCTURAL,
+                    output.addSuggestions(STRING_VALUE_TEMPLATES, prefix, SuggestionKind.STRUCTURAL, rawValueInsert, 2, SuggestionSource.STRUCTURAL,
                             "string template");
                 }
             }
@@ -489,98 +241,40 @@ public final class RawAutocompleteUtil {
                 addBooleanSuggestions(output, prefix, booleanInsertStyle, rawValueInsert);
             }
             if (expectedModes.contains(RawValueMode.NUMBER) && !hasCompositeSpecificValueSnippet) {
-                output.addSuggestions(
-                        valueSources.numberSuggestions(),
-                        prefix,
-                        SuggestionKind.VALUE,
-                        rawValueInsert,
-                        0,
-                        SuggestionSource.CATALOG,
+                output.addSuggestions(valueSources.numberSuggestions(), prefix, SuggestionKind.VALUE, rawValueInsert, 0, SuggestionSource.CATALOG,
                         "number value");
             }
             if (expectedModes.contains(RawValueMode.LITERAL)) {
-                output.addSuggestions(
-                        LITERAL_VALUES,
-                        prefix,
-                        SuggestionKind.LITERAL,
-                        rawValueInsert,
-                        0,
-                        SuggestionSource.LITERAL,
-                        "literal value");
+                output.addSuggestions(LITERAL_VALUES, prefix, SuggestionKind.LITERAL, rawValueInsert, 0, SuggestionSource.LITERAL, "literal value");
             }
             if (expectedModes.contains(RawValueMode.NONE)) {
-                output.addSuggestions(
-                        typedCatalogValueHints,
-                        prefix,
-                        SuggestionKind.SNIPPET,
-                        rawValueInsert,
-                        1,
-                        SuggestionSource.CATALOG,
-                        "catalog template");
+                output.addSuggestions(typedCatalogValueHints, prefix, SuggestionKind.SNIPPET, rawValueInsert, 1, SuggestionSource.CATALOG, "catalog template");
             }
         }
 
         if (!prefix.isBlank()) {
-            output.addNearestSuggestions(
-                    typedRegistryHints,
-                    prefix,
-                    SuggestionKind.VALUE,
-                    stringValueInsert,
-                    0,
-                    SuggestionSource.REGISTRY,
+            output.addNearestSuggestions(typedRegistryHints, prefix, SuggestionKind.VALUE, stringValueInsert, 0, SuggestionSource.REGISTRY,
                     "near registry value");
-            output.addNearestSuggestions(
-                    typedCatalogValueHints,
-                    prefix,
-                    SuggestionKind.VALUE,
-                    stringValueInsert,
-                    1,
-                    SuggestionSource.CATALOG,
+            output.addNearestSuggestions(typedCatalogValueHints, prefix, SuggestionKind.VALUE, stringValueInsert, 1, SuggestionSource.CATALOG,
                     "near catalog value");
         }
-        addValueSnippetSuggestions(
-                output, text, cursor, insideQuote, currentKey, prefix, topLevelItemId, registryAccess);
-        boolean hasCompositeValueSnippet = expectedModes.contains(RawValueMode.NONE)
-                && (!typedCatalogValueHints.isEmpty() || hasSpecificValueSnippet);
+        addValueSnippetSuggestions(output, text, cursor, insideQuote, currentKey, prefix, topLevelItemId, registryAccess);
+        boolean hasCompositeValueSnippet = expectedModes.contains(RawValueMode.NONE) && (!typedCatalogValueHints.isEmpty() || hasSpecificValueSnippet);
         if (shouldOfferGenericValueFallbacks(slotType, expectedModes) && !hasCompositeValueSnippet) {
             addValueStructuralSuggestions(output, text, cursor, insideQuote, prefix);
         }
-        if (slotType == RawSlotType.VALUE_UNKNOWN
-                && shouldOfferGenericValueFallbacks(slotType, expectedModes)
+        if (slotType == RawSlotType.VALUE_UNKNOWN && shouldOfferGenericValueFallbacks(slotType, expectedModes)
                 && (!hasCompositeValueSnippet || hasSpecificValueSnippet)) {
-            addValueSnippetSuggestions(
-                    output, text, cursor, insideQuote, context.containerKey(), prefix, topLevelItemId, registryAccess);
+            addValueSnippetSuggestions(output, text, cursor, insideQuote, context.containerKey(), prefix, topLevelItemId, registryAccess);
         }
 
-        return autocompleteResult(
-                text,
-                cursor,
-                replaceStart,
-                valueReplaceEnd,
-                output.values(),
-                registryAccess,
-                expectedModes,
-                slotType,
-                currentKey);
+        return autocompleteResult(text, cursor, replaceStart, valueReplaceEnd, output.values(), registryAccess, expectedModes, slotType, currentKey);
     }
 
-    private static AutocompleteResult autocompleteResult(
-            String text,
-            int requestedCaret,
-            int replaceStart,
-            int replaceEnd,
-            Collection<Suggestion> candidates,
-            RegistryAccess registryAccess,
-            EnumSet<RawValueMode> expectedModes,
-            RawSlotType slotType,
-            String currentKey) {
-        return new AutocompleteResult(
-                requestedCaret,
-                replaceStart,
-                replaceEnd,
-                RawSuggestionPipeline.limit(
-                        candidates, text, replaceStart, replaceEnd, registryAccess, expectedModes, slotType),
-                currentKey);
+    private static AutocompleteResult autocompleteResult(String text, int requestedCaret, int replaceStart, int replaceEnd, Collection<Suggestion> candidates,
+            RegistryAccess registryAccess, EnumSet<RawValueMode> expectedModes, RawSlotType slotType, String currentKey) {
+        return new AutocompleteResult(requestedCaret, replaceStart, replaceEnd,
+                RawSuggestionPipeline.limit(candidates, text, replaceStart, replaceEnd, registryAccess, expectedModes, slotType), currentKey);
     }
 
     public static String closingSuffix(String text) {
@@ -615,8 +309,7 @@ public final class RawAutocompleteUtil {
     }
 
     private static boolean shouldOfferGenericValueFallbacks(RawSlotType slotType, EnumSet<RawValueMode> expectedModes) {
-        return slotType == RawSlotType.VALUE_UNKNOWN
-                && (expectedModes == null || expectedModes.isEmpty() || expectedModes.contains(RawValueMode.NONE));
+        return slotType == RawSlotType.VALUE_UNKNOWN && (expectedModes == null || expectedModes.isEmpty() || expectedModes.contains(RawValueMode.NONE));
     }
 
     private static List<String> localSiblingKeys(String text, int cursor) {
@@ -685,8 +378,7 @@ public final class RawAutocompleteUtil {
 
         int arrayEnd = localArrayEnd(text, arrayStart);
         int scanEnd = arrayEnd < 0 ? text.length() : arrayEnd;
-        forEachShallowObject(
-                text, arrayStart + 1, scanEnd, (start, end) -> collectObjectKeys(text, start + 1, end, keys));
+        forEachShallowObject(text, arrayStart + 1, scanEnd, (start, end) -> collectObjectKeys(text, start + 1, end, keys));
     }
 
     private static void collectArrayEntryValues(String text, int cursor, Map<String, String> values) {
@@ -697,8 +389,7 @@ public final class RawAutocompleteUtil {
 
         int arrayEnd = localArrayEnd(text, arrayStart);
         int scanEnd = arrayEnd < 0 ? text.length() : arrayEnd;
-        forEachShallowObject(
-                text, arrayStart + 1, scanEnd, (start, end) -> collectObjectValues(text, start + 1, end, values));
+        forEachShallowObject(text, arrayStart + 1, scanEnd, (start, end) -> collectObjectValues(text, start + 1, end, values));
     }
 
     private static int localArrayStart(String text, int cursor) {
@@ -931,8 +622,7 @@ public final class RawAutocompleteUtil {
         }
     }
 
-    private static int collectObjectValue(
-            String text, String key, int valueStart, int safeEnd, Map<String, String> values) {
+    private static int collectObjectValue(String text, String key, int valueStart, int safeEnd, Map<String, String> values) {
         int start = skipWhitespaceForward(text, valueStart);
         int end = shallowValueEnd(text, start, safeEnd);
         if (start < end && key != null && !key.isBlank()) {
@@ -975,8 +665,7 @@ public final class RawAutocompleteUtil {
         }
     }
 
-    private static boolean refineKeyPosition(
-            String text, int cursor, boolean insideQuote, boolean currentGuess, RawAutocompleteIndex.Context context) {
+    private static boolean refineKeyPosition(String text, int cursor, boolean insideQuote, boolean currentGuess, RawAutocompleteIndex.Context context) {
         if (insideQuote) {
             Boolean keyInString = classifyActiveStringAsKey(text, cursor);
             return Objects.requireNonNullElse(keyInString, currentGuess);
@@ -1024,13 +713,13 @@ public final class RawAutocompleteUtil {
 
         char value = text.charAt(current);
         switch (value) {
-            case ':':
+            case ':' :
                 return true;
-            case '{', '[', ',':
+            case '{', '[', ',' :
                 return false;
-            case '"', ']', '}':
+            case '"', ']', '}' :
                 break;
-            default:
+            default :
                 if (!isTokenCharacter(value) && !Character.isDigit(value)) {
                     return false;
                 }
@@ -1048,8 +737,7 @@ public final class RawAutocompleteUtil {
         return current >= 0 && text.charAt(current) == ':';
     }
 
-    private static void addBooleanSuggestions(
-            RawSuggestionBuilder output, String prefix, BooleanInsertStyle style, UnaryOperator<String> insertMapper) {
+    private static void addBooleanSuggestions(RawSuggestionBuilder output, String prefix, BooleanInsertStyle style, UnaryOperator<String> insertMapper) {
         switch (style) {
             case NBT_BYTE -> {
                 output.addMappedSuggestion("true", insertMapper.apply("1b"), prefix);
@@ -1062,10 +750,8 @@ public final class RawAutocompleteUtil {
         }
     }
 
-    private static BooleanInsertStyle detectBooleanInsertStyle(
-            String text, int replaceStart, String containerPath, String currentKey) {
-        String path = RawAutocompleteHints.buildFullPath(
-                containerPath, Objects.requireNonNullElse(currentKey, "").toLowerCase(Locale.ROOT));
+    private static BooleanInsertStyle detectBooleanInsertStyle(String text, int replaceStart, String containerPath, String currentKey) {
+        String path = RawAutocompleteHints.buildFullPath(containerPath, Objects.requireNonNullElse(currentKey, "").toLowerCase(Locale.ROOT));
         if (RawAutocompleteHints.isBooleanPath(path)) {
             return BooleanInsertStyle.NBT_BYTE;
         }
@@ -1086,68 +772,42 @@ public final class RawAutocompleteUtil {
         return BooleanInsertStyle.NBT_BYTE;
     }
 
-    private static UnaryOperator<String> componentKeyInsert(
-            String text,
-            int cursor,
-            int replaceEnd,
-            boolean insideQuote,
-            String itemId,
+    private static UnaryOperator<String> componentKeyInsert(String text, int cursor, int replaceEnd, boolean insideQuote, String itemId,
             RegistryAccess registryAccess) {
-        return componentId ->
-                componentKeySnippetInsert(componentId, text, cursor, replaceEnd, insideQuote, itemId, registryAccess);
+        return componentId -> componentKeySnippetInsert(componentId, text, cursor, replaceEnd, insideQuote, itemId, registryAccess);
     }
 
-    private static UnaryOperator<String> itemStackKeyInsert(
-            String text, int cursor, int replaceEnd, boolean insideQuote, String containerPath) {
+    private static UnaryOperator<String> itemStackKeyInsert(String text, int cursor, int replaceEnd, boolean insideQuote, String containerPath) {
         return key -> itemStackKeySnippetInsert(key, text, cursor, replaceEnd, insideQuote, containerPath);
     }
 
-    private static UnaryOperator<String> registryMapKeyInsert(
-            String text,
-            int cursor,
-            int replaceEnd,
-            boolean insideQuote,
-            String containerKey,
-            String containerPath,
-            UnaryOperator<String> keyInsert) {
+    private static UnaryOperator<String> registryMapKeyInsert(String text, int cursor, int replaceEnd, boolean insideQuote, String containerKey,
+            String containerPath, UnaryOperator<String> keyInsert) {
         String value = RawAutocompleteHints.registryMapKeySnippetValue(containerKey, containerPath);
-        return value.isBlank()
-                ? keyInsert
-                : key -> keyValueSnippetInsert(key, value, text, cursor, replaceEnd, insideQuote);
+        return value.isBlank() ? keyInsert : key -> keyValueSnippetInsert(key, value, text, cursor, replaceEnd, insideQuote);
     }
 
-    private static String itemStackKeySnippetInsert(
-            String key, String text, int cursor, int replaceEnd, boolean insideQuote, String containerPath) {
+    private static String itemStackKeySnippetInsert(String key, String text, int cursor, int replaceEnd, boolean insideQuote, String containerPath) {
         String value = RawAutocompleteHints.keySnippetValue(key, containerPath);
         return value.isBlank()
                 ? keyOnlyInsert(key, text, cursor, replaceEnd, insideQuote)
                 : keyValueSnippetInsert(key, value, text, cursor, replaceEnd, insideQuote);
     }
 
-    private static String componentKeySnippetInsert(
-            String componentId,
-            String text,
-            int cursor,
-            int replaceEnd,
-            boolean insideQuote,
-            String itemId,
+    private static String componentKeySnippetInsert(String componentId, String text, int cursor, int replaceEnd, boolean insideQuote, String itemId,
             RegistryAccess registryAccess) {
         String value = RawAutocompleteHints.keySnippetValue(componentId, itemId, registryAccess);
         if (value.isBlank()) {
-            value = RawAutocompleteHints.keyValidationPlaceholders(componentId, itemId, registryAccess)
-                    .getFirst();
+            value = RawAutocompleteHints.keyValidationPlaceholders(componentId, itemId, registryAccess).getFirst();
         }
         return keyValueSnippetInsert(componentId, value, text, cursor, replaceEnd, insideQuote);
     }
 
-    private static String keyValueSnippetInsert(
-            String key, String value, String text, int cursor, int replaceEnd, boolean insideQuote) {
+    private static String keyValueSnippetInsert(String key, String value, String text, int cursor, int replaceEnd, boolean insideQuote) {
         if (suffixStartsWithColon(text, replaceEnd)) {
             return keyOnlyInsert(key, text, cursor, replaceEnd, insideQuote);
         }
-        return keyOnlyInsert(key, text, cursor, replaceEnd, insideQuote)
-                + ": "
-                + formatSnippetForIndent(value, text, replaceEnd)
+        return keyOnlyInsert(key, text, cursor, replaceEnd, insideQuote) + ": " + formatSnippetForIndent(value, text, replaceEnd)
                 + keySnippetSuffix(text, replaceEnd);
     }
 
@@ -1316,15 +976,8 @@ public final class RawAutocompleteUtil {
         return index;
     }
 
-    private static void addValueSnippetSuggestions(
-            RawSuggestionBuilder output,
-            String text,
-            int cursor,
-            boolean insideQuote,
-            String currentKey,
-            String prefix,
-            String itemId,
-            RegistryAccess registryAccess) {
+    private static void addValueSnippetSuggestions(RawSuggestionBuilder output, String text, int cursor, boolean insideQuote, String currentKey, String prefix,
+            String itemId, RegistryAccess registryAccess) {
         if (insideQuote) {
             return;
         }
@@ -1347,18 +1000,11 @@ public final class RawAutocompleteUtil {
         }
 
         String label = currentKey + " template";
-        output.add(new Suggestion(
-                label,
-                formatSnippetForIndent(snippet, text, cursor),
-                SuggestionKind.SNIPPET,
-                0,
-                0,
-                SuggestionSource.CATALOG,
-                "value template"));
+        output.add(
+                new Suggestion(label, formatSnippetForIndent(snippet, text, cursor), SuggestionKind.SNIPPET, 0, 0, SuggestionSource.CATALOG, "value template"));
     }
 
-    private static boolean shouldSuggestAtPosition(
-            String text, int cursor, boolean keyPosition, boolean insideQuote, String prefix) {
+    private static boolean shouldSuggestAtPosition(String text, int cursor, boolean keyPosition, boolean insideQuote, String prefix) {
         if (insideQuote) {
             return !completedQuotedTokenAhead(text, cursor, prefix);
         }
@@ -1410,8 +1056,7 @@ public final class RawAutocompleteUtil {
         return safeCursor < safeText.length() && isTokenCharacter(safeText.charAt(safeCursor));
     }
 
-    private static void addKeyStructuralSuggestions(
-            RawSuggestionBuilder output, String text, int cursor, boolean insideQuote, String prefix) {
+    private static void addKeyStructuralSuggestions(RawSuggestionBuilder output, String text, int cursor, boolean insideQuote, String prefix) {
         if (insideQuote) {
             return;
         }
@@ -1426,8 +1071,7 @@ public final class RawAutocompleteUtil {
         }
     }
 
-    private static void addValueStructuralSuggestions(
-            RawSuggestionBuilder output, String text, int cursor, boolean insideQuote, String prefix) {
+    private static void addValueStructuralSuggestions(RawSuggestionBuilder output, String text, int cursor, boolean insideQuote, String prefix) {
         if (insideQuote) {
             return;
         }
@@ -1496,8 +1140,7 @@ public final class RawAutocompleteUtil {
         return -1;
     }
 
-    private static KeyCorrection detectKeyCorrectionContext(
-            String text, int cursor, boolean keyPosition, boolean insideQuote) {
+    private static KeyCorrection detectKeyCorrectionContext(String text, int cursor, boolean keyPosition, boolean insideQuote) {
         if (text == null || text.isBlank() || keyPosition || insideQuote) {
             return null;
         }
@@ -1588,20 +1231,13 @@ public final class RawAutocompleteUtil {
         return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '.' || value == '-';
     }
 
-    private static boolean isKnownContainerKey(
-            String key,
-            List<String> contextualKeys,
-            List<String> catalogObjectKeys,
-            List<String> componentNbtFields,
-            List<String> dynamicKeyHints,
-            List<String> seenContainerKeys) {
+    private static boolean isKnownContainerKey(String key, List<String> contextualKeys, List<String> catalogObjectKeys, List<String> componentNbtFields,
+            List<String> dynamicKeyHints, List<String> seenContainerKeys) {
         if (key == null || key.isBlank()) {
             return false;
         }
-        return Stream.of(contextualKeys, catalogObjectKeys, componentNbtFields, dynamicKeyHints, seenContainerKeys)
-                .filter(Objects::nonNull)
-                .flatMap(List::stream)
-                .anyMatch(value -> value != null && value.equalsIgnoreCase(key));
+        return Stream.of(contextualKeys, catalogObjectKeys, componentNbtFields, dynamicKeyHints, seenContainerKeys).filter(Objects::nonNull)
+                .flatMap(List::stream).anyMatch(value -> value != null && value.equalsIgnoreCase(key));
     }
 
     private static boolean isLikelyObjectKeyPosition(String text, int cursor, boolean insideQuote) {
@@ -1628,7 +1264,8 @@ public final class RawAutocompleteUtil {
             case ':' -> {
                 return false;
             }
-            default -> {}
+            default -> {
+            }
         }
 
         if (isTokenCharacter(value) || value == '"') {
@@ -1668,15 +1305,11 @@ public final class RawAutocompleteUtil {
                 int end = quoted ? findStringEnd(text, index + 1) : index + 1;
                 if (end < 0) return "";
                 if (!quoted) {
-                    while (end < text.length() && isParserTokenCharacter(text.charAt(end))) end++;
+                    while (end < text.length() && isParserTokenCharacter(text.charAt(end)))
+                        end++;
                 }
-                String token =
-                        quoted ? text.substring(index + 1, end).replace("\\\"", "\"") : text.substring(index, end);
-                String found = consumeTopLevelToken(
-                        token,
-                        quoted,
-                        (quoted || depth == 1) && expectingRootKey,
-                        (quoted || depth == 1) && expectingRootValue,
+                String token = quoted ? text.substring(index + 1, end).replace("\\\"", "\"") : text.substring(index, end);
+                String found = consumeTopLevelToken(token, quoted, (quoted || depth == 1) && expectingRootKey, (quoted || depth == 1) && expectingRootValue,
                         pendingRootKey);
                 if (!found.isEmpty()) return found;
                 if (depth == 1 && expectingRootKey) {
@@ -1723,35 +1356,29 @@ public final class RawAutocompleteUtil {
                         expectingRootValue = true;
                     }
                 }
-                default -> {}
+                default -> {
+                }
             }
         }
 
         return "";
     }
 
-    private static String consumeTopLevelToken(
-            String token, boolean quoted, boolean expectingRootKey, boolean expectingRootValue, String pendingRootKey) {
+    private static String consumeTopLevelToken(String token, boolean quoted, boolean expectingRootKey, boolean expectingRootValue, String pendingRootKey) {
         if (token == null || token.isBlank()) {
             return "";
         }
         if (expectingRootKey || !expectingRootValue || !"id".equals(pendingRootKey)) {
             return "";
         }
-        if (quoted
-                && NAMESPACED_ID_PATTERN.matcher(token.toLowerCase(Locale.ROOT)).matches()) {
+        if (quoted && NAMESPACED_ID_PATTERN.matcher(token.toLowerCase(Locale.ROOT)).matches()) {
             return token.toLowerCase(Locale.ROOT);
         }
         return "";
     }
 
     private static boolean isParserTokenCharacter(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '_'
-                || value == '-'
-                || value == '.'
-                || value == '+'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '_' || value == '-' || value == '.' || value == '+' || value == '/';
     }
 
     private static int findTokenStart(String text, int cursor, boolean insideQuote) {
@@ -1776,13 +1403,7 @@ public final class RawAutocompleteUtil {
     }
 
     private static boolean isTokenCharacter(char value) {
-        return Character.isLetterOrDigit(value)
-                || value == '#'
-                || value == '_'
-                || value == ':'
-                || value == '.'
-                || value == '-'
-                || value == '/';
+        return Character.isLetterOrDigit(value) || value == '#' || value == '_' || value == ':' || value == '.' || value == '-' || value == '/';
     }
 
     private static String formatKeyInsert(String key) {
@@ -1827,8 +1448,7 @@ public final class RawAutocompleteUtil {
     }
 
     private static UnaryOperator<String> valueInsert(String text, int cursor, int replaceEnd, boolean insideQuote) {
-        UnaryOperator<String> formatter =
-                insideQuote ? quotedInsert(text, cursor, replaceEnd) : RawAutocompleteUtil::formatValueInsert;
+        UnaryOperator<String> formatter = insideQuote ? quotedInsert(text, cursor, replaceEnd) : RawAutocompleteUtil::formatValueInsert;
         return value -> appendMissingValueComma(formatter.apply(value), text, replaceEnd);
     }
 
@@ -1972,42 +1592,19 @@ public final class RawAutocompleteUtil {
         return cursor;
     }
 
-    public record AutocompleteResult(
-            int requestedCaret, int replaceStart, int replaceEnd, List<Suggestion> suggestions, String currentKey) {
+    public record AutocompleteResult(int requestedCaret, int replaceStart, int replaceEnd, List<Suggestion> suggestions, String currentKey) {
         public static AutocompleteResult empty(int caretIndex) {
             return new AutocompleteResult(caretIndex, caretIndex, caretIndex, List.of(), null);
         }
     }
 
-    public record Suggestion(
-            String label,
-            String insertText,
-            SuggestionKind kind,
-            int matchRank,
-            int contextRank,
-            SuggestionSource source,
-            int confidence,
+    public record Suggestion(String label, String insertText, SuggestionKind kind, int matchRank, int contextRank, SuggestionSource source, int confidence,
             String reason) {
         public Suggestion(String label, String insertText, SuggestionKind kind, int matchRank, int contextRank) {
-            this(
-                    label,
-                    insertText,
-                    kind,
-                    matchRank,
-                    contextRank,
-                    defaultSource(kind),
-                    defaultConfidence(defaultSource(kind)),
-                    "");
+            this(label, insertText, kind, matchRank, contextRank, defaultSource(kind), defaultConfidence(defaultSource(kind)), "");
         }
 
-        public Suggestion(
-                String label,
-                String insertText,
-                SuggestionKind kind,
-                int matchRank,
-                int contextRank,
-                SuggestionSource source,
-                String reason) {
+        public Suggestion(String label, String insertText, SuggestionKind kind, int matchRank, int contextRank, SuggestionSource source, String reason) {
             this(label, insertText, kind, matchRank, contextRank, source, -1, reason);
         }
 
@@ -2034,11 +1631,7 @@ public final class RawAutocompleteUtil {
     }
 
     public enum SuggestionKind {
-        SNIPPET(0),
-        STRUCTURAL(1),
-        KEY(2),
-        VALUE(3),
-        LITERAL(4);
+        SNIPPET(0), STRUCTURAL(1), KEY(2), VALUE(3), LITERAL(4);
 
         private final int priority;
 
@@ -2052,15 +1645,8 @@ public final class RawAutocompleteUtil {
     }
 
     public enum SuggestionSource {
-        VALIDATED_REGISTRY(0, 96),
-        ITEM_PROFILE(1, 88),
-        REGISTRY(2, 82),
-        SIBLING(3, 80),
-        CATALOG(4, 70),
-        LITERAL(5, 68),
-        SEEN(6, 50),
-        STRUCTURAL(7, 45),
-        GENERATED(8, 40);
+        VALIDATED_REGISTRY(0, 96), ITEM_PROFILE(1, 88), REGISTRY(2, 82), SIBLING(3, 80), CATALOG(4, 70), LITERAL(5, 68), SEEN(6, 50), STRUCTURAL(7,
+                45), GENERATED(8, 40);
 
         private final int rank;
         private final int defaultConfidence;
@@ -2080,8 +1666,7 @@ public final class RawAutocompleteUtil {
     }
 
     private enum BooleanInsertStyle {
-        TEXT,
-        NBT_BYTE
+        TEXT, NBT_BYTE
     }
 
     private record DelimiterFrame(char value, int index) {}

@@ -55,8 +55,7 @@ final class ItemEditorValueDiff {
                 }
             }
         }
-        return new Result(
-                render(left, removed, UiColors.DANGER, before.length(), previewLength),
+        return new Result(render(left, removed, UiColors.DANGER, before.length(), previewLength),
                 render(right, added, UiColors.SUCCESS, after.length(), previewLength));
     }
 
@@ -67,7 +66,7 @@ final class ItemEditorValueDiff {
     private static Component render(List<String> tokens, boolean[] changed, int color, int length, int limit) {
         MutableComponent result = Component.empty();
         int remaining = length > limit ? Math.max(0, limit - 3) : length;
-        for (int i = 0; i < tokens.size() && remaining > 0; ) {
+        for (int i = 0; i < tokens.size() && remaining > 0;) {
             boolean highlight = changed[i];
             StringBuilder run = new StringBuilder();
             do {

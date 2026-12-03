@@ -19,34 +19,23 @@ interface ComponentSearchField {
         return label(args).getString();
     }
 
-    default EditorSearchDialog.Target target(
-            SpecialDataPanelContext context,
-            EditorCategory category,
-            List<String> parents,
-            Supplier<String> scope,
+    default EditorSearchDialog.Target target(SpecialDataPanelContext context, EditorCategory category, List<String> parents, Supplier<String> scope,
             Runnable expand) {
         return target(context, category, parents, scope, expand, ItemEditorText.key(key()));
     }
 
-    default EditorSearchDialog.Target target(
-            SpecialDataPanelContext context,
-            EditorCategory category,
-            List<String> parents,
-            Supplier<String> scope,
-            Runnable expand,
-            String anchor) {
+    default EditorSearchDialog.Target target(SpecialDataPanelContext context, EditorCategory category, List<String> parents, Supplier<String> scope,
+            Runnable expand, String anchor) {
         List<String> path = new ArrayList<>();
         path.add(category.title().getString());
         path.addAll(parents);
         if (!path.getLast().equals(text())) path.add(text());
-        return new EditorSearchDialog.Target(
-                path, key() + " " + text() + " " + EditorSearchDialog.english(key()), () -> {
-                    String currentScope = scope.get();
-                    if (currentScope == null) return;
-                    expand.run();
-                    context.screen()
-                            .revealSearchTarget(category, new EditorSearchDialog.Location(currentScope, anchor));
-                });
+        return new EditorSearchDialog.Target(path, key() + " " + text() + " " + EditorSearchDialog.english(key()), () -> {
+            String currentScope = scope.get();
+            if (currentScope == null) return;
+            expand.run();
+            context.screen().revealSearchTarget(category, new EditorSearchDialog.Location(currentScope, anchor));
+        });
     }
 
     static String scope(String group, int index) {

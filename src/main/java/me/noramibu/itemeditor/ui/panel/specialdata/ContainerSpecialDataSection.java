@@ -22,8 +22,7 @@ import net.minecraft.world.level.block.HopperBlock;
 public final class ContainerSpecialDataSection {
 
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        return SpecialDataSearch.targets(
-                context, EditorCategory.SPECIAL_DATA, "special.container.title", "container", () -> {}, Field.values());
+        return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.container.title", "container", () -> {}, Field.values());
     }
 
     private static final int COLUMNS = 9;
@@ -65,27 +64,18 @@ public final class ContainerSpecialDataSection {
     }
 
     private static ButtonComponent openButton(SpecialDataPanelContext context) {
-        return UiFactory.button(
-                Field.OPEN_EDITOR.text(), UiFactory.ButtonTextPreset.COMPACT, ignored -> context.screen()
-                        .session()
-                        .minecraft()
-                        .setScreen(new ContainerEditorScreen(
-                                context.screen(), context.special(), context.originalStack())));
+        return UiFactory.button(Field.OPEN_EDITOR.text(), UiFactory.ButtonTextPreset.COMPACT, ignored -> context.screen().session().minecraft()
+                .setScreen(new ContainerEditorScreen(context.screen(), context.special(), context.originalStack())));
     }
 
     private static ButtonComponent resetButton(SpecialDataPanelContext context) {
-        return UiFactory.button(
-                Field.RESET.text(),
-                UiFactory.ButtonTextPreset.COMPACT,
+        return UiFactory.button(Field.RESET.text(), UiFactory.ButtonTextPreset.COMPACT,
                 ignored -> context.mutateRefresh(() -> resetFromOriginal(context.special(), context.originalStack())));
     }
 
     private static ButtonComponent clearButton(SpecialDataPanelContext context) {
-        return UiFactory.button(
-                Field.CLEAR_ALL.text().copy().withColor(0xFF8A8A),
-                UiFactory.ButtonTextPreset.COMPACT,
-                ignored -> context.mutateRefresh(
-                        () -> context.special().containerEntries.clear()));
+        return UiFactory.button(Field.CLEAR_ALL.text().copy().withColor(0xFF8A8A), UiFactory.ButtonTextPreset.COMPACT,
+                ignored -> context.mutateRefresh(() -> context.special().containerEntries.clear()));
     }
 
     private static void resetFromOriginal(ItemEditorState.SpecialData special, ItemStack originalStack) {
@@ -111,17 +101,14 @@ public final class ContainerSpecialDataSection {
 
     private static int editableSlots(ItemStack stack) {
         int slots = 27;
-        if (stack.getItem() instanceof BlockItem blockItem
-                && (blockItem.getBlock() instanceof HopperBlock || blockItem.getBlock() instanceof DispenserBlock)) {
+        if (stack.getItem() instanceof BlockItem blockItem && (blockItem.getBlock() instanceof HopperBlock || blockItem.getBlock() instanceof DispenserBlock)) {
             slots = 9;
         }
         return Math.clamp((int) Math.ceil(slots / (double) COLUMNS), 1, 6) * COLUMNS;
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        OPEN_EDITOR("special.container.open_editor"),
-        RESET("common.reset"),
-        CLEAR_ALL("common.clear_all");
+        OPEN_EDITOR("special.container.open_editor"), RESET("common.reset"), CLEAR_ALL("common.clear_all");
 
         private final String key;
 

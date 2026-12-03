@@ -37,33 +37,21 @@ public final class ComponentsEditorPanel implements EditorPanel {
     public UIComponent build() {
         var stack = this.screen.session().originalStack();
         List<SectionedEditorPanel.Section> sections = List.of(
-                SectionedEditorPanel.Section.always(
-                        () -> AdvancedItemSpecialDataSection.buildComponentTweakNamingSection(this.context)),
+                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildComponentTweakNamingSection(this.context)),
                 SectionedEditorPanel.Section.always(() -> RegistrySpecialDataSection.build(this.context)),
                 SectionedEditorPanel.Section.always(() -> EquippableSpecialDataSection.build(this.context)),
-                SectionedEditorPanel.Section.always(
-                        () -> AdvancedItemSpecialDataSection.buildFoodConsumable(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> AdvancedItemSpecialDataSection.supportsBlockState(stack),
+                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildFoodConsumable(this.context)),
+                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsBlockState(stack),
                         () -> AdvancedItemSpecialDataSection.buildBlockState(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> MiscSpecialDataSections.supportsDye(stack),
-                        () -> MiscSpecialDataSections.buildDye(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> AdvancedItemSpecialDataSection.supportsCrossbow(stack),
+                new SectionedEditorPanel.Section(() -> MiscSpecialDataSections.supportsDye(stack), () -> MiscSpecialDataSections.buildDye(this.context)),
+                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsCrossbow(stack),
                         () -> AdvancedItemSpecialDataSection.buildCrossbow(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> MiscSpecialDataSections.supportsMap(stack),
-                        () -> MiscSpecialDataSections.buildMap(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> AdvancedItemSpecialDataSection.supportsMapAdvanced(stack),
+                new SectionedEditorPanel.Section(() -> MiscSpecialDataSections.supportsMap(stack), () -> MiscSpecialDataSections.buildMap(this.context)),
+                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsMapAdvanced(stack),
                         () -> AdvancedItemSpecialDataSection.buildMapAdvanced(this.context)),
-                new SectionedEditorPanel.Section(
-                        () -> AdvancedItemSpecialDataSection.supportsContainerMetadata(stack),
+                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsContainerMetadata(stack),
                         () -> AdvancedItemSpecialDataSection.buildContainerMetadata(this.context)),
-                SectionedEditorPanel.Section.always(
-                        () -> AdvancedItemSpecialDataSection.buildCustomData(this.context)));
-        return SectionedEditorPanel.build(
-                sections, ItemEditorText.tr("category.components.empty"), this.screen.editorContentWidthHint());
+                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildCustomData(this.context)));
+        return SectionedEditorPanel.build(sections, ItemEditorText.tr("category.components.empty"), this.screen.editorContentWidthHint());
     }
 }

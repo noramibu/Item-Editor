@@ -37,26 +37,19 @@ public final class ItemEditorChangeSet {
         return between(original, current, registryAccess, false);
     }
 
-    private static ItemEditorChangeSet between(
-            ItemStack original, ItemStack current, RegistryAccess registryAccess, boolean includeValues) {
+    private static ItemEditorChangeSet between(ItemStack original, ItemStack current, RegistryAccess registryAccess, boolean includeValues) {
         List<Change> changes = new ArrayList<>();
         Identifier originalItem = BuiltInRegistries.ITEM.getKey(original.getItem());
         Identifier currentItem = BuiltInRegistries.ITEM.getKey(current.getItem());
         if (!Objects.equals(originalItem, currentItem)) {
-            changes.add(new Change(
-                    ITEM_ID, EditorCategory.GENERAL, value(originalItem), value(currentItem), ChangeKind.MODIFIED));
+            changes.add(new Change(ITEM_ID, EditorCategory.GENERAL, value(originalItem), value(currentItem), ChangeKind.MODIFIED));
         }
         if (original.getCount() != current.getCount()) {
-            changes.add(new Change(
-                    COUNT_ID,
-                    EditorCategory.GENERAL,
-                    Integer.toString(original.getCount()),
-                    Integer.toString(current.getCount()),
+            changes.add(new Change(COUNT_ID, EditorCategory.GENERAL, Integer.toString(original.getCount()), Integer.toString(current.getCount()),
                     ChangeKind.MODIFIED));
         }
 
-        Set<DataComponentType<?>> types =
-                new LinkedHashSet<>(original.getComponents().keySet());
+        Set<DataComponentType<?>> types = new LinkedHashSet<>(original.getComponents().keySet());
         types.addAll(current.getComponents().keySet());
         DynamicOps<Tag> ops = includeValues ? registryAccess.createSerializationContext(NbtOps.INSTANCE) : null;
         for (DataComponentType<?> type : types) {
@@ -70,12 +63,9 @@ public final class ItemEditorChangeSet {
                 continue;
             }
             ChangeKind kind = classify(type, before, after);
-            changes.add(new Change(
-                    id.toString(),
-                    categoryFor(id.toString()),
-                    includeValues && !semanticallyAbsent(type, before) ? encode(type, before, ops) : "",
-                    includeValues && !semanticallyAbsent(type, after) ? encode(type, after, ops) : "",
-                    kind));
+            changes.add(
+                    new Change(id.toString(), categoryFor(id.toString()), includeValues && !semanticallyAbsent(type, before) ? encode(type, before, ops) : "",
+                            includeValues && !semanticallyAbsent(type, after) ? encode(type, after, ops) : "", kind));
         }
         changes.sort(Comparator.comparing(Change::category).thenComparing(Change::id));
         return new ItemEditorChangeSet(List.copyOf(changes));
@@ -85,9 +75,7 @@ public final class ItemEditorChangeSet {
         if (category == EditorCategory.RAW_EDITOR) {
             return this.changes;
         }
-        return this.changes.stream()
-                .filter(change -> change.category() == category)
-                .toList();
+        return this.changes.stream().filter(change -> change.category() == category).toList();
     }
 
     public int count(EditorCategory category) {
@@ -116,13 +104,8 @@ public final class ItemEditorChangeSet {
     }
 
     private static boolean semanticallyAbsent(DataComponentType<?> type, Object value) {
-        return value == null
-                || type == DataComponents.LORE
-                        && value instanceof ItemLore lore
-                        && lore.lines().isEmpty()
-                || type == DataComponents.ATTRIBUTE_MODIFIERS
-                        && value instanceof ItemAttributeModifiers(var modifiers)
-                        && modifiers.isEmpty();
+        return value == null || type == DataComponents.LORE && value instanceof ItemLore lore && lore.lines().isEmpty()
+                || type == DataComponents.ATTRIBUTE_MODIFIERS && value instanceof ItemAttributeModifiers(var modifiers) && modifiers.isEmpty();
     }
 
     private static String encode(DataComponentType<?> type, Object value, DynamicOps<Tag> ops) {
@@ -133,11 +116,7 @@ public final class ItemEditorChangeSet {
     }
 
     private static <T> String encodeUnchecked(DataComponentType<T> type, Object value, DynamicOps<Tag> ops) {
-        return TypedDataComponent.createUnchecked(type, value)
-                .encodeValue(ops)
-                .result()
-                .map(Tag::toString)
-                .orElseGet(() -> String.valueOf(value));
+        return TypedDataComponent.createUnchecked(type, value).encodeValue(ops).result().map(Tag::toString).orElseGet(() -> String.valueOf(value));
     }
 
     private static String value(Object value) {
@@ -146,49 +125,23 @@ public final class ItemEditorChangeSet {
 
     static EditorCategory categoryFor(String id) {
         return switch (id) {
-            case "minecraft:custom_name",
-                    "minecraft:max_stack_size",
-                    "minecraft:max_damage",
-                    "minecraft:damage",
-                    "minecraft:repair_cost",
-                    "minecraft:unbreakable",
-                    "minecraft:enchantment_glint_override",
-                    "minecraft:rarity",
-                    "minecraft:item_model",
-                    "minecraft:custom_model_data",
-                    "minecraft:can_break",
-                    "minecraft:can_place_on" -> EditorCategory.GENERAL;
+            case "minecraft:custom_name", "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost",
+                    "minecraft:unbreakable", "minecraft:enchantment_glint_override", "minecraft:rarity", "minecraft:item_model", "minecraft:custom_model_data",
+                    "minecraft:can_break", "minecraft:can_place_on" ->
+                EditorCategory.GENERAL;
             case "minecraft:lore", "minecraft:dyed_color", "minecraft:trim" -> EditorCategory.DISPLAY;
             case "minecraft:attribute_modifiers" -> EditorCategory.ATTRIBUTES;
             case "minecraft:enchantments", "minecraft:stored_enchantments" -> EditorCategory.ENCHANTMENTS;
             case "minecraft:tooltip_display" -> EditorCategory.FLAGS;
             case "minecraft:written_book_content", "minecraft:writable_book_content" -> EditorCategory.BOOK;
-            case "minecraft:weapon",
-                    "minecraft:tool",
-                    "minecraft:attack_range",
-                    "minecraft:damage_resistant",
-                    "minecraft:blocks_attacks",
-                    "minecraft:death_protection",
-                    "minecraft:piercing_weapon",
-                    "minecraft:kinetic_weapon",
-                    "minecraft:swing_animation" -> EditorCategory.COMBAT;
-            case "minecraft:entity_data",
-                    "minecraft:block_entity_data",
-                    "minecraft:bucket_entity_data",
-                    "minecraft:banner_patterns",
-                    "minecraft:base_color",
-                    "minecraft:fireworks",
-                    "minecraft:firework_explosion",
-                    "minecraft:potion_contents",
-                    "minecraft:suspicious_stew_effects",
-                    "minecraft:profile",
-                    "minecraft:instrument",
-                    "minecraft:map_id",
-                    "minecraft:map_decorations",
-                    "minecraft:lodestone_tracker",
-                    "minecraft:container",
-                    "minecraft:bundle_contents",
-                    "minecraft:pot_decorations" -> EditorCategory.SPECIAL_DATA;
+            case "minecraft:weapon", "minecraft:tool", "minecraft:attack_range", "minecraft:damage_resistant", "minecraft:blocks_attacks",
+                    "minecraft:death_protection", "minecraft:piercing_weapon", "minecraft:kinetic_weapon", "minecraft:swing_animation" ->
+                EditorCategory.COMBAT;
+            case "minecraft:entity_data", "minecraft:block_entity_data", "minecraft:bucket_entity_data", "minecraft:banner_patterns", "minecraft:base_color",
+                    "minecraft:fireworks", "minecraft:firework_explosion", "minecraft:potion_contents", "minecraft:suspicious_stew_effects",
+                    "minecraft:profile", "minecraft:instrument", "minecraft:map_id", "minecraft:map_decorations", "minecraft:lodestone_tracker",
+                    "minecraft:container", "minecraft:bundle_contents", "minecraft:pot_decorations" ->
+                EditorCategory.SPECIAL_DATA;
             default -> EditorCategory.COMPONENTS;
         };
     }
@@ -196,8 +149,6 @@ public final class ItemEditorChangeSet {
     public record Change(String id, EditorCategory category, String before, String after, ChangeKind kind) {}
 
     public enum ChangeKind {
-        ADDED,
-        MODIFIED,
-        REMOVED
+        ADDED, MODIFIED, REMOVED
     }
 }

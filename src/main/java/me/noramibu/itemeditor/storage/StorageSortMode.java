@@ -1,11 +1,9 @@
 package me.noramibu.itemeditor.storage;
 
+import java.util.Locale;
+
 public enum StorageSortMode {
-    REGULAR,
-    SAVED_AT_DESC,
-    NAME_ASC,
-    AMOUNT_DESC,
-    NBT_SIZE_DESC;
+    REGULAR, SAVED_AT_DESC, NAME_ASC, AMOUNT_DESC, NBT_SIZE_DESC;
 
     public StorageSortMode next() {
         StorageSortMode[] modes = values();
@@ -16,7 +14,7 @@ public enum StorageSortMode {
         if (token == null) {
             return null;
         }
-        return switch (token.trim().toLowerCase()) {
+        return switch (token.trim().toLowerCase(Locale.ROOT)) {
             case "regular", "slots" -> REGULAR;
             case "saved", "time", "saved_at" -> SAVED_AT_DESC;
             case "name" -> NAME_ASC;

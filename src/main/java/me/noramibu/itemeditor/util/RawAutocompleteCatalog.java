@@ -32,26 +32,18 @@ final class RawAutocompleteCatalog {
             Map.entry("all_items", List.of("minecraft:custom_name", "minecraft:item_name", "minecraft:lore")),
             Map.entry("food_items", List.of("minecraft:food", "minecraft:consumable")),
             Map.entry("durable_items", List.of("minecraft:damage", "minecraft:max_damage", "minecraft:repair_cost")),
-            Map.entry("tools", List.of("minecraft:tool")),
-            Map.entry("weapons", List.of("minecraft:weapon", "minecraft:enchantments")),
-            Map.entry("spears", List.of("minecraft:weapon")),
-            Map.entry("armor", List.of("minecraft:equippable")),
+            Map.entry("tools", List.of("minecraft:tool")), Map.entry("weapons", List.of("minecraft:weapon", "minecraft:enchantments")),
+            Map.entry("spears", List.of("minecraft:weapon")), Map.entry("armor", List.of("minecraft:equippable")),
             Map.entry("trimmable_armor", List.of("minecraft:trim")),
             Map.entry("books", List.of("minecraft:writable_book_content", "minecraft:written_book_content")),
-            Map.entry("banners", List.of("minecraft:banner_patterns")),
-            Map.entry("bundles", List.of("minecraft:bundle_contents")),
-            Map.entry("shulker_boxes", List.of("minecraft:container")),
-            Map.entry("containers", List.of("minecraft:container")),
-            Map.entry("block_entity_items", List.of("minecraft:block_entity_data")),
-            Map.entry("spawn_eggs", List.of("minecraft:entity_data")),
-            Map.entry("bucket_items", List.of("minecraft:bucket_entity_data")),
-            Map.entry("buckets", List.of("minecraft:bucket_entity_data")),
+            Map.entry("banners", List.of("minecraft:banner_patterns")), Map.entry("bundles", List.of("minecraft:bundle_contents")),
+            Map.entry("shulker_boxes", List.of("minecraft:container")), Map.entry("containers", List.of("minecraft:container")),
+            Map.entry("block_entity_items", List.of("minecraft:block_entity_data")), Map.entry("spawn_eggs", List.of("minecraft:entity_data")),
+            Map.entry("bucket_items", List.of("minecraft:bucket_entity_data")), Map.entry("buckets", List.of("minecraft:bucket_entity_data")),
             Map.entry("potions", List.of("minecraft:potion_contents", "minecraft:suspicious_stew_effects")),
             Map.entry("fireworks", List.of("minecraft:fireworks", "minecraft:firework_explosion")),
-            Map.entry("maps", List.of("minecraft:map_id", "minecraft:map_decorations")),
-            Map.entry("music_discs", List.of("minecraft:jukebox_playable")),
-            Map.entry("goat_horns", List.of("minecraft:instrument")),
-            Map.entry("heads", List.of("minecraft:profile")));
+            Map.entry("maps", List.of("minecraft:map_id", "minecraft:map_decorations")), Map.entry("music_discs", List.of("minecraft:jukebox_playable")),
+            Map.entry("goat_horns", List.of("minecraft:instrument")), Map.entry("heads", List.of("minecraft:profile")));
 
     private final RawRuntimeSuggestionProvider runtime = new RawRuntimeSuggestionProvider();
     private final RawCodecShapeIndex codecShapes = new RawCodecShapeIndex();
@@ -62,10 +54,7 @@ final class RawAutocompleteCatalog {
     }
 
     List<String> componentIds(RegistryAccess registryAccess) {
-        return this.runtime.registryIds(
-                effectiveRegistryAccess(registryAccess),
-                Registries.DATA_COMPONENT_TYPE,
-                BuiltInRegistries.DATA_COMPONENT_TYPE);
+        return this.runtime.registryIds(effectiveRegistryAccess(registryAccess), Registries.DATA_COMPONENT_TYPE, BuiltInRegistries.DATA_COMPONENT_TYPE);
     }
 
     List<String> componentsForContext(String itemId, List<String> profiles, RegistryAccess registryAccess) {
@@ -75,8 +64,7 @@ final class RawAutocompleteCatalog {
         return List.copyOf(result);
     }
 
-    List<String> objectKeyHints(
-            String key, String path, String itemId, List<String> profiles, RegistryAccess registryAccess) {
+    List<String> objectKeyHints(String key, String path, String itemId, List<String> profiles, RegistryAccess registryAccess) {
         String normalizedKey = normalizeLookupKey(key);
         if (normalizedKey.isBlank()) {
             return List.of();
@@ -89,26 +77,21 @@ final class RawAutocompleteCatalog {
         result.addAll(OBJECT_KEY_HINTS.getOrDefault(normalizedKey, List.of()));
 
         String normalizedPath = Objects.requireNonNullElse(path, "").toLowerCase(Locale.ROOT);
-        if (normalizedPath.endsWith("/entity")
-                || normalizedPath.contains("/spawndata/entity")
-                || normalizedPath.contains("/spawnpotentials/data/entity")) {
+        if (normalizedPath.endsWith("/entity") || normalizedPath.contains("/spawndata/entity") || normalizedPath.contains("/spawnpotentials/data/entity")) {
             result.addAll(OBJECT_KEY_HINTS.getOrDefault("entity", List.of()));
         }
         return List.copyOf(result);
     }
 
-    List<String> componentFieldHints(
-            String componentId, String itemId, List<String> profiles, RegistryAccess registryAccess) {
+    List<String> componentFieldHints(String componentId, String itemId, List<String> profiles, RegistryAccess registryAccess) {
         String normalizedComponentId = normalizeComponentId(componentId);
         if (normalizedComponentId.isBlank()) {
             return List.of();
         }
 
         LinkedHashSet<String> result = new LinkedHashSet<>();
-        result.addAll(
-                defaultComponentData(itemId, registryAccess).fields().getOrDefault(normalizedComponentId, List.of()));
-        result.addAll(this.codecShapes.fieldsFor(
-                normalizedComponentId, componentType(normalizedComponentId, registryAccess)));
+        result.addAll(defaultComponentData(itemId, registryAccess).fields().getOrDefault(normalizedComponentId, List.of()));
+        result.addAll(this.codecShapes.fieldsFor(normalizedComponentId, componentType(normalizedComponentId, registryAccess)));
         result.addAll(profileFieldHints(normalizedComponentId, profiles));
         return List.copyOf(result);
     }
@@ -149,8 +132,7 @@ final class RawAutocompleteCatalog {
             stack = null;
         }
         if (stack == null) {
-            return new DefaultComponentData(
-                    componentIdsFrom(DataComponents.COMMON_ITEM_COMPONENTS), Map.of(), Map.of());
+            return new DefaultComponentData(componentIdsFrom(DataComponents.COMMON_ITEM_COMPONENTS), Map.of(), Map.of());
         }
 
         DynamicOps<Tag> ops = effectiveRegistryAccess(registryAccess).createSerializationContext(NbtOps.INSTANCE);
@@ -162,10 +144,7 @@ final class RawAutocompleteCatalog {
             if (componentId == null) {
                 continue;
             }
-            component
-                    .encodeValue(ops)
-                    .result()
-                    .ifPresent(tag -> addDefaultComponentData(componentId.toString(), tag, fields, values));
+            component.encodeValue(ops).result().ifPresent(tag -> addDefaultComponentData(componentId.toString(), tag, fields, values));
         }
 
         DefaultComponentData data = new DefaultComponentData(ids, Map.copyOf(fields), Map.copyOf(values));
@@ -173,8 +152,7 @@ final class RawAutocompleteCatalog {
         return data;
     }
 
-    private static void addDefaultComponentData(
-            String componentId, Tag tag, Map<String, List<String>> fields, Map<String, String> values) {
+    private static void addDefaultComponentData(String componentId, Tag tag, Map<String, List<String>> fields, Map<String, String> values) {
         List<String> keys = keysFromEncodedValue(tag);
         if (!keys.isEmpty()) {
             fields.put(componentId, keys);
@@ -231,8 +209,7 @@ final class RawAutocompleteCatalog {
         }
 
         try {
-            Registry<DataComponentType<?>> registry =
-                    effectiveRegistryAccess(registryAccess).lookupOrThrow(Registries.DATA_COMPONENT_TYPE);
+            Registry<DataComponentType<?>> registry = effectiveRegistryAccess(registryAccess).lookupOrThrow(Registries.DATA_COMPONENT_TYPE);
             var holder = registry.get(id).orElse(null);
             if (holder != null) {
                 return holder.value();
@@ -314,53 +291,17 @@ final class RawAutocompleteCatalog {
         cache.put(key, value);
     }
 
-    private record DefaultComponentData(
-            List<String> ids, Map<String, List<String>> fields, Map<String, String> values) {
+    private record DefaultComponentData(List<String> ids, Map<String, List<String>> fields, Map<String, String> values) {
         private static final DefaultComponentData EMPTY = new DefaultComponentData(List.of(), Map.of(), Map.of());
     }
 
     private static Map<String, List<String>> createObjectKeyHints() {
         Map<String, List<String>> values = new LinkedHashMap<>();
-        values.put(
-                "entity",
-                List.of(
-                        "id",
-                        "CustomName",
-                        "CustomNameVisible",
-                        "Glowing",
-                        "NoAI",
-                        "NoGravity",
-                        "Silent",
-                        "Invulnerable",
-                        "Health",
-                        "Motion",
-                        "Rotation",
-                        "Pos",
-                        "Tags",
-                        "Passengers",
-                        "TileEntityData"));
-        values.put(
-                "block_entity_data",
-                List.of(
-                        "id",
-                        "Items",
-                        "LootTable",
-                        "LootTableSeed",
-                        "SpawnData",
-                        "SpawnPotentials",
-                        "Delay",
-                        "MinSpawnDelay",
-                        "MaxSpawnDelay",
-                        "SpawnCount",
-                        "MaxNearbyEntities",
-                        "RequiredPlayerRange",
-                        "SpawnRange",
-                        "conditionMet",
-                        "auto",
-                        "powered",
-                        "Command",
-                        "SuccessCount",
-                        "TrackOutput",
+        values.put("entity", List.of("id", "CustomName", "CustomNameVisible", "Glowing", "NoAI", "NoGravity", "Silent", "Invulnerable", "Health", "Motion",
+                "Rotation", "Pos", "Tags", "Passengers", "TileEntityData"));
+        values.put("block_entity_data",
+                List.of("id", "Items", "LootTable", "LootTableSeed", "SpawnData", "SpawnPotentials", "Delay", "MinSpawnDelay", "MaxSpawnDelay", "SpawnCount",
+                        "MaxNearbyEntities", "RequiredPlayerRange", "SpawnRange", "conditionMet", "auto", "powered", "Command", "SuccessCount", "TrackOutput",
                         "UpdateLastExecution"));
         values.put("spawndata", List.of("entity", "equipment"));
         values.put("spawnpotentials", List.of("data", "weight"));
@@ -383,37 +324,15 @@ final class RawAutocompleteCatalog {
         values.put("enchantments", List.of("id", "lvl"));
         values.put("storedenchantments", List.of("id", "lvl"));
         values.put("stored_enchantments", List.of("id", "lvl"));
-        values.put(
-                "custompotioneffects", List.of("Id", "Amplifier", "Duration", "Ambient", "ShowParticles", "ShowIcon"));
-        values.put(
-                "custom_potion_effects",
-                List.of("id", "amplifier", "duration", "ambient", "show_particles", "show_icon"));
+        values.put("custompotioneffects", List.of("Id", "Amplifier", "Duration", "Ambient", "ShowParticles", "ShowIcon"));
+        values.put("custom_potion_effects", List.of("id", "amplifier", "duration", "ambient", "show_particles", "show_icon"));
         values.put("fireworks", List.of("Flight", "Explosions"));
         values.put("explosions", List.of("shape", "colors", "fade_colors", "has_trail", "has_twinkle"));
         values.put("container_entry", List.of("slot", "item"));
         values.put("item", TOP_LEVEL_KEYS);
         values.put("items", TOP_LEVEL_KEYS);
-        values.put(
-                "text",
-                List.of(
-                        "text",
-                        "color",
-                        "translate",
-                        "with",
-                        "extra",
-                        "score",
-                        "selector",
-                        "keybind",
-                        "nbt",
-                        "bold",
-                        "italic",
-                        "underlined",
-                        "strikethrough",
-                        "obfuscated",
-                        "font",
-                        "insertion",
-                        "hover_event",
-                        "click_event"));
+        values.put("text", List.of("text", "color", "translate", "with", "extra", "score", "selector", "keybind", "nbt", "bold", "italic", "underlined",
+                "strikethrough", "obfuscated", "font", "insertion", "hover_event", "click_event"));
         values.put("hover_event", List.of("action", "value", "id", "count", "components", "name", "uuid"));
         values.put("click_event", List.of("action", "url", "path", "command", "page", "value"));
         return Map.copyOf(values);

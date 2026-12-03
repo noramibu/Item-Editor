@@ -22,24 +22,9 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 public final class RawRuntimeSuggestionProvider {
     private static final List<String> ALL_ITEMS_PROFILE = List.of("all_items");
-    private static final String[] POTION_PATHS = {
-        "potion", "splash_potion", "lingering_potion", "tipped_arrow", "suspicious_stew"
-    };
-    private static final String[] BLOCK_ENTITY_PATHS = {
-        "chest",
-        "trapped_chest",
-        "barrel",
-        "hopper",
-        "furnace",
-        "blast_furnace",
-        "smoker",
-        "brewing_stand",
-        "jukebox",
-        "beehive",
-        "bee_nest",
-        "decorated_pot",
-        "brushable_block"
-    };
+    private static final String[] POTION_PATHS = {"potion", "splash_potion", "lingering_potion", "tipped_arrow", "suspicious_stew"};
+    private static final String[] BLOCK_ENTITY_PATHS = {"chest", "trapped_chest", "barrel", "hopper", "furnace", "blast_furnace", "smoker", "brewing_stand",
+            "jukebox", "beehive", "bee_nest", "decorated_pot", "brushable_block"};
 
     private static final TagKey<Item> TAG_SWORDS = itemTag("swords");
     private static final TagKey<Item> TAG_AXES = itemTag("axes");
@@ -73,13 +58,11 @@ public final class RawRuntimeSuggestionProvider {
     private final Map<String, List<String>> profileCache = new HashMap<>();
     private int registryAccessIdentity = -1;
 
-    public <T> List<String> registryIds(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
+    public <T> List<String> registryIds(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
         return this.ids(registryAccess, registryKey, builtinFallback);
     }
 
-    public <T> List<String> registryTagIds(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
+    public <T> List<String> registryTagIds(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
         return this.tagIds(registryAccess, registryKey, builtinFallback);
     }
 
@@ -103,8 +86,7 @@ public final class RawRuntimeSuggestionProvider {
         }
     }
 
-    private <T> List<String> ids(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
+    private <T> List<String> ids(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
         synchronized (this.lock) {
             this.ensureRegistryIdentity(registryAccess);
 
@@ -144,8 +126,7 @@ public final class RawRuntimeSuggestionProvider {
         }
     }
 
-    private <T> List<String> tagIds(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
+    private <T> List<String> tagIds(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
         synchronized (this.lock) {
             this.ensureRegistryIdentity(registryAccess);
 
@@ -221,20 +202,12 @@ public final class RawRuntimeSuggestionProvider {
         if (probe.is(TAG_ENCHANTABLE_TRIDENT) || path.endsWith("trident")) {
             profiles.add("tridents");
         }
-        if (probe.is(TAG_TRIMMABLE_ARMOR)
-                || probe.is(TAG_HEAD_ARMOR)
-                || probe.is(TAG_CHEST_ARMOR)
-                || probe.is(TAG_LEG_ARMOR)
-                || probe.is(TAG_FOOT_ARMOR)
+        if (probe.is(TAG_TRIMMABLE_ARMOR) || probe.is(TAG_HEAD_ARMOR) || probe.is(TAG_CHEST_ARMOR) || probe.is(TAG_LEG_ARMOR) || probe.is(TAG_FOOT_ARMOR)
                 || probe.is(TAG_ENCHANTABLE_ARMOR)) {
             profiles.add("armor");
         }
-        if (probe.is(TAG_LECTERN_BOOKS)
-                || probe.is(TAG_BOOKSHELF_BOOKS)
-                || probe.is(TAG_BOOK_CLONING_TARGET)
-                || "book".equals(path)
-                || "writable_book".equals(path)
-                || "written_book".equals(path)) {
+        if (probe.is(TAG_LECTERN_BOOKS) || probe.is(TAG_BOOKSHELF_BOOKS) || probe.is(TAG_BOOK_CLONING_TARGET) || "book".equals(path)
+                || "writable_book".equals(path) || "written_book".equals(path)) {
             profiles.add("books");
         }
         if (probe.is(TAG_BANNERS)) {
@@ -279,13 +252,8 @@ public final class RawRuntimeSuggestionProvider {
         if (probe.is(TAG_PICKAXES) || probe.is(TAG_SHOVELS) || probe.is(TAG_HOES) || probe.is(TAG_ENCHANTABLE_MINING)) {
             profiles.add("tools");
         }
-        if (probe.is(TAG_SWORDS)
-                || probe.is(TAG_AXES)
-                || probe.is(TAG_ENCHANTABLE_WEAPON)
-                || probe.is(TAG_ENCHANTABLE_MELEE_WEAPON)
-                || probe.is(TAG_ENCHANTABLE_BOW)
-                || probe.is(TAG_ENCHANTABLE_CROSSBOW)
-                || probe.is(TAG_ENCHANTABLE_TRIDENT)) {
+        if (probe.is(TAG_SWORDS) || probe.is(TAG_AXES) || probe.is(TAG_ENCHANTABLE_WEAPON) || probe.is(TAG_ENCHANTABLE_MELEE_WEAPON)
+                || probe.is(TAG_ENCHANTABLE_BOW) || probe.is(TAG_ENCHANTABLE_CROSSBOW) || probe.is(TAG_ENCHANTABLE_TRIDENT)) {
             profiles.add("weapons");
         }
         if (probe.is(TAG_ENCHANTABLE_TRIDENT)) {
@@ -294,10 +262,7 @@ public final class RawRuntimeSuggestionProvider {
         if ("bucket".equals(path) || path.endsWith("_bucket") || probe.is(TAG_FISHES)) {
             profiles.add("buckets");
         }
-        if (path.contains("spawner")
-                || pathEqualsAny(path, BLOCK_ENTITY_PATHS)
-                || probe.is(TAG_BANNERS)
-                || probe.is(TAG_SHULKER_BOXES)) {
+        if (path.contains("spawner") || pathEqualsAny(path, BLOCK_ENTITY_PATHS) || probe.is(TAG_BANNERS) || probe.is(TAG_SHULKER_BOXES)) {
             profiles.add("block_entity_items");
             profiles.add("containers");
         }
@@ -326,10 +291,7 @@ public final class RawRuntimeSuggestionProvider {
             return List.of();
         }
 
-        return block.defaultBlockState().getProperties().stream()
-                .map(Property::getName)
-                .sorted()
-                .toList();
+        return block.defaultBlockState().getProperties().stream().map(Property::getName).sorted().toList();
     }
 
     private static Block blockById(Identifier blockId, RegistryAccess registryAccess) {
@@ -350,13 +312,9 @@ public final class RawRuntimeSuggestionProvider {
         return TagKey.create(Registries.ITEM, id);
     }
 
-    private static <T> List<String> fromRegistryAccess(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {
+    private static <T> List<String> fromRegistryAccess(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {
         try {
-            return registryAccess.lookupOrThrow(registryKey).keySet().stream()
-                    .map(Identifier::toString)
-                    .sorted()
-                    .toList();
+            return registryAccess.lookupOrThrow(registryKey).keySet().stream().map(Identifier::toString).sorted().toList();
         } catch (RuntimeException ignored) {
             return List.of();
         }
@@ -371,15 +329,9 @@ public final class RawRuntimeSuggestionProvider {
         return List.copyOf(values);
     }
 
-    private static <T> List<String> fromRegistryAccessTags(
-            RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {
+    private static <T> List<String> fromRegistryAccessTags(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {
         try {
-            return registryAccess
-                    .lookupOrThrow(registryKey)
-                    .getTags()
-                    .map(named -> "#" + named.key().location())
-                    .sorted()
-                    .toList();
+            return registryAccess.lookupOrThrow(registryKey).getTags().map(named -> "#" + named.key().location()).sorted().toList();
         } catch (RuntimeException ignored) {
             return List.of();
         }
@@ -387,10 +339,7 @@ public final class RawRuntimeSuggestionProvider {
 
     private static <T> List<String> fromRegistryTags(Registry<T> registry) {
         try {
-            return registry.getTags()
-                    .map(named -> "#" + named.key().location())
-                    .sorted()
-                    .toList();
+            return registry.getTags().map(named -> "#" + named.key().location()).sorted().toList();
         } catch (RuntimeException ignored) {
             return List.of();
         }

@@ -8,48 +8,31 @@ import net.minecraft.core.RegistryAccess;
 
 public final class RawAutocompleteAsyncService {
 
-    private static final ExecutorService EXECUTOR =
-            AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-autocomplete");
+    private static final ExecutorService EXECUTOR = AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-raw-autocomplete");
 
     private final AtomicLong requestVersion = new AtomicLong();
     private final Object cacheLock = new Object();
     private RawAutocompleteIndex cachedIndex;
     private String cachedText = "";
 
-    public void request(
-            String text,
-            int caret,
-            RegistryAccess registryAccess,
-            String fallbackItemId,
-            List<String> lootTableIds,
-            EditDelta editDelta,
+    public void request(String text, int caret, RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds, EditDelta editDelta,
             Consumer<RawAutocompleteUtil.AutocompleteResult> onResult) {
         String safeText = text == null ? "" : text;
         String safeFallbackItemId = fallbackItemId == null ? "" : fallbackItemId;
         List<String> safeLootTableIds = lootTableIds == null ? List.of() : List.copyOf(lootTableIds);
         Consumer<RawAutocompleteUtil.AutocompleteResult> resultConsumer = AsyncDispatchUtil.nullSafeConsumer(onResult);
-        AsyncDispatchUtil.requestLatest(
-                this.requestVersion,
-                EXECUTOR,
-                () -> {
-                    RawAutocompleteIndex index = this.ensureIndex(safeText, editDelta);
-                    return RawAutocompleteUtil.suggest(
-                            safeText, caret, registryAccess, index, safeFallbackItemId, safeLootTableIds);
-                },
-                resultConsumer);
+        AsyncDispatchUtil.requestLatest(this.requestVersion, EXECUTOR, () -> {
+            RawAutocompleteIndex index = this.ensureIndex(safeText, editDelta);
+            return RawAutocompleteUtil.suggest(safeText, caret, registryAccess, index, safeFallbackItemId, safeLootTableIds);
+        }, resultConsumer);
     }
 
     private RawAutocompleteIndex ensureIndex(String text, EditDelta editDelta) {
         synchronized (this.cacheLock) {
             if (this.cachedIndex == null || !this.cachedText.equals(text)) {
                 boolean forceStructural = this.shouldForceStructuralReindex(editDelta);
-                this.cachedIndex = RawAutocompleteIndex.update(
-                        this.cachedIndex,
-                        text,
-                        editDelta == null ? 0 : editDelta.start(),
-                        editDelta == null ? 0 : editDelta.end(),
-                        editDelta == null ? "" : editDelta.replacement(),
-                        forceStructural);
+                this.cachedIndex = RawAutocompleteIndex.update(this.cachedIndex, text, editDelta == null ? 0 : editDelta.start(),
+                        editDelta == null ? 0 : editDelta.end(), editDelta == null ? "" : editDelta.replacement(), forceStructural);
                 this.cachedText = text;
             }
             return this.cachedIndex;
@@ -57,11 +40,7 @@ public final class RawAutocompleteAsyncService {
     }
 
     private boolean shouldForceStructuralReindex(EditDelta editDelta) {
-        if (editDelta == null
-                || editDelta.structural()
-                || this.cachedIndex == null
-                || this.cachedText == null
-                || this.cachedText.isEmpty()) {
+        if (editDelta == null || editDelta.structural() || this.cachedIndex == null || this.cachedText == null || this.cachedText.isEmpty()) {
             return true;
         }
 

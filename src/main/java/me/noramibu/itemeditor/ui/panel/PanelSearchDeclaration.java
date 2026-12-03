@@ -20,23 +20,12 @@ interface PanelSearchDeclaration {
         return label(args).getString();
     }
 
-    default EditorSearchDialog.Target target(
-            ItemEditorScreen screen,
-            EditorCategory category,
-            String scope,
-            List<String> parents,
-            String aliases,
-            Runnable expand,
-            Object... args) {
+    default EditorSearchDialog.Target target(ItemEditorScreen screen, EditorCategory category, String scope, List<String> parents, String aliases,
+            Runnable expand, Object... args) {
         return target(scope, parents, aliases, expand, location -> screen.revealSearchTarget(category, location), args);
     }
 
-    default EditorSearchDialog.Target target(
-            String scope,
-            List<String> parents,
-            String aliases,
-            Runnable expand,
-            Consumer<EditorSearchDialog.Location> reveal,
+    default EditorSearchDialog.Target target(String scope, List<String> parents, String aliases, Runnable expand, Consumer<EditorSearchDialog.Location> reveal,
             Object... args) {
         List<String> labels = new ArrayList<>(parents);
         labels.add(text(args));
