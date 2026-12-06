@@ -37,9 +37,9 @@ public final class RawAutocompleteIndex {
         Set<String> seen = new LinkedHashSet<>();
         Map<String, Set<String>> seenByContainer = new LinkedHashMap<>();
         List<Frame> stack = new ArrayList<>();
-        StringBuilder token = new StringBuilder();
-        int pendingStringRef = 0;
-        int pendingIdentifierRef = 0;
+        int pendingStart = -1;
+        int pendingEnd = 0;
+        boolean pendingQuoted = false;
         int lastKeyRef = 0;
         boolean inString = false;
         boolean escaping = false;
@@ -56,45 +56,42 @@ public final class RawAutocompleteIndex {
             if (inString) {
                 if (escaping) {
                     escaping = false;
-                    token.append(value);
-                    continue;
-                }
-                if (value == '\\') {
+                } else if (value == '\\') {
                     escaping = true;
-                    token.append(value);
-                    continue;
-                }
-                if (value == '"') {
+                } else if (value == '"') {
                     inString = false;
-                    pendingStringRef = internKey(keyTable, token.toString().replace("\\\"", "\""));
-                    token.setLength(0);
-                    continue;
+                    pendingEnd = index;
                 }
-                token.append(value);
                 continue;
             }
 
-            if (!Character.isWhitespace(value)) {
-                lastKeyRef = flushPendingRefs(pendingStringRef, pendingIdentifierRef, value, stack, keyTable, seen, seenByContainer, lastKeyRef);
-                pendingStringRef = 0;
-                pendingIdentifierRef = 0;
+            if (pendingStart >= 0 && !Character.isWhitespace(value)) {
+                if (value == ':') {
+                    String key = text.substring(pendingStart, pendingEnd);
+                    if (pendingQuoted) {
+                        key = key.replace("\\\"", "\"");
+                    }
+                    lastKeyRef = recordKey(key, stack, keyTable, seen, seenByContainer);
+                }
+                pendingStart = -1;
             }
 
-            if (pendingStringRef == 0 && pendingIdentifierRef == 0 && isUnquotedKeyChar(value)) {
-                int tokenStart = index;
-                int tokenEnd = index + 1;
-                while (tokenEnd < length && isUnquotedKeyChar(text.charAt(tokenEnd))) {
-                    tokenEnd++;
+            if (isUnquotedKeyChar(value)) {
+                pendingStart = index;
+                pendingEnd = index + 1;
+                pendingQuoted = false;
+                while (pendingEnd < length && isUnquotedKeyChar(text.charAt(pendingEnd))) {
+                    pendingEnd++;
                 }
-                pendingIdentifierRef = internKey(keyTable, text.substring(tokenStart, tokenEnd));
-                index = tokenEnd - 1;
+                index = pendingEnd - 1;
                 continue;
             }
 
             switch (value) {
                 case '"' -> {
                     inString = true;
-                    token.setLength(0);
+                    pendingStart = index + 1;
+                    pendingQuoted = true;
                 }
                 case ':' -> {
                 }
@@ -133,15 +130,14 @@ public final class RawAutocompleteIndex {
         if (previous == null || structural) {
             return create(text);
         }
-        if (!canFastSplice(previous.text, text, editStart, editEnd, replacement)) {
-            return create(text);
-        }
-
         int oldLength = previous.text.length();
         int safeStart = Math.clamp(editStart, 0, oldLength);
         int safeEnd = Math.clamp(editEnd, safeStart, oldLength);
-        String safeReplacement = replacement == null ? "" : replacement;
-        int insertedLength = safeReplacement.length();
+        int insertedLength = replacement == null ? 0 : replacement.length();
+        if (!canFastSplice(previous.text, text, safeStart, safeEnd, insertedLength)) {
+            return create(text);
+        }
+
         int newLength = text.length();
 
         boolean[] insideStringAt = spliceBooleanArray(previous.insideStringAt, oldLength, newLength, safeStart, safeEnd, insertedLength);
@@ -217,32 +213,18 @@ public final class RawAutocompleteIndex {
         return stack.isEmpty() ? null : stack.getLast();
     }
 
-    private static int consumePendingRef(int pendingRef, char token, List<Frame> stack, List<String> keyTable, Set<String> seen,
-            Map<String, Set<String>> seenByContainer, int currentLastKeyRef) {
-        if (pendingRef == 0 || token != ':') {
-            return currentLastKeyRef;
-        }
+    private static int recordKey(String key, List<Frame> stack, List<String> keyTable, Set<String> seen, Map<String, Set<String>> seenByContainer) {
+        int keyRef = internKey(keyTable, key);
         Frame frame = top(stack);
         if (frame != null && frame.object) {
-            frame.pendingKeyRef = pendingRef;
+            frame.pendingKeyRef = keyRef;
         }
-        String keyName = resolveKey(keyTable, pendingRef);
-        seen.add(keyName);
-        addSeenKey(seenByContainer, normalizeContainerKey(resolveKey(keyTable, frame == null ? 0 : frame.parentKeyRef)), keyName);
-        return pendingRef;
-    }
-
-    private static int flushPendingRefs(int firstPendingRef, int secondPendingRef, char token, List<Frame> stack, List<String> keyTable, Set<String> seen,
-            Map<String, Set<String>> seenByContainer, int currentLastKeyRef) {
-        int lastKeyRef = consumePendingRef(firstPendingRef, token, stack, keyTable, seen, seenByContainer, currentLastKeyRef);
-        return consumePendingRef(secondPendingRef, token, stack, keyTable, seen, seenByContainer, lastKeyRef);
-    }
-
-    private static void addSeenKey(Map<String, Set<String>> seenByContainer, String containerKey, String keyName) {
-        if (keyName == null || keyName.isBlank()) {
-            return;
+        seen.add(key);
+        if (!key.isBlank()) {
+            String containerKey = normalizeContainerKey(resolveKey(keyTable, frame == null ? 0 : frame.parentKeyRef));
+            seenByContainer.computeIfAbsent(containerKey, ignored -> new LinkedHashSet<>()).add(key);
         }
-        seenByContainer.computeIfAbsent(containerKey, ignored -> new LinkedHashSet<>()).add(keyName);
+        return keyRef;
     }
 
     private static String normalizeContainerKey(String containerKey) {
@@ -256,37 +238,27 @@ public final class RawAutocompleteIndex {
         return Character.isLetterOrDigit(value) || value == '_' || value == '-' || value == '.';
     }
 
-    private static boolean canFastSplice(String previousText, String updatedText, int editStart, int editEnd, String replacement) {
-        if (previousText == null) {
-            return false;
-        }
-        String safeUpdated = updatedText == null ? "" : updatedText;
-        String safeReplacement = replacement == null ? "" : replacement;
+    private static boolean canFastSplice(String previousText, String updatedText, int safeStart, int safeEnd, int insertedLength) {
         int oldLength = previousText.length();
-        int safeStart = Math.clamp(editStart, 0, oldLength);
-        int safeEnd = Math.clamp(editEnd, safeStart, oldLength);
-
-        int expectedNewLength = oldLength - (safeEnd - safeStart) + safeReplacement.length();
-        if (safeUpdated.length() != expectedNewLength) {
+        int expectedNewLength = oldLength - (safeEnd - safeStart) + insertedLength;
+        if (updatedText.length() != expectedNewLength) {
             return false;
         }
 
-        if (!previousText.regionMatches(0, safeUpdated, 0, safeStart)) {
+        if (!previousText.regionMatches(0, updatedText, 0, safeStart)) {
             return false;
         }
-        int newSuffixStart = safeStart + safeReplacement.length();
+        int newSuffixStart = safeStart + insertedLength;
         int suffixLength = oldLength - safeEnd;
-        return previousText.regionMatches(safeEnd, safeUpdated, newSuffixStart, suffixLength);
+        return previousText.regionMatches(safeEnd, updatedText, newSuffixStart, suffixLength);
     }
 
-    private static boolean[] spliceBooleanArray(boolean[] source, int oldLength, int newLength, int editStart, int editEnd, int insertedLength) {
+    private static boolean[] spliceBooleanArray(boolean[] source, int oldLength, int newLength, int safeStart, int safeEnd, int insertedLength) {
         boolean[] target = new boolean[newLength + 1];
-        int safeStart = Math.clamp(editStart, 0, oldLength);
-        int safeEnd = Math.clamp(editEnd, safeStart, oldLength);
         int newSegmentEnd = safeStart + insertedLength;
 
         System.arraycopy(source, 0, target, 0, safeStart + 1);
-        boolean fill = source[Math.min(safeStart, oldLength)];
+        boolean fill = source[safeStart];
         for (int index = safeStart + 1; index < newSegmentEnd; index++) {
             target[index] = fill;
         }
@@ -296,14 +268,12 @@ public final class RawAutocompleteIndex {
         return target;
     }
 
-    private static int[] spliceIntArray(int[] source, int oldLength, int newLength, int editStart, int editEnd, int insertedLength) {
+    private static int[] spliceIntArray(int[] source, int oldLength, int newLength, int safeStart, int safeEnd, int insertedLength) {
         int[] target = new int[newLength + 1];
-        int safeStart = Math.clamp(editStart, 0, oldLength);
-        int safeEnd = Math.clamp(editEnd, safeStart, oldLength);
         int newSegmentEnd = safeStart + insertedLength;
 
         System.arraycopy(source, 0, target, 0, safeStart + 1);
-        int fill = source[Math.min(safeStart, oldLength)];
+        int fill = source[safeStart];
         for (int index = safeStart + 1; index < newSegmentEnd; index++) {
             target[index] = fill;
         }

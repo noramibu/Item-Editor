@@ -4,31 +4,33 @@ import net.minecraft.client.Minecraft;
 
 public final class StorageServices {
 
-    private static StorageDataFoundation foundation;
-    private static SavedItemStorageService savedItems;
+    private static State state;
 
     private StorageServices() {}
 
     public static synchronized void initialize(Minecraft minecraft) {
-        if (foundation != null) {
+        if (state != null) {
             return;
         }
-        foundation = StorageDataFoundation.create(minecraft);
+        StorageDataFoundation foundation = StorageDataFoundation.create(minecraft);
         foundation.initialize();
-        savedItems = new SavedItemStorageService(foundation);
+        state = new State(foundation, new SavedItemStorageService(foundation));
     }
 
     public static synchronized StorageDataFoundation foundation() {
-        if (foundation == null) {
-            initialize(Minecraft.getInstance());
-        }
-        return foundation;
+        return initializedState().foundation();
     }
 
     public static synchronized SavedItemStorageService savedItems() {
-        if (savedItems == null) {
+        return initializedState().savedItems();
+    }
+
+    private static State initializedState() {
+        if (state == null) {
             initialize(Minecraft.getInstance());
         }
-        return savedItems;
+        return state;
     }
+
+    private record State(StorageDataFoundation foundation, SavedItemStorageService savedItems) {}
 }

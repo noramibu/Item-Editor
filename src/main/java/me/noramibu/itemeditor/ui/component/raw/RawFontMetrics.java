@@ -10,42 +10,33 @@ public final class RawFontMetrics implements RawEditorTextMeasurer {
     private static final Style RAW_STYLE = Style.EMPTY;
     private static final float TEXT_SCALE_MIN = 0.10F;
     private static final float TEXT_SCALE_MAX = 5.00F;
+    private static final int LINE_SPACING = 2;
 
     private final Map<Integer, Float> glyphAdvanceCache = new HashMap<>();
-    private int fontSizePercent;
-    private float cachedTextScale = Float.NaN;
+    private int fontSizePercent = 100;
+    private float textScale = 1.0F;
 
-    public RawFontMetrics(int fontSizePercent) {
-        this.fontSizePercent = Math.clamp(fontSizePercent, 1, 500);
-    }
-
-    public void setFontSizePercent(int fontSizePercent) {
+    public boolean setFontSizePercent(int fontSizePercent) {
         int clamped = Math.clamp(fontSizePercent, 1, 500);
         if (this.fontSizePercent == clamped) {
-            return;
+            return false;
         }
         this.fontSizePercent = clamped;
-        this.invalidate();
-    }
-
-    public void invalidate() {
-        this.cachedTextScale = Float.NaN;
+        this.textScale = Math.clamp(clamped / 100.0F, TEXT_SCALE_MIN, TEXT_SCALE_MAX);
         this.glyphAdvanceCache.clear();
+        return true;
     }
 
     public float textScale() {
-        this.ensureScale();
-        return this.cachedTextScale;
+        return this.textScale;
     }
 
     public int lineHeight() {
-        this.ensureScale();
-        return Math.max(6, (int) Math.ceil(Minecraft.getInstance().font.lineHeight * this.cachedTextScale));
+        return Math.max(6, (int) Math.ceil(Minecraft.getInstance().font.lineHeight * this.textScale));
     }
 
-    public int lineHeightWithSpacing(int lineSpacing) {
-        this.ensureScale();
-        int scaledSpacing = Math.max(1, (int) Math.ceil(lineSpacing * this.cachedTextScale));
+    public int lineHeightWithSpacing() {
+        int scaledSpacing = Math.max(1, (int) Math.ceil(LINE_SPACING * this.textScale));
         return this.lineHeight() + scaledSpacing;
     }
 
@@ -54,8 +45,7 @@ public final class RawFontMetrics implements RawEditorTextMeasurer {
         if (value == null || value.isEmpty()) {
             return 0;
         }
-        this.ensureScale();
-        return (int) Math.ceil(Minecraft.getInstance().font.width(this.formattedSequence(value)) * this.cachedTextScale);
+        return (int) Math.ceil(Minecraft.getInstance().font.width(this.formattedSequence(value)) * this.textScale);
     }
 
     @Override
@@ -92,10 +82,9 @@ public final class RawFontMetrics implements RawEditorTextMeasurer {
 
     @Override
     public float glyphAdvance(int codePoint) {
-        this.ensureScale();
         return this.glyphAdvanceCache.computeIfAbsent(codePoint, cp -> {
             String symbol = new String(Character.toChars(cp));
-            return Minecraft.getInstance().font.width(symbol) * this.cachedTextScale;
+            return Minecraft.getInstance().font.width(symbol) * this.textScale;
         });
     }
 
@@ -116,19 +105,5 @@ public final class RawFontMetrics implements RawEditorTextMeasurer {
             }
             return true;
         };
-    }
-
-    private void ensureScale() {
-        float scale = this.computeTextScale();
-        if (Math.abs(scale - this.cachedTextScale) < 0.001F) {
-            return;
-        }
-        this.cachedTextScale = scale;
-        this.glyphAdvanceCache.clear();
-    }
-
-    private float computeTextScale() {
-        float scale = this.fontSizePercent / 100.0F;
-        return Math.clamp(scale, TEXT_SCALE_MIN, TEXT_SCALE_MAX);
     }
 }

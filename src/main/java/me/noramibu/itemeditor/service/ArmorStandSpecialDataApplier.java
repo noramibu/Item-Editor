@@ -24,7 +24,8 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (!ItemEditorCapabilities.supportsArmorStandData(context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
+        TypedEntityData<EntityType<?>> originalData = context.originalStack().get(DataComponents.ENTITY_DATA);
+        if (!ItemEditorCapabilities.supportsArmorStandData(context.previewStack(), originalData)) {
             return;
         }
 
@@ -33,11 +34,7 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
             return;
         }
 
-        CompoundTag entityTag = new CompoundTag();
-        TypedEntityData<EntityType<?>> originalData = context.originalStack().get(DataComponents.ENTITY_DATA);
-        if (originalData != null && originalData.type() == ARMOR_STAND) {
-            entityTag = originalData.copyTagWithoutId();
-        }
+        CompoundTag entityTag = originalData != null && originalData.type() == ARMOR_STAND ? originalData.copyTagWithoutId() : new CompoundTag();
 
         NbtTagUtil.setBooleanKey(entityTag, "Small", context.special().armorStandSmall);
         NbtTagUtil.setBooleanKey(entityTag, "ShowArms", context.special().armorStandShowArms);
@@ -69,7 +66,7 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
             return;
 
         this.applyPose(entityTag, context);
-        this.applyScale(entityTag, context);
+        this.applyScale(entityTag, context, scaleAttributeId);
 
         if (entityTag.isEmpty()) {
             this.clearToPrototype(context.previewStack(), DataComponents.ENTITY_DATA);
@@ -123,10 +120,10 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         entityTag.put("Pose", poseTag);
     }
 
-    private void applyScale(CompoundTag entityTag, SpecialDataApplyContext context) {
+    private void applyScale(CompoundTag entityTag, SpecialDataApplyContext context, String scaleAttributeId) {
         String raw = context.special().armorStandScale.trim();
         if (raw.isBlank()) {
-            this.removeScaleAttribute(entityTag);
+            this.removeScaleAttribute(entityTag, scaleAttributeId);
             return;
         }
 
@@ -139,15 +136,15 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
                     ValidationMessage.error(ItemEditorText.str("validation.range", ItemEditorText.str("special.armor_stand.scale"), MIN_SCALE, MAX_SCALE)));
             return;
         }
-        this.setScaleAttribute(entityTag, parsed);
+        this.setScaleAttribute(entityTag, parsed, scaleAttributeId);
     }
 
-    private void removeScaleAttribute(CompoundTag entityTag) {
+    private void removeScaleAttribute(CompoundTag entityTag, String scaleAttributeId) {
         ListTag attributes = entityTag.getListOrEmpty("attributes");
         ListTag filtered = new ListTag();
         for (int index = 0; index < attributes.size(); index++) {
             CompoundTag attributeTag = attributes.getCompoundOrEmpty(index);
-            if (!scaleAttributeId().equals(attributeTag.getStringOr("id", ""))) {
+            if (!scaleAttributeId.equals(attributeTag.getStringOr("id", ""))) {
                 filtered.add(attributeTag.copy());
             }
         }
@@ -159,12 +156,12 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
         }
     }
 
-    private void setScaleAttribute(CompoundTag entityTag, float scale) {
+    private void setScaleAttribute(CompoundTag entityTag, float scale, String scaleAttributeId) {
         ListTag attributes = entityTag.getListOrEmpty("attributes");
         boolean updated = false;
         for (int index = 0; index < attributes.size(); index++) {
             CompoundTag attributeTag = attributes.getCompoundOrEmpty(index);
-            if (!scaleAttributeId().equals(attributeTag.getStringOr("id", ""))) {
+            if (!scaleAttributeId.equals(attributeTag.getStringOr("id", ""))) {
                 continue;
             }
             attributeTag.putDouble("base", scale);
@@ -175,7 +172,7 @@ final class ArmorStandSpecialDataApplier extends AbstractPreviewApplierSupport i
 
         if (!updated) {
             CompoundTag scaleTag = new CompoundTag();
-            scaleTag.putString("id", scaleAttributeId());
+            scaleTag.putString("id", scaleAttributeId);
             scaleTag.putDouble("base", scale);
             attributes.add(scaleTag);
         }

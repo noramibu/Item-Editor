@@ -6,7 +6,6 @@ import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
 import io.wispforest.owo.ui.inject.GreedyInputUIComponent;
 import java.util.Objects;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.lwjgl.glfw.GLFW;
 
@@ -111,7 +110,7 @@ public final class RichTextHorizontalScrollbarComponent extends BaseUIComponent 
             return false;
         }
 
-        this.updateFromMouse(this.currentGuiMouseX());
+        this.updateFromMouse(GuiMousePosition.currentX());
         return true;
     }
 
@@ -191,12 +190,6 @@ public final class RichTextHorizontalScrollbarComponent extends BaseUIComponent 
 
     private double screenMouseX(double eventX, double eventY) {
         return this.isInBoundingBox(eventX, eventY) ? eventX : this.x() + eventX;
-    }
-
-    private double currentGuiMouseX() {
-        Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
-        return minecraft.mouseHandler.xpos() * scaleX;
     }
 
     private int trackLeftPadding() {

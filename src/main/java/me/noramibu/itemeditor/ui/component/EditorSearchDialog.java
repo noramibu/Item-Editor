@@ -25,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.ui.util.ScrollStateUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.ChatFormatting;
@@ -32,6 +33,9 @@ import net.minecraft.network.chat.Component;
 
 public final class EditorSearchDialog {
     private static final JsonObject ENGLISH = loadEnglish();
+    private static final Pattern COMBINING_MARKS = Pattern.compile("\\p{M}+");
+    private static final Pattern LOWER_TO_UPPER = Pattern.compile("([a-z])([A-Z])");
+    private static final Pattern SEARCH_SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     public record Target(List<String> path, String terms, Location location, Runnable open) {
         public Target {
@@ -52,6 +56,8 @@ public final class EditorSearchDialog {
     }
 
     private record Indexed(Target target, String label, String terms) {}
+
+    private record ScoredTarget(Target target, int score) {}
 
     public record Location(String scope, String field) {}
 
@@ -77,22 +83,27 @@ public final class EditorSearchDialog {
     }
 
     public static String normalize(String value) {
-        return Normalizer.normalize(value, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "").replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFKD);
+        String unaccented = COMBINING_MARKS.matcher(decomposed).replaceAll("");
+        String words = LOWER_TO_UPPER.matcher(unaccented).replaceAll("$1 $2").toLowerCase(Locale.ROOT);
+        return SEARCH_SEPARATORS.matcher(words).replaceAll(" ").trim();
     }
 
     public static int score(String label, String terms, String query) {
         if (query.isEmpty() || label.equals(query)) return 0;
         if (label.startsWith(query)) return 1;
         if (label.replace(" ", "").equals(query)) return 2;
-        String searchable = " " + label + " " + terms;
+        String labelWords = " " + label;
+        String searchable = labelWords + " " + terms;
+        int rank = 2;
         for (String word : query.split(" ")) {
-            if (!searchable.contains(" " + word)) return -1;
+            String prefix = " " + word;
+            if (!labelWords.contains(prefix)) {
+                if (!searchable.contains(prefix)) return -1;
+                rank = 3;
+            }
         }
-        for (String word : query.split(" ")) {
-            if (!(" " + label).contains(" " + word)) return 3;
-        }
-        return 2;
+        return rank;
     }
 
     static final class Node {
@@ -298,8 +309,8 @@ public final class EditorSearchDialog {
         Runnable refresh = () -> {
             String query = normalize(search.getValue());
             shown.clear();
-            index.stream().filter(entry -> score(entry.label(), entry.terms(), query) >= 0)
-                    .sorted(Comparator.comparingInt(entry -> score(entry.label(), entry.terms(), query))).map(Indexed::target).forEach(shown::add);
+            index.stream().map(entry -> new ScoredTarget(entry.target(), score(entry.label(), entry.terms(), query))).filter(entry -> entry.score() >= 0)
+                    .sorted(Comparator.comparingInt(ScoredTarget::score)).map(ScoredTarget::target).forEach(shown::add);
             count.text(ItemEditorText.tr("dialog.searchable_picker.results", shown.size(), index.size()));
             tree.update(shown, !query.isEmpty());
             if (shown.isEmpty()) tree.rows.child(UiFactory.muted(ItemEditorText.tr("dialog.searchable_picker.none")));

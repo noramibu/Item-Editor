@@ -184,9 +184,6 @@ public final class RawEditorLayout {
     }
 
     public int firstRowForLine(int lineIndex) {
-        if (this.firstRowByLine.length == 0) {
-            return 0;
-        }
         int line = Math.clamp(lineIndex, 0, this.firstRowByLine.length - 1);
         int row = this.firstRowByLine[line];
         if (row >= 0) {
@@ -203,7 +200,7 @@ public final class RawEditorLayout {
     public int rowForOffset(int offset) {
         int lineIndex = this.lineIndexForOffset(offset);
         int first = this.firstRowForLine(lineIndex);
-        if (!this.wordWrap || this.lastRowByLine.length == 0) {
+        if (!this.wordWrap) {
             return first;
         }
         int last = this.lastRowByLine[Math.clamp(lineIndex, 0, this.lastRowByLine.length - 1)];
@@ -222,20 +219,14 @@ public final class RawEditorLayout {
 
     public int offsetAt(double mouseX, double mouseY, RawEditorTextMeasurer measurer, int innerTop, int scrollbarBottom, int contentLeft, int renderedScroll,
             int horizontalOffset, int lineHeight, int endOfLineTolerance, boolean expandWrappedLineEnd) {
-        if (this.rows.isEmpty()) {
-            return 0;
-        }
-
-        double clampedMouseY = Math.clamp(mouseY, innerTop, scrollbarBottom);
         int rowIndex;
-        if (clampedMouseY == innerTop) {
+        if (mouseY < innerTop) {
             rowIndex = 0;
-        } else if (clampedMouseY == scrollbarBottom) {
+        } else if (mouseY >= scrollbarBottom) {
             rowIndex = this.rows.size() - 1;
         } else {
-            int localY = (int) Math.floor(clampedMouseY - innerTop + renderedScroll);
-            int nearestRow = (int) Math.floor((localY + (lineHeight / 2.0d)) / lineHeight);
-            rowIndex = Math.clamp(nearestRow, 0, this.rows.size() - 1);
+            int localY = (int) Math.floor(mouseY - innerTop + renderedScroll);
+            rowIndex = Math.clamp(localY / lineHeight, 0, this.rows.size() - 1);
         }
         return this.offsetAtRow(mouseX, rowIndex, measurer, contentLeft, horizontalOffset, endOfLineTolerance, expandWrappedLineEnd);
     }
@@ -327,7 +318,7 @@ public final class RawEditorLayout {
         }
         int[] changes = new int[lineCount + 1];
         for (FoldSpan fold : folds) {
-            if (fold == null || !fold.collapsed()) {
+            if (fold == null) {
                 continue;
             }
             int start = Math.clamp(fold.startLine() + 1, 0, lineCount);
@@ -351,7 +342,7 @@ public final class RawEditorLayout {
             return collapsed;
         }
         for (FoldSpan fold : folds) {
-            if (fold != null && fold.collapsed() && fold.endLine() > fold.startLine()) {
+            if (fold != null && fold.endLine() > fold.startLine()) {
                 int start = fold.startLine();
                 if (start >= 0 && start < lineCount) {
                     collapsed[start] = true;
@@ -371,18 +362,12 @@ public final class RawEditorLayout {
         int segmentStart = 0;
         while (segmentStart < lineText.length()) {
             int segmentEnd = wrapSegmentEnd(lineText, segmentStart, wrapWidth, measurer);
-            if (segmentEnd <= segmentStart) {
-                segmentEnd = Math.min(lineText.length(), segmentStart + 1);
-            }
             rows.add(new VisualRow(line, segmentStart, segmentEnd, false));
             segmentStart = segmentEnd;
         }
     }
 
     private static int wrapSegmentEnd(String lineText, int segmentStart, int wrapWidth, RawEditorTextMeasurer measurer) {
-        if (segmentStart >= lineText.length()) {
-            return segmentStart;
-        }
         int index = segmentStart;
         int lastBreak = -1;
         double width = 0d;
@@ -416,7 +401,7 @@ public final class RawEditorLayout {
         return text.length();
     }
 
-    public record FoldSpan(int startLine, int endLine, boolean collapsed) {}
+    public record FoldSpan(int startLine, int endLine) {}
 
     public record VisualRow(int lineIndex, int localStart, int localEnd, boolean folded) {}
 }

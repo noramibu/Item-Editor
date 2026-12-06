@@ -14,6 +14,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -33,8 +35,11 @@ import me.noramibu.itemeditor.ui.screen.StorageScreen;
 import me.noramibu.itemeditor.ui.screen.StorageScreenMode;
 import me.noramibu.itemeditor.ui.util.LayoutModeUtil;
 import me.noramibu.itemeditor.ui.util.UiColors;
+import me.noramibu.itemeditor.util.DimensionIds;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import me.noramibu.itemeditor.util.RawAutocompleteUtil;
 import me.noramibu.itemeditor.util.RegistryUtil;
+import me.noramibu.itemeditor.util.ReloadableRegistrySuggestions;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Registry;
@@ -44,7 +49,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.state.properties.Property;
 
 public record SpecialDataPanelContext(ItemEditorScreen screen) {
     static final SpecialDataSearch.Field CUSTOM_NAME_FIELD = () -> "common.custom_name";
@@ -68,7 +72,7 @@ public record SpecialDataPanelContext(ItemEditorScreen screen) {
     public FlowLayout entityNameEditor(String value, String prefix, Consumer<String> setter) {
         var editor = StyledTextFieldSection.create(screen, RichTextDocument.fromMarkup(value), Sizing.fill(100), UiFactory.fixed(54),
                 ItemEditorText.str(prefix + ".placeholder"), StyledTextFieldSection.StylePreset.name(), ItemEditorText.str(prefix + ".color_title"),
-                ItemEditorText.str(prefix + ".gradient_title"), "", "", null,
+                ItemEditorText.str(prefix + ".gradient_title"),
                 document -> document.logicalLineCount() > 1 ? ItemEditorText.str(prefix + ".single_line") : null,
                 document -> mutate(() -> setter.accept(document.toMarkup())));
         return UiFactory.subCard().child(UiFactory.title(CUSTOM_NAME_FIELD.text()).shadow(false))
@@ -119,11 +123,6 @@ public record SpecialDataPanelContext(ItemEditorScreen screen) {
         return Math.max(1, this.screen.editorContentWidthHint());
     }
 
-    public static <T extends Comparable<T>> List<String> propertyValues(Property<T> property, boolean sorted) {
-        var values = property.getPossibleValues().stream().map(property::getName);
-        return (sorted ? values.sorted() : values).toList();
-    }
-
     public boolean isCompactPanel(int widthThreshold) {
         return LayoutModeUtil.isCompactWidth(this.panelWidthHint(), widthThreshold);
     }
@@ -147,6 +146,15 @@ public record SpecialDataPanelContext(ItemEditorScreen screen) {
 
     public List<String> equipmentAssetIds() {
         return this.resourceIds("equipment", "equipment/", ".json");
+    }
+
+    public List<String> dimensionIds() {
+        List<String> connected = DimensionIds.active(this.screen.session().minecraft());
+        if (!connected.isEmpty()) {
+            return connected;
+        }
+        List<String> dimensions = this.optionalRegistryIds(Registries.DIMENSION);
+        return dimensions.isEmpty() ? this.optionalRegistryIds(Registries.LEVEL_STEM) : dimensions;
     }
 
     public List<String> waypointStyleIds() {
@@ -278,6 +286,39 @@ public record SpecialDataPanelContext(ItemEditorScreen screen) {
 
     public FlowLayout boundTextField(String key, int width) {
         return CompactFieldLayout.compactField(ItemEditorText.tr(key), this.boundTextBox(key), width + 40);
+    }
+
+    public FlowLayout boundReloadableIdField(String key, Supplier<CompletableFuture<ReloadableRegistrySuggestions.Result>> entries, int width) {
+        var binding = ItemEditorFieldReset.text(ItemEditorText.key(key));
+        var state = this.screen.session().state();
+        return AdvancedItemSpecialDataSection.compactReloadableIdField(this, ItemEditorText.tr(key), binding.read().apply(state),
+                value -> binding.write().accept(state, value), entries, ItemEditorText.str(key), width);
+    }
+
+    public void openReloadableIdPicker(ButtonComponent button, String title, boolean compact,
+            Supplier<CompletableFuture<ReloadableRegistrySuggestions.Result>> entries, Consumer<String> selection) {
+        var minecraft = this.screen.session().minecraft();
+        var world = minecraft.level;
+        var server = minecraft.getSingleplayerServer();
+        var connection = minecraft.getConnection();
+        var access = this.screen.session().registryAccess();
+        var focusHandler = button.focusHandler();
+        long generation = RawAutocompleteUtil.sourceGeneration();
+        BooleanSupplier current = () -> minecraft.screen == this.screen && minecraft.level == world && minecraft.getSingleplayerServer() == server
+                && minecraft.getConnection() == connection && this.screen.session().registryAccess() == access
+                && RawAutocompleteUtil.sourceGeneration() == generation;
+        button.active(false);
+        entries.get().whenComplete((result, error) -> minecraft.execute(() -> {
+            button.active(true);
+            if (error == null && current.getAsBoolean() && this.screen.isDialogClosed() && button.parent() != null && button.focusHandler() == focusHandler) {
+                var heading = UiFactory.title(title);
+                String hint = result.source().hint();
+                if (compact) heading.tooltip(UiFactory.tooltipLines(Component.literal(hint), 260));
+                this.screen.openSearchablePickerDialog(heading, compact ? "" : hint, result.ids(), value -> value, value -> {
+                    if (current.getAsBoolean()) selection.accept(value);
+                });
+            }
+        }));
     }
 
     public FlowLayout createRemovableCard(Component title, Runnable removeAction) {

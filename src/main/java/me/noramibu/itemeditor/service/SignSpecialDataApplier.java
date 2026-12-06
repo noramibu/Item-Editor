@@ -96,16 +96,15 @@ final class SignSpecialDataApplier extends AbstractPreviewApplierSupport impleme
         }
 
         signText = signText.setColor(color).setHasGlowingText(sideDraft.glowing);
+        boolean sameColor = Objects.equals(sideDraft.color, baseline.color);
+        int baseColor = original.getColor().getTextColor();
         for (int index = 0; index < 4; index++) {
             String line = index < sideDraft.lines.size() ? Objects.toString(sideDraft.lines.get(index), "") : "";
             String before = index < baseline.lines.size() ? Objects.toString(baseline.lines.get(index), "") : "";
-            boolean sameColor = Objects.equals(sideDraft.color, baseline.color);
-            var text = rebuildSignLine(line, before, original.getMessage(index, false), sameColor, original.getColor().getTextColor());
+            var text = rebuildSignLine(line, before, original.getMessage(index, false), sameColor, baseColor);
             String filteredLine = sideDraft.filteredLines.isEmpty() ? null : sideDraft.filteredLines.get(index);
             String beforeFiltered = baseline.filteredLines.isEmpty() ? null : baseline.filteredLines.get(index);
-            var filtered = filteredLine == null
-                    ? text
-                    : rebuildSignLine(filteredLine, beforeFiltered, original.getMessage(index, true), sameColor, original.getColor().getTextColor());
+            var filtered = filteredLine == null ? text : rebuildSignLine(filteredLine, beforeFiltered, original.getMessage(index, true), sameColor, baseColor);
             signText = signText.setMessage(index, text, filtered);
         }
         return signText;

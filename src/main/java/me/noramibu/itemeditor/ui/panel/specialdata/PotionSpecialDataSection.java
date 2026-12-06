@@ -30,13 +30,12 @@ public final class PotionSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
         var result = new ArrayList<>(
                 SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.potion.title", "potion", () -> {}, Field.values()));
-        result.addAll(effectSearchTargets(context, context.special().potionEffects, EditorCategory.SPECIAL_DATA,
-                List.of(ItemEditorText.str("special.potion.title")), () -> {}));
+        result.addAll(effectSearchTargets(context, context.special().potionEffects, List.of(ItemEditorText.str("special.potion.title")), () -> {}));
         return result;
     }
 
     public static List<EditorSearchDialog.Target> effectSearchTargets(SpecialDataPanelContext context, List<ItemEditorState.PotionEffectDraft> effects,
-            EditorCategory category, List<String> path, Runnable expand) {
+            List<String> path, Runnable expand) {
         var result = new ArrayList<EditorSearchDialog.Target>();
         for (int index = 0; index < effects.size(); index++) {
             var draft = effects.get(index);
@@ -47,8 +46,8 @@ public final class PotionSpecialDataSection {
                 expand.run();
                 draft.uiCollapsed = false;
             };
-            result.addAll(SpecialDataSearch.targets(context, category, entryPath, scope, reveal, EffectField.values()));
-            result.addAll(SpecialDataSearch.targets(context, category, entryPath, scope, reveal, EffectFieldLayoutUtil.Field.values()));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, entryPath, scope, reveal, EffectField.values()));
+            result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, entryPath, scope, reveal, EffectFieldLayoutUtil.Field.values()));
         }
         return result;
     }

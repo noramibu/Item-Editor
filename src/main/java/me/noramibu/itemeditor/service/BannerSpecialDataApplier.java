@@ -50,10 +50,8 @@ final class BannerSpecialDataApplier extends AbstractPreviewApplierSupport imple
 
         String baseColorId = context.special().bannerBaseColor;
         if (context.previewStack().is(Items.SHIELD) && baseColorId.isBlank() && !layers.isEmpty()) {
-            baseColorId = DyeColor.WHITE.name();
-        }
-
-        if (baseColorId.isBlank()) {
+            context.previewStack().set(DataComponents.BASE_COLOR, DyeColor.WHITE);
+        } else if (baseColorId.isBlank()) {
             this.clearToPrototype(context.previewStack(), DataComponents.BASE_COLOR);
         } else {
             try {

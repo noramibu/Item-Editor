@@ -295,6 +295,22 @@ public final class UiFactory {
         return styledText(safeMessageText(text), TextPreset.BODY).color(Color.ofRgb(color)).maxWidth(responsiveBodyTextWidth());
     }
 
+    public static LabelComponent statusMessage(int maxWidth) {
+        return message(Component.literal(BLANK_TEXT), UiColors.MUTED).maxWidth(maxWidth);
+    }
+
+    public static void updateStatusMessage(LabelComponent label, Component text, int color) {
+        if (label == null) return;
+        label.text(text == null ? Component.literal(BLANK_TEXT) : text);
+        label.color(Color.ofRgb(color));
+    }
+
+    public static void attachDialog(StackLayout root, FlowLayout dialog) {
+        if (root != null && dialog != null) {
+            root.child(dialog);
+        }
+    }
+
     public static LabelComponent message(Component text, int color, float scaleFactor) {
         return styledText(safeMessageText(text), TextPreset.BODY, scaleFactor).color(Color.ofRgb(color)).maxWidth(responsiveBodyTextWidth());
     }
@@ -377,11 +393,11 @@ public final class UiFactory {
             return;
         }
         int minHeight = Math.max(12, scaledPixels(preset.minHeight));
-        if (button.getHeight() <= 0 || button.getHeight() < minHeight) {
+        if (button.getHeight() < minHeight) {
             button.verticalSizing(Sizing.fixed(minHeight));
         }
         int minWidth = Math.max(16, scaledPixels(preset.minWidth));
-        if (button.getWidth() <= 0 || button.getWidth() < minWidth) {
+        if (button.getWidth() < minWidth) {
             button.horizontalSizing(Sizing.fixed(minWidth));
         }
     }

@@ -154,7 +154,10 @@ public final class RawStringEditorDialog {
         while (error.getCause() != null)
             error = error.getCause();
         String key = String.valueOf(error.getMessage());
-        return List.of("select", "too_large", "invalid").contains(key) ? key : "invalid";
+        return switch (key) {
+            case "select", "too_large" -> key;
+            default -> "invalid";
+        };
     }
 
     private void apply() {

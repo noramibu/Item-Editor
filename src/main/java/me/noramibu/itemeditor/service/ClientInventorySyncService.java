@@ -31,20 +31,18 @@ public final class ClientInventorySyncService {
         return snapshot;
     }
 
-    public static int syncChangedSlots(Minecraft minecraft, Map<Integer, ItemStack> before) {
+    public static void syncChangedSlots(Minecraft minecraft, Map<Integer, ItemStack> before) {
         if (minecraft == null || minecraft.player == null || before == null || before.isEmpty()) {
-            return 0;
+            return;
         }
-        int synced = 0;
         Inventory inventory = minecraft.player.getInventory();
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
             ItemStack oldStack = before.getOrDefault(slot, ItemStack.EMPTY);
-            ItemStack newStack = inventory.getItem(slot).copy();
-            if (!ItemStack.matches(oldStack, newStack) && syncSlot(minecraft, slot, newStack)) {
-                synced++;
+            ItemStack newStack = inventory.getItem(slot);
+            if (!ItemStack.matches(oldStack, newStack)) {
+                syncSlot(minecraft, slot, newStack);
             }
         }
-        return synced;
     }
 
     public static CompletableFuture<Boolean> syncChangedSlotsChecked(Minecraft minecraft, Map<Integer, ItemStack> before, Map<Integer, ItemStack> after) {
@@ -151,9 +149,9 @@ public final class ClientInventorySyncService {
         if (slot < 0 || slot >= Inventory.INVENTORY_SIZE) {
             return false;
         }
-        ItemStack copy = stack.copy();
-        inventory.setItem(slot, copy.copy());
-        if (syncSlot(minecraft, slot, copy)) {
+        ItemStack replacement = stack.copy();
+        inventory.setItem(slot, replacement);
+        if (syncSlot(minecraft, slot, replacement)) {
             return true;
         }
         inventory.setItem(slot, ItemStack.EMPTY);
@@ -199,7 +197,7 @@ public final class ClientInventorySyncService {
                 if (serverPlayer == null) {
                     return;
                 }
-                serverPlayer.getInventory().setItem(slot, copy.copy());
+                serverPlayer.getInventory().setItem(slot, copy);
                 serverPlayer.inventoryMenu.broadcastChanges();
                 serverPlayer.containerMenu.broadcastChanges();
             });

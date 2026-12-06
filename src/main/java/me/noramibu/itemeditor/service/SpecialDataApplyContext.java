@@ -16,9 +16,15 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 record SpecialDataApplyContext(ItemStack originalStack, ItemStack previewStack, ItemEditorState state, ItemEditorState baselineState,
         RegistryAccess registryAccess, List<ValidationMessage> messages) {
     BlockEntityType<?> resolveBlockEntityType(BlockEntityType<?> expected, boolean matchingItem) {
+        if (matchingItem) {
+            return expected;
+        }
         var preview = previewStack.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (preview != null && preview.type() == expected) {
+            return expected;
+        }
         var original = originalStack.get(DataComponents.BLOCK_ENTITY_DATA);
-        return matchingItem || preview != null && preview.type() == expected || original != null && original.type() == expected ? expected : null;
+        return original != null && original.type() == expected ? expected : null;
     }
 
     ItemEditorState.SpecialData special() {
@@ -45,9 +51,10 @@ record SpecialDataApplyContext(ItemStack originalStack, ItemStack previewStack, 
     }
 
     boolean validate(DataResult<?> result, String label) {
-        if (result.error().isEmpty()) return true;
+        var error = result.error();
+        if (error.isEmpty()) return true;
         this.messages.add(ValidationMessage
-                .error(ItemEditorText.str("preview.validation.component_failed", (label.isEmpty() ? "" : label + ": ") + result.error().get().message())));
+                .error(ItemEditorText.str("preview.validation.component_failed", (label.isEmpty() ? "" : label + ": ") + error.get().message())));
         return false;
     }
 

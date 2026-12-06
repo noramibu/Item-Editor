@@ -40,11 +40,7 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, ImportedItemsData data) {
-        this(minecraft, returnScreen, data.items(), data.rows());
-    }
-
-    private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, List<ItemStack> importedItems, int rows) {
-        this(minecraft, returnScreen, importedItems, rows, new SimpleContainer(rows * COLUMNS), requireInventory());
+        this(minecraft, returnScreen, data.items(), data.rows(), new SimpleContainer(data.rows() * COLUMNS), requireInventory());
     }
 
     private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, List<ItemStack> importedItems, int rows, SimpleContainer container,
@@ -54,7 +50,6 @@ public final class ImportedItemsScreen extends ContainerScreen {
         this.returnScreen = returnScreen;
         this.importedItems = importedItems;
         this.pageSize = rows * COLUMNS;
-        this.page = 0;
         this.container = container;
         this.fillPage();
     }
@@ -107,12 +102,15 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     private void openEditor(ItemStack stack) {
-        this.minecraft.setScreen(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack.copy(), ItemEditorSessionOrigin.IMPORTED)));
+        this.minecraft.setScreen(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack, ItemEditorSessionOrigin.IMPORTED)));
     }
 
     private void changePage(int delta) {
-        this.page = Math.clamp(this.page + delta, 0, this.maxPage());
-        this.fillPage();
+        int targetPage = Math.clamp(this.page + delta, 0, this.maxPage());
+        if (targetPage != this.page) {
+            this.page = targetPage;
+            this.fillPage();
+        }
     }
 
     private void fillPage() {

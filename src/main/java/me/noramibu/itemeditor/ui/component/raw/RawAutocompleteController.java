@@ -1,11 +1,18 @@
 package me.noramibu.itemeditor.ui.component.raw;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.ui.component.RawTextAreaComponent;
+import me.noramibu.itemeditor.util.AsyncDispatchUtil;
+import me.noramibu.itemeditor.util.DimensionIds;
 import me.noramibu.itemeditor.util.RawAutocompleteAsyncService;
 import me.noramibu.itemeditor.util.RawAutocompleteUtil;
+import me.noramibu.itemeditor.util.RawCursorContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.RegistryAccess;
 
 public final class RawAutocompleteController {
@@ -16,10 +23,16 @@ public final class RawAutocompleteController {
     private final RawTextAreaComponent editor;
     private final Supplier<RegistryAccess> registryAccess;
     private final Supplier<String> fallbackItemId;
-    private final Supplier<List<String>> lootTableIds;
+    private final Supplier<CompletableFuture<List<String>>> lootTableIds;
     private final Runnable saveOptions;
     private final RawAutocompleteAsyncService service = new RawAutocompleteAsyncService();
+    private final AtomicLong requestVersion = new AtomicLong();
     private RawAutocompleteUtil.AutocompleteResult result;
+    private long resultGeneration = -1;
+    private RegistryAccess resultRegistry;
+    private String resultText = "";
+    private List<String> resultLootTableIds;
+    private List<String> resultDimensionIds = List.of();
     private RawAutocompleteAsyncService.EditDelta pendingDelta;
     private int selectedSuggestion;
     private int caret;
@@ -29,7 +42,7 @@ public final class RawAutocompleteController {
     private long lastRequestAt;
 
     public RawAutocompleteController(ItemEditorState state, RawTextAreaComponent editor, Supplier<RegistryAccess> registryAccess,
-            Supplier<String> fallbackItemId, Supplier<List<String>> lootTableIds, Runnable saveOptions) {
+            Supplier<String> fallbackItemId, Supplier<CompletableFuture<List<String>>> lootTableIds, Runnable saveOptions) {
         this.state = state;
         this.editor = editor;
         this.registryAccess = registryAccess;
@@ -73,8 +86,14 @@ public final class RawAutocompleteController {
     }
 
     public boolean applySelected() {
-        return RawAutocompleteUi.applySelected(this.editor, this.result, this.selectedSuggestion, this.registryAccess.get(), this.fallbackItemId.get(),
-                this.lootTableIds.get());
+        if (this.result.suggestions().isEmpty()) return false;
+        if (!this.isCurrentResult()) {
+            this.clear();
+            this.request();
+            return true;
+        }
+        return RawAutocompleteUi.applySelected(this.editor, this.result, this.selectedSuggestion, this.resultRegistry, this.fallbackItemId.get(),
+                this.resultLootTableIds, this.resultDimensionIds);
     }
 
     public boolean force() {
@@ -99,6 +118,11 @@ public final class RawAutocompleteController {
         if (this.result.suggestions().isEmpty()) {
             return false;
         }
+        if (!this.isCurrentResult()) {
+            this.clear();
+            this.request();
+            return true;
+        }
         this.selectedSuggestion = Math.floorMod(this.selectedSuggestion + delta, this.result.suggestions().size());
         this.refreshPresentation();
         return true;
@@ -120,20 +144,45 @@ public final class RawAutocompleteController {
         }
         RawAutocompleteAsyncService.EditDelta editDelta = this.pendingDelta;
         this.pendingDelta = null;
-        this.service.request(rawText, this.editor.caretIndex(), this.registryAccess.get(), this.fallbackItemId.get(), this.lootTableIds.get(), editDelta,
-                autocompleteResult -> {
-                    if (autocompleteResult.requestedCaret() != this.editor.caretIndex()) {
-                        return;
-                    }
-                    this.result = autocompleteResult;
-                    if (!autocompleteResult.suggestions().isEmpty() && this.selectedSuggestion >= autocompleteResult.suggestions().size()) {
-                        this.selectedSuggestion = 0;
-                    }
-                    if (autocompleteResult.suggestions().isEmpty()) {
-                        this.forced = false;
-                    }
-                    this.refreshPresentation();
-                });
+        Minecraft minecraft = Minecraft.getInstance();
+        var screen = minecraft.screen;
+        var connection = minecraft.getConnection();
+        var level = minecraft.level;
+        RegistryAccess access = this.registryAccess.get();
+        long generation = RawAutocompleteUtil.sourceGeneration();
+        long requestId = this.requestVersion.incrementAndGet();
+        int requestedCaret = this.editor.caretIndex();
+        String itemId = this.fallbackItemId.get();
+        List<String> dimensions = DimensionIds.active(minecraft);
+        CompletableFuture<List<String>> future = RawCursorContext.needsLootTableIds(rawText, requestedCaret)
+                ? this.lootTableIds.get().exceptionally(error -> null)
+                : CompletableFuture.completedFuture(null);
+        BooleanSupplier current = () -> minecraft.screen == screen && minecraft.getConnection() == connection && minecraft.level == level
+                && this.registryAccess.get() == access && RawAutocompleteUtil.sourceGeneration() == generation && this.requestVersion.get() == requestId
+                && this.editor.caretIndex() == requestedCaret && this.editor.getValue().equals(rawText);
+        AsyncDispatchUtil.deliverIfLatest(future, this.requestVersion, requestId, lootTables -> {
+            if (!current.getAsBoolean()) return;
+            this.service.request(rawText, requestedCaret, access, itemId, lootTables, dimensions, editDelta, autocompleteResult -> {
+                if (!current.getAsBoolean()) return;
+                this.result = autocompleteResult;
+                this.resultGeneration = generation;
+                this.resultRegistry = access;
+                this.resultText = rawText;
+                this.resultLootTableIds = lootTables;
+                this.resultDimensionIds = dimensions;
+                if (autocompleteResult.suggestions().isEmpty()) {
+                    this.forced = false;
+                } else if (this.selectedSuggestion >= autocompleteResult.suggestions().size()) {
+                    this.selectedSuggestion = 0;
+                }
+                this.refreshPresentation();
+            });
+        });
+    }
+
+    private boolean isCurrentResult() {
+        return this.resultGeneration == RawAutocompleteUtil.sourceGeneration() && this.resultRegistry == this.registryAccess.get()
+                && this.result.requestedCaret() == this.editor.caretIndex() && this.resultText.equals(this.editor.getValue());
     }
 
     private boolean shouldThrottle(int textLength) {
@@ -162,6 +211,7 @@ public final class RawAutocompleteController {
     }
 
     private void clear() {
+        this.requestVersion.incrementAndGet();
         this.selectedSuggestion = 0;
         this.result = RawAutocompleteUtil.AutocompleteResult.empty(this.editor.caretIndex());
         this.editor.clearAutocompleteOverlay();

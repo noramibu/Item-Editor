@@ -5,7 +5,6 @@ import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.Sizing;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -47,25 +46,28 @@ public final class PickerFieldFactory {
     }
 
     public static FlowLayout searchableTextField(SpecialDataPanelContext context, Component label, String value, Consumer<String> setter, int pickButtonWidth,
-            String pickerTitle, String pickerBody, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelected,
-            ButtonComponent... extraActions) {
+            String pickerTitle, List<String> values, Consumer<String> onSelected) {
         ButtonComponent pick = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD,
-                button -> context.openSearchablePicker(pickerTitle, pickerBody, values, labelMapper, onSelected));
-        List<ButtonComponent> actions = Stream.concat(Stream.of(pick), Stream.of(extraActions)).filter(Objects::nonNull).toList();
-        return textFieldWithActions(context, label, value, setter, pickButtonWidth, actions.toArray(ButtonComponent[]::new));
+                button -> context.openSearchablePicker(pickerTitle, "", values, Function.identity(), onSelected));
+        return textFieldWithActions(context, label, value, setter, pickButtonWidth, pick);
     }
 
     public static FlowLayout textFieldWithActions(SpecialDataPanelContext context, Component label, String value, Consumer<String> setter, int buttonWidth,
-            ButtonComponent... suppliedActions) {
-        List<ButtonComponent> actions = Arrays.stream(suppliedActions).filter(Objects::nonNull).toList();
+            ButtonComponent... actions) {
         var input = UiFactory.textBox(value, context.bindText(setter));
-        if (actions.isEmpty()) return UiFactory.field(label, Component.empty(), input);
-        int actionWidth = Math.max(Math.max(1, buttonWidth), actions.stream().filter(action -> action.horizontalSizing().get().method == Sizing.Method.FIXED)
-                .mapToInt(action -> action.horizontalSizing().get().value).max().orElse(1));
-        actions.forEach(action -> action.horizontalSizing(Sizing.fixed(actionWidth)));
+        int actionWidth = Math.max(1, buttonWidth);
+        for (ButtonComponent action : actions) {
+            var sizing = action.horizontalSizing().get();
+            if (sizing.method == Sizing.Method.FIXED) {
+                actionWidth = Math.max(actionWidth, sizing.value);
+            }
+        }
+        for (ButtonComponent action : actions) {
+            action.horizontalSizing(Sizing.fixed(actionWidth));
+        }
         int gap = Math.max(1, UiFactory.scaleProfile().tightSpacing());
-        FlowLayout row = new FieldActionLayout(input, UiFactory.actionButtonRow(actions.toArray(ButtonComponent[]::new)), MIN_TEXT_INPUT_WIDTH,
-                actionWidth * actions.size() + gap * (actions.size() - 1));
+        FlowLayout row = new FieldActionLayout(input, UiFactory.actionButtonRow(actions), MIN_TEXT_INPUT_WIDTH,
+                actionWidth * actions.length + gap * (actions.length - 1));
         return UiFactory.field(label, Component.empty(), row);
     }
 
@@ -93,8 +95,8 @@ public final class PickerFieldFactory {
 
     public static FlowLayout holderSetField(SpecialDataPanelContext context, Component label, Supplier<String> current, Consumer<String> setter,
             List<String> choices) {
-        return searchableTextField(context, label, current.get(), setter, CompactFieldLayout.Width.FIXED_PICK.pixels(), label.getString(), "", choices,
-                Function.identity(), selected -> context.mutateRefresh(() -> setter.accept(appendHolderSetValue(current.get(), selected))));
+        return searchableTextField(context, label, current.get(), setter, CompactFieldLayout.Width.FIXED_PICK.pixels(), label.getString(), choices,
+                selected -> context.mutateRefresh(() -> setter.accept(appendHolderSetValue(current.get(), selected))));
     }
 
     static String appendHolderSetValue(String current, String selected) {

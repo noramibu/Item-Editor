@@ -7,11 +7,7 @@ import net.minecraft.network.chat.TextColor;
 public record RichTextStyle(Integer color, Integer shadowColor, boolean bold, boolean italic, boolean underlined, boolean strikethrough, boolean obfuscated,
         FontDescription font) {
 
-    public RichTextStyle(Integer color, Integer shadowColor, boolean bold, boolean italic, boolean underlined, boolean strikethrough, boolean obfuscated) {
-        this(color, shadowColor, bold, italic, underlined, strikethrough, obfuscated, FontDescription.DEFAULT);
-    }
-
-    public static final RichTextStyle EMPTY = new RichTextStyle(null, null, false, false, false, false, false);
+    public static final RichTextStyle EMPTY = new RichTextStyle(null, null, false, false, false, false, false, FontDescription.DEFAULT);
 
     public static RichTextStyle fromStyle(Style style) {
         return new RichTextStyle(style.getColor() == null ? null : style.getColor().getValue(), style.getShadowColor(), style.isBold(), style.isItalic(),

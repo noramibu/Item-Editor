@@ -55,10 +55,9 @@ final class RichTextInputController {
         updated.replace(range.start(), range.end(), insertedText, this.normalizedStyle(insertionStyle, defaultInsertionStyle));
         int cursorOverride = expandedReplacement ? range.start() + insertedText.length() : expandedRange ? range.start() : -1;
         if (insertedText.isEmpty()) {
-            CleanupResult cleanup = this.removeEmptyEventPairs(updated, cursorOverride >= 0 ? cursorOverride : prefix, defaultInsertionStyle);
-            updated = cleanup.document();
-            if (cleanup.changed()) {
-                cursorOverride = cleanup.cursor();
+            int cleanedCursor = this.removeEmptyEventPairs(updated, cursorOverride >= 0 ? cursorOverride : prefix, defaultInsertionStyle);
+            if (cleanedCursor >= 0) {
+                cursorOverride = cleanedCursor;
             }
         }
         return new TextChangeResult(updated, cursorOverride);
@@ -301,39 +300,36 @@ final class RichTextInputController {
         return this.eventTokenEndingAt(text, end, true);
     }
 
-    private CleanupResult removeEmptyEventPairs(RichTextDocument document, int cursor, RichTextStyle defaultInsertionStyle) {
-        RichTextDocument cleaned = document;
-        int safeCursor = Math.clamp(cursor, 0, cleaned.length());
-        boolean changed = false;
-
-        DeletionRange pair;
-        while ((pair = this.firstEmptyEventPair(cleaned.plainText())) != null) {
-            cleaned = cleaned.copy();
-            cleaned.replace(pair.start(), pair.end(), "", defaultInsertionStyle);
-            safeCursor = this.cursorAfterDeletedRange(safeCursor, pair);
-            changed = true;
+    private int removeEmptyEventPairs(RichTextDocument document, int cursor, RichTextStyle defaultInsertionStyle) {
+        DeletionRange pair = this.firstEmptyEventPair(document.plainText());
+        if (pair == null) {
+            return -1;
         }
-        return new CleanupResult(cleaned, safeCursor, changed);
+
+        int safeCursor = Math.clamp(cursor, 0, document.length());
+        do {
+            document.replace(pair.start(), pair.end(), "", defaultInsertionStyle);
+            safeCursor = this.cursorAfterDeletedRange(safeCursor, pair);
+        } while ((pair = this.firstEmptyEventPair(document.plainText())) != null);
+        return safeCursor;
     }
 
     private DeletionRange firstEmptyEventPair(String text) {
         for (int index = 0; index < text.length();) {
-            EventToken open = this.eventOpenTokenStartingAt(text, index);
+            int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, index);
+            if (tokenLength <= 0) {
+                index += Character.charCount(text.codePointAt(index));
+                continue;
+            }
+            int tokenEnd = index + tokenLength;
+            EventToken open = this.eventOpenTokenFromBounds(text, index, tokenEnd);
             if (open != null) {
-                EventToken close = this.eventCloseTokenStartingAt(text, open.end());
+                EventToken close = this.eventCloseTokenStartingAt(text, tokenEnd);
                 if (close != null && open.type().equals(close.type())) {
                     return new DeletionRange(open.start(), close.end());
                 }
-                index = open.end();
-                continue;
             }
-
-            int tokenLength = TextComponentUtil.structuredTokenLengthAt(text, index);
-            if (tokenLength > 0) {
-                index += tokenLength;
-            } else {
-                index += Character.charCount(text.codePointAt(index));
-            }
+            index = tokenEnd;
         }
         return null;
     }
@@ -456,7 +452,7 @@ final class RichTextInputController {
 
     TextTransformResult transformSelectionOrAll(RichTextDocument source, RichTextSelectionModel selection, UnaryOperator<String> transformer) {
         if (source.isEmpty()) {
-            return new TextTransformResult(source.copy(), selection.cursor(), selection.selectionCursor(), false, 0);
+            return new TextTransformResult(source.copy(), selection.cursor(), selection.selectionCursor());
         }
 
         int start = selection.start();
@@ -472,7 +468,7 @@ final class RichTextInputController {
 
         int newCursor = hadSelection ? start + transformedLength : Math.min(selection.cursor(), updated.length());
         int newSelection = hadSelection ? start : newCursor;
-        return new TextTransformResult(updated, newCursor, newSelection, hadSelection, transformedLength);
+        return new TextTransformResult(updated, newCursor, newSelection);
     }
 
     String toTitleCase(String text) {
@@ -495,15 +491,13 @@ final class RichTextInputController {
         return style.equals(defaultInsertionStyle) ? RichTextStyle.EMPTY : style;
     }
 
-    record TextTransformResult(RichTextDocument document, int newCursor, int newSelection, boolean hadSelection, int transformedLength) {}
+    record TextTransformResult(RichTextDocument document, int newCursor, int newSelection) {}
 
     record TextChangeResult(RichTextDocument document, int cursorOverride, RichTextStyle pendingStyleOverride) {
         TextChangeResult(RichTextDocument document, int cursorOverride) {
             this(document, cursorOverride, null);
         }
     }
-
-    private record CleanupResult(RichTextDocument document, int cursor, boolean changed) {}
 
     private record DeletionRange(int start, int end) {}
 

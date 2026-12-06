@@ -25,19 +25,10 @@ public final class TriStateBooleanUi {
     }
 
     public static Component label(String value) {
-        var label = Component.literal(text(value));
         return switch (value == null ? "" : value) {
-            case "true", "1" -> label.withColor(0x55FF55);
-            case "false", "0" -> label.withColor(0xFF5555);
-            default -> label.withColor(0xAAAAAA);
-        };
-    }
-
-    private static String text(String value) {
-        return switch (value == null ? "" : value) {
-            case "true", "1" -> ItemEditorText.str("common.true");
-            case "false", "0" -> ItemEditorText.str("common.false");
-            default -> ItemEditorText.str("common.unset");
+            case "true", "1" -> Component.literal(ItemEditorText.str("common.true")).withColor(0x55FF55);
+            case "false", "0" -> Component.literal(ItemEditorText.str("common.false")).withColor(0xFF5555);
+            default -> Component.literal(ItemEditorText.str("common.unset")).withColor(0xAAAAAA);
         };
     }
 

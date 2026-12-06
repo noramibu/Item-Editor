@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
 
 final class RawSuggestionBuilder {
@@ -56,15 +57,10 @@ final class RawSuggestionBuilder {
             return;
         }
 
-        String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
-        boolean strictPrefix = values.size() > 2500 && lowerPrefix.length() < 2;
+        ToIntFunction<String> ranker = prefixRanker(prefix, blankPrefix);
         int accepted = 0;
         for (String value : values) {
-            int rank = matchRank(value, prefix);
-            if (strictPrefix && rank < 0) {
-                continue;
-            }
-
+            int rank = ranker.applyAsInt(value);
             if (rank < 0) {
                 continue;
             }
@@ -111,8 +107,9 @@ final class RawSuggestionBuilder {
     }
 
     void addMappedSuggestion(String label, String insertText, String prefix) {
-        int labelRank = matchRank(label, prefix);
-        int insertRank = matchRank(insertText, prefix);
+        ToIntFunction<String> ranker = prefixRanker(prefix, prefix.isBlank());
+        int labelRank = ranker.applyAsInt(label);
+        int insertRank = ranker.applyAsInt(insertText);
         int rank = labelRank < 0 ? insertRank : insertRank < 0 ? labelRank : Math.min(labelRank, insertRank);
         if (rank < 0) {
             return;
@@ -203,23 +200,24 @@ final class RawSuggestionBuilder {
         });
     }
 
-    static int matchRank(String value, String prefix) {
-        if (prefix.isBlank()) {
-            return 3;
-        }
+    private static ToIntFunction<String> prefixRanker(String prefix, boolean blankPrefix) {
+        if (blankPrefix) return value -> 3;
+        String normalized = prefix.toLowerCase(Locale.ROOT);
+        String lowerPrefix = normalized.startsWith("#") ? normalized.substring(1) : normalized;
+        int separator = lowerPrefix.indexOf(':');
+        String localPrefix = separator >= 0 && separator + 1 < lowerPrefix.length() ? lowerPrefix.substring(separator + 1) : lowerPrefix;
+        return value -> matchRank(value, lowerPrefix, localPrefix);
+    }
 
+    private static int matchRank(String value, String lowerPrefix, String localPrefix) {
         String lowerValue = value.toLowerCase(Locale.ROOT);
-        String lowerPrefix = prefix.toLowerCase(Locale.ROOT);
-        if (lowerPrefix.startsWith("#")) {
-            lowerPrefix = lowerPrefix.substring(1);
-        }
         if (lowerValue.equals(lowerPrefix)) {
             return 0;
         }
         if (lowerValue.startsWith(lowerPrefix)) {
             return 1;
         }
-        int namespaceRank = namespaceLocalMatchRank(lowerValue, lowerPrefix);
+        int namespaceRank = namespaceLocalMatchRank(lowerValue, localPrefix);
         if (namespaceRank >= 0) {
             return namespaceRank;
         }
@@ -244,27 +242,16 @@ final class RawSuggestionBuilder {
         return normalized.toString();
     }
 
-    private static int namespaceLocalMatchRank(String lowerValue, String lowerPrefix) {
-        int valueSeparator = lowerValue.indexOf(':');
-        if (valueSeparator < 0) {
+    private static int namespaceLocalMatchRank(String lowerValue, String localPrefix) {
+        int separator = lowerValue.indexOf(':');
+        if (separator < 0 || localPrefix.isBlank()) {
             return -1;
         }
-        String localValue = lowerValue.substring(valueSeparator + 1);
-        String localPrefix = lowerPrefix;
-        int prefixSeparator = lowerPrefix.indexOf(':');
-        if (prefixSeparator >= 0 && prefixSeparator + 1 < lowerPrefix.length()) {
-            localPrefix = lowerPrefix.substring(prefixSeparator + 1);
+        int localStart = separator + 1;
+        if (lowerValue.startsWith(localPrefix, localStart)) {
+            return lowerValue.length() - localStart == localPrefix.length() ? 0 : 1;
         }
-        if (localPrefix.isBlank()) {
-            return -1;
-        }
-        if (localValue.equals(localPrefix)) {
-            return 0;
-        }
-        if (localValue.startsWith(localPrefix)) {
-            return 1;
-        }
-        if (localPrefix.length() >= 2 && localValue.contains(localPrefix)) {
+        if (localPrefix.length() >= 2 && lowerValue.indexOf(localPrefix, localStart) >= 0) {
             return 2;
         }
         return -1;
@@ -273,12 +260,6 @@ final class RawSuggestionBuilder {
     private static int boundedLevenshtein(String left, String right) {
         if (left.equals(right)) {
             return 0;
-        }
-        if (left.isBlank()) {
-            return right.length() <= MAX_FUZZY_DISTANCE ? right.length() : -1;
-        }
-        if (right.isBlank()) {
-            return left.length() <= MAX_FUZZY_DISTANCE ? left.length() : -1;
         }
         if (Math.abs(left.length() - right.length()) > MAX_FUZZY_DISTANCE) {
             return -1;
@@ -352,15 +333,9 @@ final class RawSuggestionBuilder {
             return "";
         }
         if (value.charAt(0) == '"') {
-            int quoteEnd = quotedEnd(value);
-            if (quoteEnd > 0) {
-                int next = quoteEnd + 1;
-                while (next < value.length() && Character.isWhitespace(value.charAt(next))) {
-                    next++;
-                }
-                if (next < value.length() && value.charAt(next) == ':') {
-                    return value.substring(0, quoteEnd + 1);
-                }
+            int quoteEnd = RawTextScan.quotedEnd(value, 1, '"');
+            if (quoteEnd >= 0 && RawTextScan.hasFollowingColon(value, quoteEnd + 1)) {
+                return value.substring(0, quoteEnd + 1);
             }
             return value;
         }
@@ -380,21 +355,6 @@ final class RawSuggestionBuilder {
             }
             char after = value.charAt(next);
             if (Character.isWhitespace(after) || after == '"' || after == '\'' || after == '{' || after == '[' || after == '-' || Character.isDigit(after)) {
-                return index;
-            }
-        }
-        return -1;
-    }
-
-    private static int quotedEnd(String value) {
-        boolean escaping = false;
-        for (int index = 1; index < value.length(); index++) {
-            char current = value.charAt(index);
-            if (escaping) {
-                escaping = false;
-            } else if (current == '\\') {
-                escaping = true;
-            } else if (current == '"') {
                 return index;
             }
         }

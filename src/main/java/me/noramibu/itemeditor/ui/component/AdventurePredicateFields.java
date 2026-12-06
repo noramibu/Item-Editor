@@ -10,6 +10,7 @@ import me.noramibu.itemeditor.util.AdventurePredicateUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 
@@ -20,7 +21,7 @@ public final class AdventurePredicateFields {
         AdventurePredicateUtil.properties(entry, screen.session().registryAccess()).forEach((name, allowed) -> {
             CompoundTag state = entry.getCompoundOrEmpty("state");
             Tag stored = state.get(name);
-            String current = state.getStringOr(name, stored == null ? "" : stored.toString());
+            String current = stored instanceof StringTag string ? string.value() : stored == null ? "" : stored.toString();
             List<String> choices = new ArrayList<>();
             choices.add("");
             choices.addAll(allowed);

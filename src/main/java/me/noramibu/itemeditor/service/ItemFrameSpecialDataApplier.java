@@ -18,7 +18,8 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        if (!ItemEditorCapabilities.supportsItemFrameData(context.previewStack(), context.originalStack().get(DataComponents.ENTITY_DATA))) {
+        TypedEntityData<EntityType<?>> originalData = context.originalStack().get(DataComponents.ENTITY_DATA);
+        if (!ItemEditorCapabilities.supportsItemFrameData(context.previewStack(), originalData)) {
             return;
         }
 
@@ -27,11 +28,7 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
             return;
         }
 
-        CompoundTag entityTag = new CompoundTag();
-        TypedEntityData<EntityType<?>> originalData = context.originalStack().get(DataComponents.ENTITY_DATA);
-        if (ItemEditorCapabilities.isItemFrameType(originalData)) {
-            entityTag = originalData.copyTagWithoutId();
-        }
+        CompoundTag entityTag = ItemEditorCapabilities.isItemFrameType(originalData) ? originalData.copyTagWithoutId() : new CompoundTag();
 
         NbtTagUtil.setBooleanKey(entityTag, "Invisible", context.special().itemFrameInvisible);
         if (!ItemStack.matches(context.special().itemFrameItem, context.baselineSpecial().itemFrameItem)) {
@@ -54,7 +51,7 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
             this.clearToPrototype(context.previewStack(), DataComponents.ENTITY_DATA);
             return;
         }
-        context.previewStack().set(DataComponents.ENTITY_DATA, TypedEntityData.of(resolveItemFrameType(context), entityTag));
+        context.previewStack().set(DataComponents.ENTITY_DATA, TypedEntityData.of(resolveItemFrameType(context, originalData), entityTag));
     }
 
     private void applyDropChance(CompoundTag entityTag, SpecialDataApplyContext context) {
@@ -76,13 +73,13 @@ final class ItemFrameSpecialDataApplier extends AbstractPreviewApplierSupport im
         entityTag.putFloat("ItemDropChance", value);
     }
 
-    private static EntityType<?> resolveItemFrameType(SpecialDataApplyContext context) {
+    private static EntityType<?> resolveItemFrameType(SpecialDataApplyContext context, TypedEntityData<EntityType<?>> originalData) {
         TypedEntityData<EntityType<?>> data = context.previewStack().get(DataComponents.ENTITY_DATA);
-        if (!ItemEditorCapabilities.isItemFrameType(data)) {
-            data = context.originalStack().get(DataComponents.ENTITY_DATA);
-        }
         if (ItemEditorCapabilities.isItemFrameType(data)) {
             return data.type();
+        }
+        if (ItemEditorCapabilities.isItemFrameType(originalData)) {
+            return originalData.type();
         }
         if (context.previewStack().is(Items.GLOW_ITEM_FRAME) || context.originalStack().is(Items.GLOW_ITEM_FRAME)) {
             return EntityType.GLOW_ITEM_FRAME;

@@ -20,9 +20,6 @@ public final class ItemEditorTypes {
     public static final EntityType<?> SALMON = entity("salmon");
     public static final EntityType<?> TADPOLE = entity("tadpole");
     public static final EntityType<?> TROPICAL_FISH = entity("tropical_fish");
-    public static final EntityType<?> VILLAGER = entity("villager");
-    public static final EntityType<?> ZOMBIE_VILLAGER = entity("zombie_villager");
-    public static final EntityType<?> WANDERING_TRADER = entity("wandering_trader");
 
     public static final BlockEntityType<?> COMMAND_BLOCK = blockEntity("command_block");
     public static final BlockEntityType<?> HANGING_SIGN = blockEntity("hanging_sign");

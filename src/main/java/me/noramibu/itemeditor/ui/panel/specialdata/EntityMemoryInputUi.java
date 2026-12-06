@@ -40,7 +40,7 @@ final class EntityMemoryInputUi {
             return result;
         }
         var ids = new TreeSet<>(root.getCompoundOrEmpty("memories").keySet());
-        draft.uiExpandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).filter(key -> !key.isBlank())
+        draft.ui.expandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).filter(key -> !key.isBlank())
                 .forEach(ids::add);
         for (String id : ids) {
             var identifier = Identifier.tryParse(id);
@@ -61,13 +61,13 @@ final class EntityMemoryInputUi {
     }
 
     static void select(ItemEditorState.EntitySpawnDraft draft, String id) {
-        draft.uiExpandedTagGroups.removeIf(key -> key.startsWith(SELECTION));
-        draft.uiExpandedTagGroups.add(SELECTION + id);
+        draft.ui.expandedTagGroups.removeIf(key -> key.startsWith(SELECTION));
+        draft.ui.expandedTagGroups.add(SELECTION + id);
     }
 
     static FlowLayout build(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field, Consumer<String> setter) {
         FlowLayout result = UiFactory.column();
-        String id = draft.uiExpandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).findFirst()
+        String id = draft.ui.expandedTagGroups.stream().filter(key -> key.startsWith(SELECTION)).map(key -> key.substring(SELECTION.length())).findFirst()
                 .orElse("");
         if (id.isBlank()) return result;
         var module = BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(Identifier.parse(id)).orElse(null);
@@ -134,7 +134,7 @@ final class EntityMemoryInputUi {
     }
 
     private static CompoundTag readRoot(ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field) throws Exception {
-        String current = draft.entityTagEdits.getOrDefault(field.key(), field.read(draft.originalEntityTag));
+        String current = EntityTagFieldsUi.currentValue(draft, field);
         return current.isBlank() ? new CompoundTag() : (CompoundTag) field.parse(current);
     }
 

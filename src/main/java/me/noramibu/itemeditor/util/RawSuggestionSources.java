@@ -5,8 +5,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.item.ItemUseAnimation;
 
 final class RawSuggestionSources {
+
+    static final String KNOWN_FIELD = "known field";
+    private static final List<String> EQUIPMENT_SLOTS = java.util.Arrays.stream(EquipmentSlot.values()).map(EquipmentSlot::getSerializedName).toList();
+    private static final List<String> SLOT_GROUPS = java.util.Arrays.stream(EquipmentSlotGroup.values()).map(EquipmentSlotGroup::getSerializedName).toList();
+    private static final List<String> USE_ANIMATIONS = java.util.Arrays.stream(ItemUseAnimation.values()).map(ItemUseAnimation::getSerializedName).toList();
 
     private RawSuggestionSources() {}
 
@@ -18,7 +27,15 @@ final class RawSuggestionSources {
     }
 
     static Value value(String text, int replaceStart, int cursor, boolean insideQuote, String prefix, String currentKey, RawAutocompleteIndex.Context context,
-            Map<String, String> siblingValues, List<String> activeProfiles, String itemId, RegistryAccess registryAccess) {
+            Map<String, String> siblingValues, Map<String, String> objectValues, List<String> activeProfiles, String itemId, RegistryAccess registryAccess) {
+        Value direct = knownValue(context, currentKey);
+        if (direct != null) {
+            return direct;
+        }
+        if (isCustomDataId(context, currentKey) && !objectValues.containsKey("count") && !objectValues.containsKey("components")
+                && !objectValues.containsKey("tag")) {
+            return stringValue(List.of(), RawAutocompleteHints.siblingValueHints(currentKey, context.containerPath(), siblingValues));
+        }
         RawSlotType slotType = RawAutocompleteHints.classifySlotType(currentKey, context.containerKey(), context.containerPath(), insideQuote, activeProfiles,
                 itemId, registryAccess);
         slotType = RawAutocompleteHints.refineSlotTypeWithSiblingValues(slotType, currentKey, context.containerPath(), siblingValues);
@@ -60,6 +77,38 @@ final class RawSuggestionSources {
             default -> RawAutocompleteHints.numberSuggestionsForCurrentKey(currentKey, context.containerPath());
         };
         return new Value(slotType, expectedModes, typedCatalogHints, typedRegistryHints, numberSuggestions);
+    }
+
+    static boolean isCustomDataId(RawAutocompleteIndex.Context context, String key) {
+        return "id".equalsIgnoreCase(key) && "custom_data".equals(componentPath(context));
+    }
+
+    private static Value knownValue(RawAutocompleteIndex.Context context, String key) {
+        String path = componentPath(context);
+        if (path.isEmpty()) {
+            return null;
+        }
+        return switch (RawAutocompleteHints.buildFullPath(path, key)) {
+            case "equippable/slot" -> stringValue(EQUIPMENT_SLOTS, List.of());
+            case "attribute_modifiers/slot", "attribute_modifiers/modifiers/slot" -> stringValue(SLOT_GROUPS, List.of());
+            case "consumable/animation" -> stringValue(USE_ANIMATIONS, List.of());
+            case "consumable/on_consume_effects/type" ->
+                stringValue(BuiltInRegistries.CONSUME_EFFECT_TYPE.keySet().stream().map(Object::toString).toList(), List.of());
+            default -> null;
+        };
+    }
+
+    private static String componentPath(RawAutocompleteIndex.Context context) {
+        String path = context.containerPath();
+        if (!path.startsWith("components/")) {
+            return "";
+        }
+        path = path.substring("components/".length());
+        return path.startsWith("minecraft:") ? path.substring("minecraft:".length()) : path;
+    }
+
+    private static Value stringValue(List<String> registryHints, List<String> catalogHints) {
+        return new Value(RawSlotType.VALUE_STRING, EnumSet.of(RawValueMode.STRING), catalogHints, registryHints, List.of());
     }
 
     static void addKeyMatches(RawSuggestionBuilder output, Key sources, List<String> seenContainerKeys, String prefix, UnaryOperator<String> itemStackKeyInsert,

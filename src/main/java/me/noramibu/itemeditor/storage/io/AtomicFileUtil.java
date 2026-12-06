@@ -161,29 +161,6 @@ public final class AtomicFileUtil {
         T get() throws IOException;
     }
 
-    public static CompoundTag readNbt(Path file, Supplier<CompoundTag> fallbackSupplier) {
-        if (Files.notExists(file) && Files.notExists(backupPath(file))) {
-            return fallbackSupplier.get();
-        }
-        try {
-            return readNbtStrict(file);
-        } catch (Exception primaryFailure) {
-            Path backup = backupPath(file);
-            if (Files.exists(backup)) {
-                try {
-                    CompoundTag recovered = readNbtStrict(backup);
-                    preserveUnreadable(file);
-                    LOGGER.warn("[Item Editor] Recovered NBT '{}' from backup '{}'", file, backup);
-                    return recovered;
-                } catch (Exception backupFailure) {
-                    LOGGER.warn("[Item Editor] Failed backup NBT recovery for '{}'", file, backupFailure);
-                }
-            }
-            LOGGER.warn("[Item Editor] Failed to read NBT '{}'", file, primaryFailure);
-            throw new IllegalStateException("Cannot read saved NBT '" + file + "'", primaryFailure);
-        }
-    }
-
     public static CompoundTag readNbtStrict(Path file) throws IOException {
         return readNbtStrict(file, file);
     }

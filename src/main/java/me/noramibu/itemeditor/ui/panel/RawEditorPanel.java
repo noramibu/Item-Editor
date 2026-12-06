@@ -46,11 +46,9 @@ public final class RawEditorPanel implements EditorPanel {
     private static final int VERY_LARGE_TEXT_THRESHOLD = 350000;
     private static final long RAW_VALIDATION_PARSE_IDLE_BASE_MS = 180L;
     private static final long RAW_VALIDATION_PARSE_IDLE_LARGE_MS = 380L;
-    private static final long RAW_VALIDATION_PARSE_IDLE_VERY_LARGE_MS = 0L;
     private static final long RAW_VALIDATION_PARSE_IDLE_INCOMPLETE_MS = 950L;
     private static final long RAW_VALIDATION_IDLE_BASE_MS = 350L;
     private static final long RAW_VALIDATION_IDLE_LARGE_MS = 700L;
-    private static final long RAW_VALIDATION_IDLE_VERY_LARGE_MS = 0L;
     private static final long RAW_VALIDATION_IDLE_INCOMPLETE_MS = 1900L;
     private static final int MAX_STATUS_ERROR_LENGTH = 120;
     private static final int MAX_VALIDATION_ERROR_LENGTH = 320;
@@ -147,15 +145,14 @@ public final class RawEditorPanel implements EditorPanel {
         int editorHeight = this.resolveEditorHeight(this.screen.editorContentHeightHint(), controlLayout, state.uiRawEditorOptionsExpanded, editorWidthHint);
 
         RawTextAreaComponent editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.fixed(editorHeight), preparedText);
-        editor.displayCharCount(false);
         editor.wordWrap(state.rawEditorWordWrap);
-        editor.horizontalScroll(!state.rawEditorWordWrap);
         editor.fontSizePercent(state.rawEditorFontSizePercent);
         this.restoreEditorUiState(state, editor);
         RawValidationAsyncService validationService = new RawValidationAsyncService();
         ItemStack validationOriginalStack = this.screen.session().originalStack();
         RawAutocompleteController autocomplete = new RawAutocompleteController(state, editor, () -> this.screen.session().registryAccess(),
-                this::currentContextItemId, () -> LootTableIds.fromResources(this.screen.session().minecraft().getResourceManager()),
+                this::currentContextItemId,
+                () -> LootTableIds.request(this.screen.session().minecraft(), this.screen.session().registryAccess()).thenApply(result -> result.ids()),
                 () -> this.persistRawEditorOptions(state));
 
         ButtonComponent optionsButton = this.rawActionButton(Field.OPTIONS.label(), true, controlLayout.undoRedoButtonWidth(),
@@ -202,7 +199,6 @@ public final class RawEditorPanel implements EditorPanel {
                 }
                 state.rawEditorWordWrap = checked;
                 editor.wordWrap(checked);
-                editor.horizontalScroll(!checked);
                 this.persistRawEditorOptions(state);
             });
             UIComponent showDefaultsCheckbox = UiFactory.checkbox(Field.SHOW_DEFAULTS.label(), state.rawEditorShowDefaults, checked -> {
@@ -299,24 +295,23 @@ public final class RawEditorPanel implements EditorPanel {
             int rawTextLength = rawText.length();
             boolean likelyIncomplete = rawTextLength < VERY_LARGE_TEXT_THRESHOLD && this.isLikelyIncompleteRawState(rawText);
             long parseIdleDelay = this.resolveValidationDelay(rawTextLength, likelyIncomplete, RAW_VALIDATION_PARSE_IDLE_BASE_MS,
-                    RAW_VALIDATION_PARSE_IDLE_LARGE_MS, RAW_VALIDATION_PARSE_IDLE_VERY_LARGE_MS, RAW_VALIDATION_PARSE_IDLE_INCOMPLETE_MS);
+                    RAW_VALIDATION_PARSE_IDLE_LARGE_MS, RAW_VALIDATION_PARSE_IDLE_INCOMPLETE_MS);
             long heavyIdleDelay = this.resolveValidationDelay(rawTextLength, likelyIncomplete, RAW_VALIDATION_IDLE_BASE_MS, RAW_VALIDATION_IDLE_LARGE_MS,
-                    RAW_VALIDATION_IDLE_VERY_LARGE_MS, RAW_VALIDATION_IDLE_INCOMPLETE_MS);
+                    RAW_VALIDATION_IDLE_INCOMPLETE_MS);
             validationService.requestTwoPhase(rawText, validationOriginalStack, this.screen.session().registryAccess(), parseIdleDelay, heavyIdleDelay,
-                    parseResult -> {
-                        if (!editor.getValue().equals(rawText)) return;
+                    () -> this.screen.isCurrentRawEditor(editor) && editor.getValue().equals(rawText), parseResult -> {
                         if (!parseResult.success()) {
-                            this.applyParseFailure(ParseFailure.from(parseResult), parseStatus, statusWidth, editor);
-                            return;
+                            this.applyParseFailure(new ParseFailure(parseResult.error(), parseResult.line(), parseResult.column()), parseStatus, statusWidth,
+                                    editor);
+                            return null;
                         }
 
                         this.setParsedStatus(parseStatus, Component.literal(STATUS_VALIDATING_TEXT), UiColors.MUTED, statusWidth);
                         editor.setErrorLocation(-1, -1, 0);
-                        this.screen.session().rebuildRawPreview(rawText, parseResult.parsedStack());
+                        return this.screen.session().rebuildRawPreview(rawText, parseResult.stack());
                     }, result -> {
-                        if (!editor.getValue().equals(rawText)) return;
-                        if (!result.success()) {
-                            this.applyParseFailure(ParseFailure.from(result), parseStatus, statusWidth, editor);
+                        if (result.validationError() != null) {
+                            this.applyParseFailure(new ParseFailure(result.validationError(), -1, -1), parseStatus, statusWidth, editor);
                             return;
                         }
 
@@ -359,13 +354,13 @@ public final class RawEditorPanel implements EditorPanel {
             this.persistEditorUiState(state, editor);
         });
 
+        this.screen.bindRawEditor(editor, requestValidation);
         refreshHistoryButtons.run();
         requestValidation.run();
         autocomplete.request();
         this.persistEditorUiState(state, editor);
 
         UiFactory.appendFillChild(root, section);
-        this.screen.bindRawSearchEditor(editor);
         return root;
     }
 
@@ -474,8 +469,11 @@ public final class RawEditorPanel implements EditorPanel {
         this.setStatusText(label, text, UiColors.MUTED, width);
     }
 
-    private long resolveValidationDelay(int textLength, boolean likelyIncomplete, long baseDelay, long largeDelay, long veryLargeDelay, long incompleteDelay) {
-        long delay = textLength >= VERY_LARGE_TEXT_THRESHOLD ? veryLargeDelay : textLength >= LARGE_TEXT_THRESHOLD ? largeDelay : baseDelay;
+    private long resolveValidationDelay(int textLength, boolean likelyIncomplete, long baseDelay, long largeDelay, long incompleteDelay) {
+        if (textLength >= VERY_LARGE_TEXT_THRESHOLD) {
+            return 0L;
+        }
+        long delay = textLength >= LARGE_TEXT_THRESHOLD ? largeDelay : baseDelay;
         return likelyIncomplete ? Math.max(delay, incompleteDelay) : delay;
     }
 
@@ -785,14 +783,6 @@ public final class RawEditorPanel implements EditorPanel {
     }
 
     private record ParseFailure(String error, int line, int column) {
-        static ParseFailure from(RawValidationAsyncService.ParsePhaseResult result) {
-            return new ParseFailure(result.parseError(), result.line(), result.column());
-        }
-
-        static ParseFailure from(RawValidationAsyncService.Result result) {
-            return new ParseFailure(result.parseError(), result.line(), result.column());
-        }
-
         boolean hasPosition() {
             return this.line > 0 && this.column > 0;
         }

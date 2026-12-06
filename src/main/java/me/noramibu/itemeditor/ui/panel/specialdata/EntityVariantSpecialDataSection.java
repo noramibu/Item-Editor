@@ -12,6 +12,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.EditorCategory;
+import me.noramibu.itemeditor.editor.EntityVariantFields;
 import me.noramibu.itemeditor.editor.ItemEditorFieldReset;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.ui.component.CompactFieldLayout;
@@ -29,14 +30,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
-import net.minecraft.world.entity.animal.cow.MushroomCow;
-import net.minecraft.world.entity.animal.equine.Llama;
-import net.minecraft.world.entity.animal.equine.Variant;
 import net.minecraft.world.entity.animal.fish.Salmon;
 import net.minecraft.world.entity.animal.fish.TropicalFish;
-import net.minecraft.world.entity.animal.fox.Fox;
-import net.minecraft.world.entity.animal.parrot.Parrot;
-import net.minecraft.world.entity.animal.rabbit.Rabbit;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -46,35 +41,24 @@ public final class EntityVariantSpecialDataSection {
 
     static final List<VariantDefinition> VARIANTS = List.of(
             new VariantDefinition("axolotl_variant", DataComponents.AXOLOTL_VARIANT, context -> serializedValues(Axolotl.Variant.values())),
-            new VariantDefinition("cat_variant", DataComponents.CAT_VARIANT, context -> context.registryIds(Registries.CAT_VARIANT)),
-            new VariantDefinition("cat_sound_variant", DataComponents.CAT_SOUND_VARIANT, context -> context.registryIds(Registries.CAT_SOUND_VARIANT)),
-            new VariantDefinition("cat_collar", DataComponents.CAT_COLLAR, context -> dyeColorValues()),
-            new VariantDefinition("chicken_variant", DataComponents.CHICKEN_VARIANT, context -> context.registryIds(Registries.CHICKEN_VARIANT)),
-            new VariantDefinition("chicken_sound_variant", DataComponents.CHICKEN_SOUND_VARIANT,
-                    context -> context.registryIds(Registries.CHICKEN_SOUND_VARIANT)),
-            new VariantDefinition("cow_variant", DataComponents.COW_VARIANT, context -> context.registryIds(Registries.COW_VARIANT)),
-            new VariantDefinition("cow_sound_variant", DataComponents.COW_SOUND_VARIANT, context -> context.registryIds(Registries.COW_SOUND_VARIANT)),
-            new VariantDefinition("fox_variant", DataComponents.FOX_VARIANT, context -> serializedValues(Fox.Variant.values())),
-            new VariantDefinition("frog_variant", DataComponents.FROG_VARIANT, context -> context.registryIds(Registries.FROG_VARIANT)),
-            new VariantDefinition("horse_variant", DataComponents.HORSE_VARIANT, context -> serializedValues(Variant.values())),
-            new VariantDefinition("llama_variant", DataComponents.LLAMA_VARIANT, context -> serializedValues(Llama.Variant.values())),
-            new VariantDefinition("mooshroom_variant", DataComponents.MOOSHROOM_VARIANT, context -> serializedValues(MushroomCow.Variant.values())),
+            fromField(EntityVariantFields.CAT_VARIANT), fromField(EntityVariantFields.CAT_SOUND_VARIANT), fromField(EntityVariantFields.CAT_COLLAR),
+            fromField(EntityVariantFields.CHICKEN_VARIANT), fromField(EntityVariantFields.CHICKEN_SOUND_VARIANT), fromField(EntityVariantFields.COW_VARIANT),
+            fromField(EntityVariantFields.COW_SOUND_VARIANT), fromField(EntityVariantFields.FOX_VARIANT), fromField(EntityVariantFields.FROG_VARIANT),
+            fromField(EntityVariantFields.HORSE_VARIANT), fromField(EntityVariantFields.LLAMA_VARIANT), fromField(EntityVariantFields.MOOSHROOM_VARIANT),
             new VariantDefinition("painting_variant", DataComponents.PAINTING_VARIANT, context -> context.registryIds(Registries.PAINTING_VARIANT)),
-            new VariantDefinition("parrot_variant", DataComponents.PARROT_VARIANT, context -> serializedValues(Parrot.Variant.values())),
-            new VariantDefinition("pig_variant", DataComponents.PIG_VARIANT, context -> context.registryIds(Registries.PIG_VARIANT)),
-            new VariantDefinition("pig_sound_variant", DataComponents.PIG_SOUND_VARIANT, context -> context.registryIds(Registries.PIG_SOUND_VARIANT)),
-            new VariantDefinition("rabbit_variant", DataComponents.RABBIT_VARIANT, context -> serializedValues(Rabbit.Variant.values())),
+            fromField(EntityVariantFields.PARROT_VARIANT), fromField(EntityVariantFields.PIG_VARIANT), fromField(EntityVariantFields.PIG_SOUND_VARIANT),
+            fromField(EntityVariantFields.RABBIT_VARIANT),
             new VariantDefinition("salmon_size", DataComponents.SALMON_SIZE, context -> serializedValues(Salmon.Variant.values())),
-            new VariantDefinition("sheep_color", DataComponents.SHEEP_COLOR, context -> dyeColorValues()),
-            new VariantDefinition("shulker_color", DataComponents.SHULKER_COLOR, context -> dyeColorValues()),
+            fromField(EntityVariantFields.SHEEP_COLOR), fromField(EntityVariantFields.SHULKER_COLOR),
             new VariantDefinition("tropical_pattern", DataComponents.TROPICAL_FISH_PATTERN, context -> serializedValues(TropicalFish.Pattern.values())),
             new VariantDefinition("tropical_base_color", DataComponents.TROPICAL_FISH_BASE_COLOR, context -> dyeColorValues()),
             new VariantDefinition("tropical_pattern_color", DataComponents.TROPICAL_FISH_PATTERN_COLOR, context -> dyeColorValues()),
-            new VariantDefinition("villager_variant", DataComponents.VILLAGER_VARIANT, context -> context.registryIds(Registries.VILLAGER_TYPE)),
-            new VariantDefinition("wolf_variant", DataComponents.WOLF_VARIANT, context -> context.registryIds(Registries.WOLF_VARIANT)),
-            new VariantDefinition("wolf_sound_variant", DataComponents.WOLF_SOUND_VARIANT, context -> context.registryIds(Registries.WOLF_SOUND_VARIANT)),
-            new VariantDefinition("wolf_collar", DataComponents.WOLF_COLLAR, context -> dyeColorValues()), new VariantDefinition("zombie_nautilus_variant",
-                    DataComponents.ZOMBIE_NAUTILUS_VARIANT, context -> context.registryIds(Registries.ZOMBIE_NAUTILUS_VARIANT)));
+            fromField(EntityVariantFields.VILLAGER_VARIANT), fromField(EntityVariantFields.WOLF_VARIANT), fromField(EntityVariantFields.WOLF_SOUND_VARIANT),
+            fromField(EntityVariantFields.WOLF_COLLAR), fromField(EntityVariantFields.ZOMBIE_NAUTILUS_VARIANT));
+
+    private static VariantDefinition fromField(EntityVariantFields.Field<?> field) {
+        return new VariantDefinition(field.name(), field.component(), context -> field.entries().apply(context.screen().session().registryAccess()));
+    }
 
     record VariantDefinition(String name, DataComponentType<?> component, Function<SpecialDataPanelContext, List<String>> entries) {
         boolean visible(ItemStack stack, String selectedEntity, String value) {
@@ -159,7 +143,7 @@ public final class EntityVariantSpecialDataSection {
         var result = new ArrayList<EditorSearchDialog.Target>();
         fields(context, field -> result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA,
                 List.of(entityTitle(field.entityId()).getString()), "entity-variants:" + field.entityId(), () -> {
-                    if (embedded(context, field.entityId())) context.special().spawnEggEntity.uiExpandedTagGroups.add("entity");
+                    if (embedded(context, field.entityId())) context.special().spawnEggEntity.ui.expandedTagGroups.add("entity");
                 }, field)));
         return result;
     }

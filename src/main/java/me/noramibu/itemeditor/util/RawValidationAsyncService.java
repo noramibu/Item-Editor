@@ -1,9 +1,13 @@
 package me.noramibu.itemeditor.util;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.ItemStack;
@@ -16,72 +20,49 @@ public final class RawValidationAsyncService {
     private final AtomicLong requestVersion = new AtomicLong();
 
     public void requestTwoPhase(String rawText, ItemStack originalStack, RegistryAccess registryAccess, long parseIdleDelayMs, long heavyIdleDelayMs,
-            Consumer<ParsePhaseResult> onParseResult, Consumer<Result> onHeavyResult) {
-        String safeText = rawText == null ? "" : rawText;
-        long parseIdleDelay = Math.max(0L, parseIdleDelayMs);
-        long idleDelay = Math.max(0L, heavyIdleDelayMs);
-        Consumer<ParsePhaseResult> parseConsumer = AsyncDispatchUtil.nullSafeConsumer(onParseResult);
-        Consumer<Result> heavyConsumer = AsyncDispatchUtil.nullSafeConsumer(onHeavyResult);
-
+            BooleanSupplier canDeliver, Function<RawItemDataUtil.ParseResult, List<ValidationMessage>> onParseResult, Consumer<Result> onHeavyResult) {
         long requestId = this.requestVersion.incrementAndGet();
-
-        CompletableFuture<ParsePhaseResult> parseFuture = CompletableFuture
-                .supplyAsync(() -> this.computeParseWithIdle(requestId, safeText, registryAccess, parseIdleDelay), PARSE_EXECUTOR);
-        AsyncDispatchUtil.deliverIfLatest(parseFuture, this.requestVersion, requestId, result -> {
-            if (result != null) {
-                parseConsumer.accept(result);
+        long startedAt = System.nanoTime();
+        CompletableFuture<RawItemDataUtil.ParseResult> parseFuture = CompletableFuture
+                .supplyAsync(() -> this.computeParseWithIdle(requestId, rawText, registryAccess, parseIdleDelayMs), PARSE_EXECUTOR);
+        AsyncDispatchUtil.enqueueIfLatest(parseFuture, this.requestVersion, requestId, canDeliver, parsed -> {
+            List<ValidationMessage> previewMessages = onParseResult.apply(parsed);
+            if (!parsed.success()) {
+                return;
             }
-        });
 
-        CompletableFuture<Result> heavyFuture = CompletableFuture
-                .supplyAsync(() -> this.computeHeavyWithIdle(requestId, originalStack, registryAccess, idleDelay, parseFuture), HEAVY_EXECUTOR);
-        AsyncDispatchUtil.deliverIfLatest(heavyFuture, this.requestVersion, requestId, result -> {
-            if (result != null) {
-                heavyConsumer.accept(result);
-            }
+            CompletableFuture<Result> heavyFuture = CompletableFuture.supplyAsync(() -> {
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt);
+                long remainingDelay = heavyIdleDelayMs - elapsed;
+                return this.computeHeavyWithIdle(requestId, originalStack, registryAccess, remainingDelay, parsed.stack(), previewMessages);
+            }, HEAVY_EXECUTOR);
+            AsyncDispatchUtil.enqueueIfLatest(heavyFuture, this.requestVersion, requestId, canDeliver, AsyncDispatchUtil.nullSafeConsumer(onHeavyResult));
         });
     }
 
-    private ParsePhaseResult computeParseWithIdle(long requestId, String rawText, RegistryAccess registryAccess, long idleDelayMs) {
+    private RawItemDataUtil.ParseResult computeParseWithIdle(long requestId, String rawText, RegistryAccess registryAccess, long idleDelayMs) {
         if (this.cancelledBeforeIdle(requestId, idleDelayMs, 40L)) {
             return null;
         }
-
-        RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(rawText, registryAccess);
-        if (!parsed.success()) {
-            return new ParsePhaseResult(false, parsed.error(), parsed.line(), parsed.column(), null);
-        }
-        return new ParsePhaseResult(true, null, -1, -1, parsed.stack() == null ? null : parsed.stack().copy());
+        return RawItemDataUtil.parse(rawText, registryAccess);
     }
 
-    private Result computeHeavyWithIdle(long requestId, ItemStack originalStack, RegistryAccess registryAccess, long idleDelayMs,
-            CompletableFuture<ParsePhaseResult> parseFuture) {
+    private Result computeHeavyWithIdle(long requestId, ItemStack originalStack, RegistryAccess registryAccess, long idleDelayMs, ItemStack parsedStack,
+            List<ValidationMessage> previewMessages) {
         if (this.cancelledBeforeIdle(requestId, idleDelayMs, 50L)) {
             return null;
         }
-        ParsePhaseResult parsePhase = parseFuture.join();
-        if (parsePhase == null) {
-            return null;
-        }
-        if (!parsePhase.success()) {
-            return new Result(false, parsePhase.parseError(), parsePhase.line(), parsePhase.column(), null, 0);
-        }
 
-        ItemStack parsedStack = parsePhase.parsedStack();
-        if (parsedStack == null) {
-            return new Result(false, ItemEditorText.str("raw.unknown_error"), -1, -1, null, 0);
-        }
-
-        var validationMessages = RawItemDataUtil.validatePreviewStack(parsedStack);
+        List<ValidationMessage> validationMessages = previewMessages == null ? RawItemDataUtil.validatePreviewStack(parsedStack) : previewMessages;
         for (var message : validationMessages) {
             if (message.severity() == ValidationMessage.Severity.ERROR) {
-                return new Result(false, message.message(), -1, -1, null, 0);
+                return new Result(message.message(), null, 0);
             }
         }
 
         ItemStack safeOriginal = originalStack == null ? ItemStack.EMPTY : originalStack.copy();
         ItemComponentDiffUtil.Result diff = ItemComponentDiffUtil.diff(safeOriginal, parsedStack, registryAccess);
-        return new Result(true, null, -1, -1, diff.error(), diff.error() == null ? diff.entries().size() : 0);
+        return new Result(null, diff.error(), diff.entries().size());
     }
 
     private boolean cancelledBeforeIdle(long requestId, long idleDelayMs, long maxSleepMs) {
@@ -105,7 +86,5 @@ public final class RawValidationAsyncService {
         return requestId != this.requestVersion.get();
     }
 
-    public record ParsePhaseResult(boolean success, String parseError, int line, int column, ItemStack parsedStack) {}
-
-    public record Result(boolean success, String parseError, int line, int column, String diffError, int diffEntries) {}
+    public record Result(String validationError, String diffError, int diffEntries) {}
 }

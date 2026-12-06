@@ -7,6 +7,7 @@ import java.util.Map;
 import me.noramibu.itemeditor.util.RawTextScan;
 
 public final class RawSyntaxHighlighter {
+    private static final int MAX_DEPTH_SCAN_CHARS = 320_000;
     private static final int COLOR_TEXT = 0xFFE7ECF3;
     private static final int COLOR_LITERAL = 0xFFF7A86D;
     private static final int COLOR_PUNCT = 0xFFBFA6FF;
@@ -20,9 +21,11 @@ public final class RawSyntaxHighlighter {
     private final Map<Integer, SyntaxLineCache> cache = new HashMap<>();
     private boolean commandMode;
 
-    public void commandMode(boolean value) {
-        this.commandMode = value;
-        this.clear();
+    public void enableCommandMode() {
+        if (!this.commandMode) {
+            this.commandMode = true;
+            this.clear();
+        }
     }
 
     public void clear() {
@@ -40,25 +43,22 @@ public final class RawSyntaxHighlighter {
         return spans;
     }
 
-    public int[] lineDepthStarts(String text, int[] lineStarts, int maxChars) {
-        String safeText = text == null ? "" : text;
-        if (safeText.length() > maxChars) {
+    public int[] lineDepthStarts(String text, int lineCount) {
+        if (text.length() > MAX_DEPTH_SCAN_CHARS) {
             return null;
         }
-        int[] starts = lineStarts == null || lineStarts.length == 0 ? new int[]{0} : lineStarts;
-        int[] depths = new int[starts.length];
+        int[] depths = new int[lineCount];
         int depth = 0;
         int line = 0;
         boolean inString = false;
         boolean escaping = false;
         char quote = '"';
-        depths[0] = 0;
 
-        for (int index = 0; index < safeText.length(); index++) {
-            char value = safeText.charAt(index);
+        for (int index = 0; index < text.length(); index++) {
+            char value = text.charAt(index);
             if (value == '\n') {
-                line = Math.min(line + 1, starts.length - 1);
-                depths[line] = Math.max(0, depth);
+                line = Math.min(line + 1, lineCount - 1);
+                depths[line] = depth;
                 continue;
             }
 
@@ -93,33 +93,6 @@ public final class RawSyntaxHighlighter {
         return depths;
     }
 
-    private Integer hexColorFromToken(String token) {
-        if (token == null || token.isEmpty()) {
-            return null;
-        }
-        if (token.length() >= 2) {
-            char first = token.charAt(0);
-            char last = token.charAt(token.length() - 1);
-            if ((first == '"' || first == '\'') && first == last) {
-                String inner = token.substring(1, token.length() - 1);
-                if (inner.indexOf('\\') >= 0) {
-                    return null;
-                }
-                return this.parseHexColorLiteral(inner);
-            }
-        }
-        return this.parseHexColorLiteral(token);
-    }
-
-    private boolean isQuotedLiteralToken(String token) {
-        if (token == null || token.length() < 2) {
-            return false;
-        }
-        char first = token.charAt(0);
-        char last = token.charAt(token.length() - 1);
-        return (first == '"' || first == '\'') && first == last;
-    }
-
     private List<SyntaxSpan> computeSpans(int lineStartOffset, String line, int baseDepth) {
         List<SyntaxSpan> spans = new ArrayList<>();
         int cursor = 0;
@@ -129,29 +102,26 @@ public final class RawSyntaxHighlighter {
             int next;
 
             if (Character.isWhitespace(value)) {
-                next = this.scanWhitespace(line, cursor + 1);
+                next = RawTextScan.skipWhitespaceForward(line, cursor + 1);
                 this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.PLAIN, COLOR_TEXT);
                 cursor = next;
                 continue;
             }
 
             if (value == '"' || value == '\'') {
-                int end = RawTextScan.quotedEnd(line, cursor + 1, value);
-                next = end < 0 ? line.length() : end + 1;
+                next = RawTextScan.quotedTokenEnd(line, cursor);
                 String token = line.substring(cursor, next);
-                boolean keyToken = this.isKeyToken(line, next);
-                boolean idToken = !keyToken && this.isResourceIdentifierString(token);
-                Integer hexColor = keyToken ? null : this.hexColorFromToken(token);
+                boolean keyToken = RawTextScan.hasFollowingColon(line, next);
+                String literal = keyToken ? null : this.quotedLiteral(token);
+                Integer hexColor = literal == null ? null : this.parseHexColorLiteral(literal);
 
                 if (keyToken) {
                     this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.PLAIN, this.keyColorForDepth(depth));
-                } else if (hexColor != null && this.isQuotedLiteralToken(token)) {
+                } else if (hexColor != null) {
                     this.addSpan(spans, lineStartOffset, cursor, cursor + 1, SyntaxKind.STRING, 0);
                     this.addSpan(spans, lineStartOffset, cursor + 1, next - 1, SyntaxKind.COLOR_LITERAL, hexColor);
                     this.addSpan(spans, lineStartOffset, next - 1, next, SyntaxKind.STRING, 0);
-                } else if (hexColor != null) {
-                    this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.COLOR_LITERAL, hexColor);
-                } else if (idToken) {
+                } else if (this.looksLikeResourceIdentifier(literal)) {
                     this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.PLAIN, COLOR_IDENTIFIER);
                 } else {
                     this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.STRING, 0);
@@ -190,7 +160,7 @@ public final class RawSyntaxHighlighter {
             if (this.isWordStart(value)) {
                 next = this.scanWord(line, cursor + 1);
                 String word = line.substring(cursor, next);
-                Integer hexColor = this.hexColorFromToken(word);
+                Integer hexColor = this.parseHexColorLiteral(word);
                 if (hexColor != null) {
                     this.addSpan(spans, lineStartOffset, cursor, next, SyntaxKind.COLOR_LITERAL, hexColor);
                 } else
@@ -231,22 +201,6 @@ public final class RawSyntaxHighlighter {
             }
         }
         spans.add(new SyntaxSpan(start, end, kind, color));
-    }
-
-    private boolean isKeyToken(String line, int tokenEndExclusive) {
-        int next = tokenEndExclusive;
-        while (next < line.length() && Character.isWhitespace(line.charAt(next))) {
-            next++;
-        }
-        return next < line.length() && line.charAt(next) == ':';
-    }
-
-    private int scanWhitespace(String line, int index) {
-        int cursor = index;
-        while (cursor < line.length() && Character.isWhitespace(line.charAt(cursor))) {
-            cursor++;
-        }
-        return cursor;
     }
 
     private boolean isNumberStart(String line, int index) {
@@ -393,20 +347,11 @@ public final class RawSyntaxHighlighter {
     }
 
     private int scanWord(String line, int index) {
-        int cursor = index;
-        while (cursor < line.length()) {
-            char value = line.charAt(cursor);
-            if (Character.isLetterOrDigit(value) || value == '_' || value == '-' || value == '.' || value == '/' || value == '#' || value == '$') {
-                cursor++;
-            } else {
-                break;
-            }
-        }
-        return cursor;
+        return RawTextScan.tokenEnd(line, index, value -> RawTextScan.isBareKeyChar(value) || value == '#' || value == '$');
     }
 
     private int resolveWordColor(String line, String word, int tokenStartInclusive, int tokenEndExclusive, int depth) {
-        if (this.isKeyToken(line, tokenEndExclusive)) {
+        if (RawTextScan.hasFollowingColon(line, tokenEndExclusive)) {
             return this.keyColorForDepth(depth);
         }
         if ("true".equalsIgnoreCase(word) || "false".equalsIgnoreCase(word)) {
@@ -466,25 +411,16 @@ public final class RawSyntaxHighlighter {
         return left >= 0 && right < line.length() && line.charAt(left) == '[' && line.charAt(right) == ';';
     }
 
-    private boolean isResourceIdentifierString(String token) {
-        if (token.length() < 3) {
-            return false;
+    private String quotedLiteral(String token) {
+        int end = token.length() - 1;
+        if (end < 1 || token.charAt(end) != token.charAt(0)) {
+            return null;
         }
-        char quote = token.charAt(0);
-        if ((quote != '"' && quote != '\'') || token.charAt(token.length() - 1) != quote) {
-            return false;
-        }
-        String inner = token.substring(1, token.length() - 1);
-        if (inner.indexOf('\\') >= 0) {
-            return false;
-        }
-        return this.looksLikeResourceIdentifier(inner);
+        String inner = token.substring(1, end);
+        return inner.indexOf('\\') >= 0 ? null : inner;
     }
 
     private Integer parseHexColorLiteral(String literal) {
-        if (literal == null) {
-            return null;
-        }
         String value = literal.trim();
         if (value.length() != 7 && value.length() != 9) {
             return null;
@@ -501,13 +437,8 @@ public final class RawSyntaxHighlighter {
                 return null;
             }
         }
-        try {
-            long parsed = Long.parseLong(value.substring(1), 16);
-            int rgb = value.length() == 7 ? (int) parsed : (int) (parsed & 0xFFFFFFL);
-            return 0xFF000000 | rgb;
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
+        int rgb = (int) Long.parseLong(value, 1, value.length(), 16) & 0xFFFFFF;
+        return 0xFF000000 | rgb;
     }
 
     private boolean looksLikeResourceIdentifier(String value) {
