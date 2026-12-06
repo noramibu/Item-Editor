@@ -19,10 +19,9 @@ public sealed interface ItemEditorSessionOrigin
 
     record Imported() implements ItemEditorSessionOrigin {}
 
-    record Storage(SavedIndexItemEntry entry, ItemStack originalSavedStack) implements ItemEditorSessionOrigin {
+    record Storage(SavedIndexItemEntry entry) implements ItemEditorSessionOrigin {
         public Storage {
             entry = SavedIndexEntryUtil.copy(entry);
-            originalSavedStack = originalSavedStack == null ? ItemStack.EMPTY : originalSavedStack.copy();
         }
     }
 

@@ -199,8 +199,8 @@ final class ItemBehaviorSpecialDataApplier extends AbstractPreviewApplierSupport
             error(context, label, value);
             return null;
         }
-        if (IdFieldNormalizer.parse(value) != null && !isNumericLiteral(value)) {
-            var id = IdFieldNormalizer.parse(value);
+        var id = IdFieldNormalizer.parse(value);
+        if (id != null && !isNumericLiteral(value)) {
             tag = StringTag.valueOf(id.toString());
         } else if (floating) {
             Float number = ValidationUtil.parseFloat(value, ItemEditorText.str(label), context.messages());

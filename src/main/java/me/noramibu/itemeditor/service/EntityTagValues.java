@@ -42,13 +42,18 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.WeatheringCopper;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateHolder;
 import net.minecraft.world.level.gameevent.vibrations.VibrationSystem;
+import org.jspecify.annotations.Nullable;
 
 public final class EntityTagValues {
     private static final Set<String> ITEM_FIELDS = Set.of("Item", "item", "weapon", "FireworksItem");
     private static final Set<String> BLOCK_FIELDS = Set.of("inBlockState", "carriedBlockState", "DisplayState", "BlockState", "block_state");
+
+    private static final String BLOCK_STATE_ID = StateHolder.ID_TAG;
 
     public record Choice(String value, String label) {}
 
@@ -65,6 +70,36 @@ public final class EntityTagValues {
 
     public static boolean isBlock(String key) {
         return BLOCK_FIELDS.contains(key);
+    }
+
+    public static @Nullable Block blockStateBlock(@Nullable Tag value) {
+        String name = switch (value) {
+            case CompoundTag tag -> tag.getStringOr(BLOCK_STATE_ID, "");
+            case StringTag tag -> tag.value();
+            case null, default -> "";
+        };
+        Identifier id = Identifier.tryParse(name);
+        return id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
+    }
+
+    public static CompoundTag blockStateProperties(@Nullable Tag value) {
+        return value instanceof CompoundTag tag ? tag.getCompoundOrEmpty(StateHolder.PROPERTIES_TAG) : new CompoundTag();
+    }
+
+    public static CompoundTag withBlockStateProperty(Tag value, String name, String propertyValue) {
+        CompoundTag updated;
+        if (value instanceof CompoundTag tag) {
+            updated = tag.copy();
+        } else if (value instanceof StringTag id) {
+            updated = new CompoundTag();
+            updated.put(BLOCK_STATE_ID, id);
+        } else {
+            throw new IllegalArgumentException("Expected a block state");
+        }
+        CompoundTag properties = blockStateProperties(updated);
+        properties.putString(name, propertyValue);
+        updated.put(StateHolder.PROPERTIES_TAG, properties);
+        return updated;
     }
 
     public static boolean isPackInventory(String entityId) {
@@ -113,17 +148,16 @@ public final class EntityTagValues {
             case "description", "LastOutput" -> ComponentSerialization.CODEC;
             default -> null;
         };
-        var ops = registries.createSerializationContext(NbtOps.INSTANCE);
-        if (codec != null) codec.parse(ops, value).getOrThrow();
+        if (codec != null) codec.parse(registries.createSerializationContext(NbtOps.INSTANCE), value).getOrThrow();
         if (key.equals("Brain")) {
             CompoundTag brain = (CompoundTag) value;
             if (brain.contains("memories") && !(brain.get("memories") instanceof CompoundTag)) throw new IllegalArgumentException();
             validate(entityId, "Brain.memories", brain.getCompoundOrEmpty("memories"), original, registries);
         }
         if (isBlock(key)) {
-            CompoundTag tag = (CompoundTag) value;
-            var block = BuiltInRegistries.BLOCK.getOptional(Identifier.parse(tag.getStringOr("Name", ""))).orElseThrow();
-            CompoundTag properties = tag.getCompoundOrEmpty("Properties");
+            Block block = blockStateBlock(value);
+            if (block == null) throw new IllegalArgumentException();
+            CompoundTag properties = blockStateProperties(value);
             for (String name : properties.keySet()) {
                 var property = block.getStateDefinition().getProperty(name);
                 if (property == null || property.getValue(properties.getStringOr(name, "")).isEmpty()) throw new IllegalArgumentException();
@@ -147,10 +181,13 @@ public final class EntityTagValues {
         }
         if (key.equals("Brain.memories")) {
             CompoundTag memories = (CompoundTag) value;
+            CompoundTag originalMemories = original.getCompoundOrEmpty("Brain").getCompoundOrEmpty("memories");
+            var ops = registries.createSerializationContext(NbtOps.INSTANCE);
             for (String name : memories.keySet()) {
-                if (Objects.equals(memories.get(name), original.getCompoundOrEmpty("Brain").getCompoundOrEmpty("memories").get(name))) continue;
+                Tag memory = memories.get(name);
+                if (Objects.equals(memory, originalMemories.get(name))) continue;
                 var module = BuiltInRegistries.MEMORY_MODULE_TYPE.getOptional(Identifier.parse(name)).orElseThrow();
-                module.getCodec().orElseThrow().parse(ops, memories.get(name)).getOrThrow();
+                module.getCodec().orElseThrow().parse(ops, memory).getOrThrow();
             }
         }
         if (key.equals("SoundEvent") || key.equals("variant")) {

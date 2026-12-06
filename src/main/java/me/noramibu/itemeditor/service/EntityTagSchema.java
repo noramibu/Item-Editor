@@ -53,8 +53,8 @@ final class EntityTagSchema {
                     "arrow breeze_wind_charge dragon_fireball egg ender_pearl experience_bottle fireball firework_rocket lingering_potion shulker_bullet small_fireball snowball spectral_arrow splash_potion trident wind_charge wither_skull",
                     fields(BOOLEAN, "HasBeenShot", "LeftOwner"), fields(UUID, "Owner")),
             binding("S20", "arrow spectral_arrow trident", fields(BOOLEAN, "crit", "inGround"), fields(DOUBLE, "damage"),
-                    fields(COMPOUND, "inBlockState", "item", "weapon"), fields(SHORT, "life"), fields(BYTE, "pickup", "PierceLevel", "shake"),
-                    fields(STRING, "SoundEvent")),
+                    fields(STRING_OR_COMPOUND, "inBlockState"), fields(COMPOUND, "item", "weapon"), fields(SHORT, "life"),
+                    fields(BYTE, "pickup", "PierceLevel", "shake"), fields(STRING, "SoundEvent")),
             binding("S21", "egg ender_pearl experience_bottle fireball lingering_potion small_fireball snowball splash_potion", fields(COMPOUND, "Item")),
             binding("S22", "breeze_wind_charge dragon_fireball fireball small_fireball wind_charge", fields(DOUBLE, "acceleration_power")),
             binding("A01", "armadillo", fields(INT, "scute_time"), fields(STRING, "state")), binding("A03", "bat", fields(BOOLEAN, "BatFlags")),
@@ -73,7 +73,7 @@ final class EntityTagSchema {
             binding("M03", "copper_golem", fields(LONG, "next_weather_age"), fields(STRING, "weather_state")),
             binding("M04", "creeper", fields(BYTE, "ExplosionRadius"), fields(SHORT, "Fuse"), fields(BOOLEAN, "ignited", "powered")),
             binding("M06", "ender_dragon", fields(INT, "DragonDeathTime", "DragonPhase"), fields(FLOAT, "sitting_damage_recieved")),
-            binding("M07", "enderman", fields(COMPOUND, "carriedBlockState")), binding("M08", "endermite", fields(INT, "Lifetime")),
+            binding("M07", "enderman", fields(STRING_OR_COMPOUND, "carriedBlockState")), binding("M08", "endermite", fields(INT, "Lifetime")),
             binding("M10", "ghast", fields(BYTE, "ExplosionPower")), binding("M11", "happy_ghast", fields(INT, "still_timeout")),
             binding("M12", "hoglin", fields(BOOLEAN, "CannotBeHunted")), binding("M15", "iron_golem", fields(BOOLEAN, "PlayerCreated")),
             binding("M17", "phantom", fields(INT, "size"), fields(POSITION, "anchor_pos")),
@@ -97,7 +97,7 @@ final class EntityTagSchema {
             binding("P10", "shulker_bullet", fields(INT, "Steps"), fields(UUID, "Target"), fields(DOUBLE, "TXD", "TYD", "TZD")),
             binding("P13", "spectral_arrow", fields(INT, "Duration")), binding("P15", "trident", fields(BOOLEAN, "DealtDamage")),
             binding("P17", "wither_skull", fields(BOOLEAN, "dangerous")),
-            binding("V01", "@minecart", fields(INT, "DisplayOffset"), fields(COMPOUND, "DisplayState")),
+            binding("V01", "@minecart", fields(INT, "DisplayOffset"), fields(STRING_OR_COMPOUND, "DisplayState")),
             binding("V04", "command_block_minecart", fields(STRING, "Command"), fields(COMPONENT, "LastOutput"), fields(INT, "SuccessCount"),
                     fields(BOOLEAN, "TrackOutput")),
             binding("V05", "furnace_minecart", fields(SHORT, "Fuel"), fields(DOUBLE, "PushX", "PushZ")),
@@ -109,8 +109,8 @@ final class EntityTagSchema {
             binding("E04", "evoker_fangs", fields(UUID, "Owner"), fields(INT, "Warmup")),
             binding("E05", "experience_orb", fields(SHORT, "Age", "Health", "Value"), fields(INT, "Count")),
             binding("E06", "eye_of_ender", fields(COMPOUND, "Item")),
-            binding("E07", "falling_block", fields(COMPOUND, "BlockState", "TileEntityData"), fields(BOOLEAN, "CancelDrop", "DropItem", "HurtEntities"),
-                    fields(FLOAT, "FallHurtAmount"), fields(INT, "FallHurtMax", "Time")),
+            binding("E07", "falling_block", fields(STRING_OR_COMPOUND, "BlockState"), fields(COMPOUND, "TileEntityData"),
+                    fields(BOOLEAN, "CancelDrop", "DropItem", "HurtEntities"), fields(FLOAT, "FallHurtAmount"), fields(INT, "FallHurtMax", "Time")),
             binding("E08", "item_frame glow_item_frame", fields(COMPOUND, "Item")),
             binding("E09", "interaction", fields(FLOAT, "width", "height"), fields(BOOLEAN, "response"), fields(COMPOUND, "attack", "interaction")),
             binding("E10", "item", fields(SHORT, "Health")),
@@ -118,7 +118,7 @@ final class EntityTagSchema {
                     fields(BOOLEAN, "immovable", "hide_description"), fields(COMPONENT, "description")),
             binding("E12", "ominous_item_spawner", fields(COMPOUND, "item"), fields(LONG, "spawn_item_after_ticks")),
             binding("E13", "painting", fields(BYTE, "facing"), fields(STRING, "variant")),
-            binding("E14", "tnt", fields(SHORT, "fuse"), fields(COMPOUND, "block_state"), fields(FLOAT, "explosion_power"), fields(UUID, "owner")));
+            binding("E14", "tnt", fields(SHORT, "fuse"), fields(STRING_OR_COMPOUND, "block_state"), fields(FLOAT, "explosion_power"), fields(UUID, "owner")));
 
     private EntityTagSchema() {}
 

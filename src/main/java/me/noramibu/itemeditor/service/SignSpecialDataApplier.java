@@ -74,7 +74,7 @@ final class SignSpecialDataApplier extends AbstractPreviewApplierSupport impleme
 
     private boolean applySide(SpecialDataApplyContext context, DataComponentType<SignText> type, String legacyKey, ItemEditorState.SignSideDraft current,
             ItemEditorState.SignSideDraft baseline, CompoundTag legacyTag) {
-        var original = SignDataUtil.text(context.originalStack(), type, legacyKey, context.registryAccess());
+        var original = SignDataUtil.text(context.originalStack(), type, legacyKey, legacyTag, context.registryAccess());
         boolean unchanged = this.sameSignSide(current, baseline);
         if (original.isEmpty() && legacyTag.contains(legacyKey) && unchanged) {
             context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", legacyKey)));
@@ -112,16 +112,17 @@ final class SignSpecialDataApplier extends AbstractPreviewApplierSupport impleme
         }
 
         signText.setColor(color).setTextGlowing(sideDraft.glowing);
+        boolean sameColor = Objects.equals(sideDraft.color, baseline.color);
+        int baseColor = original.getColor().getTextColor();
         for (int index = 0; index < 4; index++) {
             String line = index < sideDraft.lines.size() ? Objects.toString(sideDraft.lines.get(index), "") : "";
             String before = index < baseline.lines.size() ? Objects.toString(baseline.lines.get(index), "") : "";
-            boolean sameColor = Objects.equals(sideDraft.color, baseline.color);
-            var text = rebuildSignLine(line, before, original.getMessages(false).get(index), sameColor, original.getColor().getTextColor());
+            var text = rebuildSignLine(line, before, original.getMessages(false).get(index), sameColor, baseColor);
             String filteredLine = sideDraft.filteredLines.isEmpty() ? null : sideDraft.filteredLines.get(index);
             String beforeFiltered = baseline.filteredLines.isEmpty() ? null : baseline.filteredLines.get(index);
             var filtered = filteredLine == null
                     ? text
-                    : rebuildSignLine(filteredLine, beforeFiltered, original.getMessages(true).get(index), sameColor, original.getColor().getTextColor());
+                    : rebuildSignLine(filteredLine, beforeFiltered, original.getMessages(true).get(index), sameColor, baseColor);
             signText.setLine(index, text, filtered);
         }
         return signText.asImmutable();

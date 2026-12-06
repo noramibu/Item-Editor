@@ -20,6 +20,7 @@ import static me.noramibu.itemeditor.ui.panel.specialdata.AdvancedItemSpecialDat
 import static me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataFieldFactory.compactTextField;
 import static me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataFieldFactory.compactTriStateBooleanPicker;
 
+import com.google.common.base.Suppliers;
 import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.Sizing;
@@ -179,6 +180,16 @@ public final class CombatSpecialDataSection {
 
     private CombatSpecialDataSection() {}
 
+    public static FlowLayout build(SpecialDataPanelContext context) {
+        var soundIds = Suppliers.memoize(() -> context.optionalRegistryIds(Registries.SOUND_EVENT));
+        FlowLayout root = UiFactory.column();
+        UiFactory.appendFillChild(root, buildDamageResistant(context));
+        UiFactory.appendFillChild(root, buildBehavior(context, soundIds));
+        UiFactory.appendFillChild(root, buildBlocksAttacks(context, soundIds));
+        UiFactory.appendFillChild(root, buildEquipment(context));
+        return root;
+    }
+
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
         List<EditorSearchDialog.Target> targets = new ArrayList<>();
         ItemEditorState.SpecialData special = context.special();
@@ -289,7 +300,7 @@ public final class CombatSpecialDataSection {
         }
     }
 
-    public static FlowLayout buildDamageResistant(SpecialDataPanelContext context) {
+    private static FlowLayout buildDamageResistant(SpecialDataPanelContext context) {
         ItemEditorState.SpecialData special = context.special();
         return collapsibleCard(context, Control.COMBAT_DAMAGE_RESISTANT_TYPES.label(), special.uiCombatDamageResistantCollapsed,
                 value -> special.uiCombatDamageResistantCollapsed = value,
@@ -301,26 +312,27 @@ public final class CombatSpecialDataSection {
                         Width.LONG.pixels() + 70).id("combat-resistant-types")));
     }
 
-    public static FlowLayout buildBehavior(SpecialDataPanelContext context) {
+    private static FlowLayout buildBehavior(SpecialDataPanelContext context, Supplier<List<String>> soundIds) {
         ItemEditorState.SpecialData special = context.special();
         return collapsibleCard(context, Control.COMBAT_BEHAVIOR_TITLE.label(), special.uiCombatBehaviorCollapsed,
-                value -> special.uiCombatBehaviorCollapsed = value, () -> UiFactory.column().child(buildCombatBehaviorCard(context, special)));
+                value -> special.uiCombatBehaviorCollapsed = value, () -> UiFactory.column().child(buildCombatBehaviorCard(context, special, soundIds.get())));
     }
 
-    public static FlowLayout buildBlocksAttacks(SpecialDataPanelContext context) {
+    private static FlowLayout buildBlocksAttacks(SpecialDataPanelContext context, Supplier<List<String>> soundIds) {
         ItemEditorState.SpecialData special = context.special();
         return collapsibleCard(context, Control.COMBAT_BLOCKS_ATTACKS_TITLE.label(), special.uiCombatBlocksAttacksCollapsed,
-                value -> special.uiCombatBlocksAttacksCollapsed = value, () -> UiFactory.column().child(buildBlocksAttacksCard(context, special)));
+                value -> special.uiCombatBlocksAttacksCollapsed = value,
+                () -> UiFactory.column().child(buildBlocksAttacksCard(context, special, soundIds.get())));
     }
 
-    public static FlowLayout buildEquipment(SpecialDataPanelContext context) {
+    private static FlowLayout buildEquipment(SpecialDataPanelContext context) {
         ItemEditorState.SpecialData special = context.special();
         return collapsibleCard(context, Control.COMMON_EQUIPMENT.label(), special.uiCombatEquipmentCollapsed,
                 value -> special.uiCombatEquipmentCollapsed = value, () -> UiFactory.column().child(buildWeaponCard(context))
                         .child(buildToolCard(context, special)).child(buildRepairableCard(context, special)).child(buildAttackRangeCard(context)));
     }
 
-    private static FlowLayout buildCombatBehaviorCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
+    private static FlowLayout buildCombatBehaviorCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special, List<String> soundIds) {
         FlowLayout card = UiFactory.subCard();
         boolean stacked = prefersStackedCompactRows();
         int numericWidth = Width.NUMERIC.pixels();
@@ -360,8 +372,8 @@ public final class CombatSpecialDataSection {
                 context.bindToggle(value -> special.piercingDismounts = value));
         card.child(compactCheckboxRow(piercingKnockback, piercingDismounts));
 
-        card.child(context.boundIdField(Control.COMBAT_PIERCING_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
-        card.child(context.boundIdField(Control.COMBAT_PIERCING_HIT_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
+        card.child(context.boundIdField(Control.COMBAT_PIERCING_SOUND.key(), soundIds, idWidth));
+        card.child(context.boundIdField(Control.COMBAT_PIERCING_HIT_SOUND.key(), soundIds, idWidth));
 
         FlowLayout kineticCard = UiFactory.subCard();
         kineticCard.child(UiFactory.title(Control.COMBAT_KINETIC_TITLE.label()).shadow(false));
@@ -375,13 +387,13 @@ public final class CombatSpecialDataSection {
         FlowLayout kineticDamageField = compactField(Control.COMBAT_KINETIC_DAMAGE_MULTIPLIER.label(),
                 context.boundTextBox(Control.COMBAT_KINETIC_DAMAGE_MULTIPLIER.key()).horizontalSizing(Sizing.fill(100)), numericWidth + 40);
         kineticCard.child(denseEquipmentRow(kineticContactField, kineticDelayField, kineticForwardField, kineticDamageField));
-        kineticCard.child(context.boundIdField(Control.COMBAT_KINETIC_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
-        kineticCard.child(context.boundIdField(Control.COMBAT_KINETIC_HIT_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
+        kineticCard.child(context.boundIdField(Control.COMBAT_KINETIC_SOUND.key(), soundIds, idWidth));
+        kineticCard.child(context.boundIdField(Control.COMBAT_KINETIC_HIT_SOUND.key(), soundIds, idWidth));
         card.child(kineticCard);
         return card;
     }
 
-    private static FlowLayout buildBlocksAttacksCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
+    private static FlowLayout buildBlocksAttacksCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special, List<String> soundIds) {
         FlowLayout card = UiFactory.subCard();
         int numericWidth = Width.NUMERIC.pixels();
         int idWidth = Width.ID.pixels();
@@ -400,8 +412,8 @@ public final class CombatSpecialDataSection {
                         special.uiBlocksAttacksBypassedByTypesCollapsed, value -> special.uiBlocksAttacksBypassedByTypesCollapsed = value,
                         special.allowBlocksAttacksBypassedByTagExpansion, value -> special.allowBlocksAttacksBypassedByTagExpansion = value),
                 idWidth + 80).id("combat-bypass-types"));
-        card.child(context.boundIdField(Control.COMBAT_BLOCKS_ATTACKS_BLOCK_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
-        card.child(context.boundIdField(Control.COMBAT_BLOCKS_ATTACKS_DISABLE_SOUND.key(), context.optionalRegistryIds(Registries.SOUND_EVENT), idWidth));
+        card.child(context.boundIdField(Control.COMBAT_BLOCKS_ATTACKS_BLOCK_SOUND.key(), soundIds, idWidth));
+        card.child(context.boundIdField(Control.COMBAT_BLOCKS_ATTACKS_DISABLE_SOUND.key(), soundIds, idWidth));
         return card;
     }
 

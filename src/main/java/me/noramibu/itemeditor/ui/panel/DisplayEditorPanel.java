@@ -19,6 +19,7 @@ import me.noramibu.itemeditor.ui.component.RichTextAreaComponent;
 import me.noramibu.itemeditor.ui.component.RichTextHorizontalScrollbarComponent;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.UiFactory;
+import me.noramibu.itemeditor.ui.panel.SectionedEditorPanel.Section;
 import me.noramibu.itemeditor.ui.panel.specialdata.MiscSpecialDataSections;
 import me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataPanelContext;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
@@ -29,7 +30,6 @@ import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 public final class DisplayEditorPanel implements EditorPanel {
@@ -57,6 +57,10 @@ public final class DisplayEditorPanel implements EditorPanel {
     private static final int LORE_EDITOR_MIN_SCALED = 110;
     private static final int LORE_EDITOR_MAX_SCALED = 260;
 
+    private static final List<Section> VISUAL_SECTIONS = List.of(
+            new Section(MiscSpecialDataSections::supportsDyed, MiscSpecialDataSections::buildDyedColor, MiscSpecialDataSections::searchDyedColorTargets),
+            new Section(MiscSpecialDataSections::supportsTrim, MiscSpecialDataSections::buildTrim, MiscSpecialDataSections::searchTrimTargets));
+
     private final ItemEditorScreen screen;
 
     public DisplayEditorPanel(ItemEditorScreen screen) {
@@ -74,21 +78,8 @@ public final class DisplayEditorPanel implements EditorPanel {
                     EditorSearchDialog.english(LoreField.TITLE.path()), () -> {}));
         }
         SpecialDataPanelContext context = new SpecialDataPanelContext(this.screen);
-        this.addVisualSearchTargets(targets, MiscSpecialDataSections.searchDyedColorTargets(context, EditorCategory.DISPLAY));
-        this.addVisualSearchTargets(targets, MiscSpecialDataSections.searchTrimTargets(context, EditorCategory.DISPLAY));
+        targets.addAll(SectionedEditorPanel.searchTargets(VISUAL_SECTIONS, context));
         return List.copyOf(targets);
-    }
-
-    private void addVisualSearchTargets(List<EditorSearchDialog.Target> targets, List<EditorSearchDialog.Target> visualTargets) {
-        String category = EditorCategory.DISPLAY.title().getString();
-        for (EditorSearchDialog.Target target : visualTargets) {
-            List<String> path = new ArrayList<>();
-            if (target.path().isEmpty() || !category.equals(target.path().getFirst())) {
-                path.add(category);
-            }
-            path.addAll(target.path());
-            targets.add(new EditorSearchDialog.Target(path, target.terms(), target.location(), target.open()));
-        }
     }
 
     @Override
@@ -103,16 +94,17 @@ public final class DisplayEditorPanel implements EditorPanel {
         section.id("display-lore");
 
         RichTextDocument initialDocument = this.documentFromState(state);
+        List<String> previousMarkup = new ArrayList<>(editableLoreLines(initialDocument));
         LabelComponent lineCount = UiFactory.muted(this.lineCountText(initialDocument.logicalLineCount()));
         Consumer<RichTextDocument> commitDocument = document -> PanelBindings.mutate(this.screen, () -> {
-            this.applyLoreDocument(state, document);
+            this.applyLoreDocument(state, previousMarkup, document);
             lineCount.text(Component.literal(this.lineCountText(document.logicalLineCount())));
         });
 
         StyledTextFieldSection.BoundEditor loreSection = StyledTextFieldSection.create(this.screen, initialDocument, Sizing.fill(100),
                 UiFactory.fixed(loreEditorHeight), ItemEditorText.str("display.lore.placeholder"),
                 StyledTextFieldSection.StylePreset.lore(loreBaseColor, defaultLoreStyle), ItemEditorText.str("display.lore.color_title"),
-                ItemEditorText.str("display.lore.gradient_title"), "", "", null,
+                ItemEditorText.str("display.lore.gradient_title"),
                 document -> document.logicalLineCount() > ItemLore.MAX_LINES ? ItemEditorText.str("display.lore.max_lines", ItemLore.MAX_LINES) : null,
                 commitDocument, true);
         this.applyRichEditorRenderMode(loreSection.editor(), state.uiRenderObjectsInLore);
@@ -141,20 +133,8 @@ public final class DisplayEditorPanel implements EditorPanel {
         section.child(editorFrame);
 
         UiFactory.appendFillChild(root, section);
-        this.addVisualSpecialSections(root);
+        SectionedEditorPanel.append(root, VISUAL_SECTIONS, new SpecialDataPanelContext(this.screen));
         return root;
-    }
-
-    private void addVisualSpecialSections(FlowLayout root) {
-        ItemStack stack = this.screen.session().originalStack();
-        SpecialDataPanelContext context = new SpecialDataPanelContext(this.screen);
-
-        if (MiscSpecialDataSections.supportsDyed(stack)) {
-            UiFactory.appendFillChild(root, MiscSpecialDataSections.buildDyedColor(context));
-        }
-        if (MiscSpecialDataSections.supportsTrim(stack)) {
-            UiFactory.appendFillChild(root, MiscSpecialDataSections.buildTrim(context));
-        }
     }
 
     private FlowLayout buildFooter(RichTextAreaComponent editor, Consumer<RichTextDocument> commitDocument, LabelComponent lineCount) {
@@ -179,7 +159,7 @@ public final class DisplayEditorPanel implements EditorPanel {
         Component clearLabel = LoreField.CLEAR.label();
         ButtonComponent clearLore = UiFactory.button(clearLabel, UiFactory.ButtonTextPreset.STANDARD, button -> {
             RichTextDocument empty = RichTextDocument.empty();
-            editor.document(empty);
+            editor.setDocument(empty);
             commitDocument.accept(empty);
         });
         int preferredClearWidth = Math.clamp(UiFactory.scaledPixels(CLEAR_BUTTON_WIDTH_BASE), CLEAR_BUTTON_WIDTH_MIN, CLEAR_BUTTON_WIDTH_MAX);
@@ -203,7 +183,7 @@ public final class DisplayEditorPanel implements EditorPanel {
         if (lines.size() != session.state().loreLines.size()) return;
         PanelBindings.mutate(this.screen, () -> {
             for (int index = 0; index < lines.size(); index++) {
-                session.state().loreLines.get(index).originalComponent = TextComponentCompactor.compactIfSmaller(lines.get(index));
+                session.state().loreLines.get(index).originalComponent = TextComponentCompactor.compact(lines.get(index));
             }
         });
     }
@@ -216,28 +196,41 @@ public final class DisplayEditorPanel implements EditorPanel {
         return RichTextDocument.fromLines(lines);
     }
 
-    private void applyLoreDocument(ItemEditorState state, RichTextDocument document) {
-        List<ItemEditorState.LoreLineDraft> previousLines = new ArrayList<>(state.loreLines);
-        state.loreLines.clear();
+    private static List<String> editableLoreLines(RichTextDocument document) {
         String serialized = TextComponentUtil.serializeEditorDocument(document);
         if (TextComponentUtil.containsStructuredToken(serialized)) {
-            String[] lines = serialized.split("\n", -1);
-            for (int index = 0; index < lines.length; index++) {
-                ItemEditorState.LoreLineDraft draft = new ItemEditorState.LoreLineDraft();
-                draft.rawText = lines[index];
-                this.preserveOriginalLoreComponent(draft, previousLines, index);
-                state.loreLines.add(draft);
-            }
-            return;
+            return List.of(serialized.split("\n", -1));
         }
-        List<Component> lineComponents = document.toLineComponents();
-        for (int index = 0; index < lineComponents.size(); index++) {
-            Component lineComponent = lineComponents.get(index);
+        return document.toLineComponents().stream().map(TextComponentUtil::toMarkup).toList();
+    }
+
+    private void applyLoreDocument(ItemEditorState state, List<String> previousMarkup, RichTextDocument document) {
+        List<String> next = editableLoreLines(document);
+        List<ItemEditorState.LoreLineDraft> previous = new ArrayList<>(state.loreLines);
+        int prefix = 0;
+        int suffix = 0;
+        if (previous.size() == previousMarkup.size()) {
+            int shared = Math.min(previous.size(), next.size());
+            while (prefix < shared && previousMarkup.get(prefix).equals(next.get(prefix))) {
+                prefix++;
+            }
+            while (suffix < shared - prefix && previousMarkup.get(previous.size() - 1 - suffix).equals(next.get(next.size() - 1 - suffix))) {
+                suffix++;
+            }
+        }
+        state.loreLines.clear();
+        state.loreLines.addAll(previous.subList(0, prefix));
+        for (int index = prefix; index < next.size() - suffix; index++) {
             ItemEditorState.LoreLineDraft draft = new ItemEditorState.LoreLineDraft();
-            draft.rawText = TextComponentUtil.toMarkup(lineComponent);
-            this.preserveOriginalLoreComponent(draft, previousLines, index);
+            draft.rawText = next.get(index);
+            if (next.size() == previous.size()) {
+                draft.originalComponent = previous.get(index).originalComponent;
+            }
             state.loreLines.add(draft);
         }
+        state.loreLines.addAll(previous.subList(previous.size() - suffix, previous.size()));
+        previousMarkup.clear();
+        previousMarkup.addAll(next);
     }
 
     private void applyLoreArt(ItemEditorState state, List<Component> lines, boolean append) {
@@ -252,21 +245,6 @@ public final class DisplayEditorPanel implements EditorPanel {
                 state.loreLines.add(draft);
             }
         });
-    }
-
-    private void preserveOriginalLoreComponent(ItemEditorState.LoreLineDraft draft, List<ItemEditorState.LoreLineDraft> previousLines, int index) {
-        if (index >= previousLines.size()) {
-            return;
-        }
-        ItemEditorState.LoreLineDraft previous = previousLines.get(index);
-        if (previous.originalComponent == null) {
-            return;
-        }
-
-        Component draftComponent = TextComponentUtil.parseStyledLine(draft.rawText, draft.style, new ArrayList<>());
-        if (TextComponentUtil.sameVisibleContent(draftComponent, previous.originalComponent)) {
-            draft.originalComponent = previous.originalComponent.copy();
-        }
     }
 
     private String lineCountText(int lineCount) {
@@ -301,7 +279,8 @@ public final class DisplayEditorPanel implements EditorPanel {
     }
 
     private void applyRichEditorRenderMode(RichTextAreaComponent editor, boolean renderStructured) {
-        editor.structuredRenderMode(renderStructured).lineWrap(!renderStructured);
+        editor.structuredRenderMode(renderStructured);
+        editor.lineWrap(!renderStructured);
     }
 
     private enum LoreField implements PanelSearchDeclaration {

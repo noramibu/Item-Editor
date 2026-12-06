@@ -1,16 +1,12 @@
 package me.noramibu.itemeditor.storage;
 
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import io.netty.buffer.Unpooled;
+import me.noramibu.itemeditor.util.ItemStackMigration;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.util.datafix.DataFixers;
-import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.ItemStack;
 
 final class StorageItemDecoder {
@@ -21,17 +17,13 @@ final class StorageItemDecoder {
         String id = original.getStringOr("id", "minecraft:barrier");
         try {
             int current = StorageMetadataUtil.currentDataVersion();
-            if (dataVersion > current && current > 0) {
-                return StoredItem.unavailable(id, "Saved data version " + dataVersion + " is newer than " + current);
+            var migration = ItemStackMigration.migrate(original, dataVersion, current);
+            if (migration.status() == ItemStackMigration.Status.FUTURE) {
+                return StoredItem.unavailable(id, "Saved data version " + migration.sourceVersion() + " is newer than " + current);
             }
-            CompoundTag tag = original.copy();
-            if (dataVersion > 0 && current > dataVersion) {
-                Tag updated = DataFixers.getDataFixer().update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, tag), dataVersion, current).getValue();
-                if (!(updated instanceof CompoundTag compound)) {
-                    return StoredItem.unavailable(id, "Data migration did not return an item compound");
-                }
-                tag = compound;
-            }
+            if (migration.failure() != null) throw migration.failure();
+            CompoundTag tag = migration.status() == ItemStackMigration.Status.UNCHANGED ? migration.original().copy() : migration.upgraded();
+            if (tag == null) return StoredItem.unavailable(id, "Data migration did not return an item compound");
             DataResult<ItemStack> decoded = parse(tag, access).flatMap(stack -> validateNetwork(stack, access));
             ItemStack stack = decoded.result().orElse(ItemStack.EMPTY);
             if (!stack.isEmpty()) {
@@ -61,11 +53,7 @@ final class StorageItemDecoder {
         if (RawItemDataUtil.isLegacyItem(tag)) {
             return DataResult.error(() -> "Legacy item data requires migration before decoding");
         }
-        try {
-            return ItemStack.CODEC.parse(access.createSerializationContext(NbtOps.INSTANCE), tag);
-        } catch (RuntimeException exception) {
-            return DataResult.error(() -> message(exception));
-        }
+        return RawItemDataUtil.decodeItemTag(tag, access);
     }
 
     private static DataResult<ItemStack> validateNetwork(ItemStack stack, RegistryAccess access) {

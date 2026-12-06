@@ -80,7 +80,7 @@ public final class BannerSpecialDataSection {
     private BannerSpecialDataSection() {}
 
     public static boolean supports(ItemStack stack) {
-        return stack.has(DataComponents.BANNER_PATTERNS) || stack.is(WHITE_BANNER) || stack.is(Items.SHIELD) || stack.getItem() instanceof BannerItem;
+        return stack.has(DataComponents.BANNER_PATTERNS) || stack.is(Items.SHIELD) || stack.getItem() instanceof BannerItem;
     }
 
     public static FlowLayout build(SpecialDataPanelContext context) {
@@ -91,8 +91,9 @@ public final class BannerSpecialDataSection {
         section.id("banner");
         List<String> availablePatterns = availablePatternIds(context, special);
 
-        section.child(buildFinalPreviewCard(context, special));
-        section.child(buildLayerPreviewStrip(context, special));
+        List<ItemStack> stages = buildLayerStageStacks(context, special);
+        section.child(buildFinalPreviewCard(context, special, stages.getLast()));
+        section.child(buildLayerPreviewStrip(context, special, stages));
         section.child(buildBaseColorEditor(context, special));
 
         ButtonComponent addLayer = boundedActionButton(Field.ADD_LAYER.text(), () -> context.mutateRefresh(() -> {
@@ -122,16 +123,14 @@ public final class BannerSpecialDataSection {
         return section;
     }
 
-    private static FlowLayout buildFinalPreviewCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
+    private static FlowLayout buildFinalPreviewCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special, ItemStack finalPreview) {
         FlowLayout card = UiFactory.subCard();
         card.child(UiFactory.title(ItemEditorText.tr("screen.preview")).shadow(false));
 
-        ItemStack finalPreview = buildFinalPreviewStack(context, special);
         boolean narrowLayout = isNarrowLayout(context);
         int previewSize = previewSize(context, narrowLayout);
         FlowLayout previewRow = narrowLayout ? UiFactory.column() : UiFactory.row();
         RotatableItemPreviewComponent preview = new RotatableItemPreviewComponent(UiFactory.fixed(previewSize), finalPreview.copy());
-        preview.allowMouseRotation(true);
         preview.showOverlay(true);
         if (!narrowLayout) {
             preview.margins(Insets.right(8));
@@ -143,11 +142,10 @@ public final class BannerSpecialDataSection {
         return card;
     }
 
-    private static FlowLayout buildLayerPreviewStrip(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
+    private static FlowLayout buildLayerPreviewStrip(SpecialDataPanelContext context, ItemEditorState.SpecialData special, List<ItemStack> stages) {
         FlowLayout card = UiFactory.subCard();
         card.child(UiFactory.title(ItemEditorText.tr("special.banner.layer_strip")).shadow(false));
-        List<ItemStack> stages = buildLayerStageStacks(context, special);
-        if (stages.size() <= 1) {
+        if (stages.size() == 1) {
             card.child(UiFactory.muted(ItemEditorText.tr("special.banner.layer_strip.empty"), LAYER_STRIP_EMPTY_HINT_WIDTH));
             return card;
         }
@@ -207,18 +205,10 @@ public final class BannerSpecialDataSection {
         return thumb;
     }
 
-    private static ItemStack buildFinalPreviewStack(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        List<ItemStack> stages = buildLayerStageStacks(context, special);
-        if (stages.isEmpty()) {
-            return context.screen().session().previewStack().copy();
-        }
-        return stages.getLast();
-    }
-
     private static List<ItemStack> buildLayerStageStacks(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
         List<ItemStack> stages = new ArrayList<>();
         ItemStack base = createBasePreviewStack(context, special);
-        stages.add(base.copy());
+        stages.add(base);
 
         Registry<BannerPattern> bannerRegistry;
         try {
@@ -298,7 +288,7 @@ public final class BannerSpecialDataSection {
         return context.panelWidthHint() <= NARROW_LAYOUT_WIDTH_THRESHOLD;
     }
 
-    static Item bannerItemForColor(DyeColor color) {
+    private static Item bannerItemForColor(DyeColor color) {
         return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(color.getSerializedName() + "_banner"));
     }
 
@@ -327,8 +317,7 @@ public final class BannerSpecialDataSection {
 
         card.child(PickerFieldFactory.searchableField(context, LayerField.PATTERN.text(), Component.empty(), patternButtonLabel(draft.patternId),
                 compactLayout ? -1 : PATTERN_BUTTON_WIDTH, LayerField.PATTERN.text().getString(), ItemEditorText.str("special.banner.pattern_search_hint"),
-                patternValues(availablePatterns, draft.patternId), BannerSpecialDataSection::patternOptionLabel,
-                patternId -> context.mutateRefresh(() -> draft.patternId = patternId)));
+                availablePatterns, BannerSpecialDataSection::patternOptionLabel, patternId -> context.mutateRefresh(() -> draft.patternId = patternId)));
         card.child(DyeColorSelectorSection.buildPaletteOnly(context, LayerField.COLOR.text(), Component.empty(), draft.color,
                 color -> draft.color = color.name()));
         return card;
@@ -379,16 +368,6 @@ public final class BannerSpecialDataSection {
         }
         ids.sort(String::compareTo);
         return ids;
-    }
-
-    private static List<String> patternValues(List<String> availablePatterns, String currentPatternId) {
-        if (currentPatternId.isBlank() || availablePatterns.contains(currentPatternId)) {
-            return availablePatterns;
-        }
-        List<String> values = new ArrayList<>(availablePatterns);
-        values.add(currentPatternId);
-        values.sort(String::compareTo);
-        return values;
     }
 
     private static Component patternButtonLabel(String patternId) {

@@ -37,6 +37,7 @@ final class ImportPreviewScreen extends ContainerScreen {
     private final List<ItemStack> items;
     private final List<Button> controls = new ArrayList<>();
     private int page;
+    private int occupiedSlots;
     private Button previous;
     private Button next;
     private Button confirm;
@@ -65,6 +66,7 @@ final class ImportPreviewScreen extends ContainerScreen {
         }
         this.container = container;
         this.items = new ArrayList<>(slots(preview));
+        this.occupiedSlots = (int) this.items.stream().filter(item -> !item.isEmpty()).count();
         this.backupItems = preview.page() == null || this.rawPreview ? null : new BackupItems(preview.page().items(), this.items);
         while (this.items.size() < 54 || this.items.size() % 54 != 0)
             this.items.add(ItemStack.EMPTY);
@@ -124,8 +126,7 @@ final class ImportPreviewScreen extends ContainerScreen {
         this.confirm.active &= this.menu.getCarried().isEmpty();
         this.tooltip(this.confirm, this.source.page() == null ? "import.confirm_items" : "import.confirm_page",
                 this.rawPreview ? ItemEditorText.tr("storage.import_raw_preview") : this.owner.importStatus());
-        Component count = ItemEditorText.tr("imported_items.page", this.page + 1, this.items.size() / 54,
-                this.items.stream().filter(item -> !item.isEmpty()).count());
+        Component count = ItemEditorText.tr("imported_items.page", this.page + 1, this.items.size() / 54, this.occupiedSlots);
         this.tooltip(this.previous, "common.prev", count);
         this.tooltip(this.next, "common.next", count);
     }
@@ -135,8 +136,10 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     private void changePage(int delta) {
+        int targetPage = Math.clamp(this.page + delta, 0, this.items.size() / 54 - 1);
+        if (targetPage == this.page) return;
         this.savePage();
-        this.page = Math.clamp(this.page + delta, 0, Math.max(0, (this.items.size() - 1) / 54));
+        this.page = targetPage;
         this.fillPage();
         this.updateControls();
     }
@@ -144,7 +147,7 @@ final class ImportPreviewScreen extends ContainerScreen {
     private void fillPage() {
         for (int slot = 0; slot < 54; slot++) {
             int index = this.page * 54 + slot;
-            this.container.setItem(slot, index < this.items.size() ? this.items.get(index).copy() : ItemStack.EMPTY);
+            this.container.setItem(slot, this.items.get(index).copy());
         }
     }
 
@@ -197,8 +200,16 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     private void savePage() {
-        for (int i = 0; i < 54; i++)
-            this.items.set(this.page * 54 + i, this.container.getItem(i).copy());
+        for (int slot = 0; slot < 54; slot++) {
+            int index = this.page * 54 + slot;
+            ItemStack previous = this.items.get(index);
+            ItemStack current = this.container.getItem(slot);
+            if (ItemStack.matches(previous, current) && previous.getComponentsPatch().equals(current.getComponentsPatch())) continue;
+            if (previous.isEmpty() != current.isEmpty()) {
+                this.occupiedSlots += current.isEmpty() ? -1 : 1;
+            }
+            this.items.set(index, current.copy());
+        }
     }
 
     private void confirmImport() {
@@ -220,10 +231,7 @@ final class ImportPreviewScreen extends ContainerScreen {
         } else {
             List<ItemStack> remaining = this.items.stream().filter(item -> !item.isEmpty()).toList();
             if (remaining.isEmpty()) return;
-            var result = remaining.size() == 1
-                    ? ItemImportService.ImportResult.success(remaining.getFirst(), "")
-                    : ItemImportService.ImportResult.successMany(remaining, "");
-            edited = new FileImportService.Preview(null, result);
+            edited = new FileImportService.Preview(null, ItemImportService.ImportResult.successMany(remaining));
         }
         this.owner.confirmPreview(edited);
     }

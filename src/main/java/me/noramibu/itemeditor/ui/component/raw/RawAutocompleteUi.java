@@ -5,14 +5,15 @@ import me.noramibu.itemeditor.ui.component.RawTextAreaComponent;
 import me.noramibu.itemeditor.util.RawAutocompleteIndex;
 import me.noramibu.itemeditor.util.RawAutocompleteUtil;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
+import me.noramibu.itemeditor.util.RawTextScan;
 import net.minecraft.core.RegistryAccess;
 
 public final class RawAutocompleteUi {
     private RawAutocompleteUi() {}
 
     public static boolean applySelected(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, int selectedIndex,
-            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds) {
-        RawAutocompleteUtil.AutocompleteResult effective = resolve(editor, result, registryAccess, fallbackItemId, lootTableIds);
+            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds, List<String> dimensionIds) {
+        RawAutocompleteUtil.AutocompleteResult effective = resolve(editor, result, registryAccess, fallbackItemId, lootTableIds, dimensionIds);
         if (effective.suggestions().isEmpty()) {
             return false;
         }
@@ -47,7 +48,7 @@ public final class RawAutocompleteUi {
     }
 
     private static RawAutocompleteUtil.AutocompleteResult resolve(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result,
-            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds) {
+            RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds, List<String> dimensionIds) {
         if (editor.hasVirtualCaret() && !editor.hasSelection()) {
             return RawAutocompleteUtil.AutocompleteResult.empty(editor.caretIndex());
         }
@@ -55,7 +56,7 @@ public final class RawAutocompleteUi {
             return result;
         }
         RawAutocompleteIndex index = RawAutocompleteIndex.create(editor.getValue());
-        return RawAutocompleteUtil.suggest(editor.getValue(), editor.caretIndex(), registryAccess, index, fallbackItemId, lootTableIds);
+        return RawAutocompleteUtil.suggest(editor.getValue(), editor.caretIndex(), registryAccess, index, fallbackItemId, lootTableIds, dimensionIds);
     }
 
     private static boolean apply(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String insertText, RegistryAccess registryAccess) {
@@ -140,20 +141,9 @@ public final class RawAutocompleteUi {
         if (insertText.regionMatches(true, 0, typed, 0, typed.length())) {
             return insertText.substring(typed.length());
         }
-        return namespaceLocalGhostSuffix(insertText, typed);
-    }
-
-    private static String namespaceLocalGhostSuffix(String insertText, String typed) {
-        int separator = insertText.indexOf(':');
-        if (separator < 0 || typed == null || typed.isBlank()) {
-            return "";
-        }
-        String local = insertText.substring(separator + 1);
-        int typedSeparator = typed.indexOf(':');
-        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length() ? typed.substring(typedSeparator + 1) : typed;
-        return local.length() > localTyped.length() && local.regionMatches(true, 0, localTyped, 0, localTyped.length())
-                ? local.substring(localTyped.length())
-                : "";
+        if (typed.isBlank()) return "";
+        int suffixOffset = namespaceLocalSuffixOffset(insertText, typed);
+        return suffixOffset < 0 ? "" : insertText.substring(suffixOffset);
     }
 
     private static int firstGhostSuggestion(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result) {
@@ -237,15 +227,7 @@ public final class RawAutocompleteUi {
         if (caret == 0 || caret > text.length() || Math.clamp(result.replaceStart(), 0, caret) == caret) {
             return false;
         }
-        int tokenEnd = caret;
-        while (tokenEnd < text.length() && isTokenChar(text.charAt(tokenEnd))) {
-            tokenEnd++;
-        }
-        return tokenEnd > caret;
-    }
-
-    private static boolean isTokenChar(char value) {
-        return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '.' || value == '-' || value == '/';
+        return RawTextScan.tokenEnd(text, caret, RawTextScan::isResourceTokenChar) > caret;
     }
 
     private static boolean hasPredictive(RawAutocompleteUtil.AutocompleteResult result, String typed) {
@@ -254,25 +236,32 @@ public final class RawAutocompleteUi {
     }
 
     private static boolean isPredictiveMatch(String candidate, String typed) {
-        if (candidate == null || typed == null) {
+        if (candidate == null) {
             return false;
         }
         if (candidate.length() > typed.length() && candidate.regionMatches(true, 0, typed, 0, typed.length())) {
             return true;
         }
+        return namespaceLocalSuffixOffset(candidate, typed) >= 0;
+    }
+
+    private static int namespaceLocalSuffixOffset(String candidate, String typed) {
         int candidateSeparator = candidate.indexOf(':');
         if (candidateSeparator < 0) {
-            return false;
+            return -1;
         }
-        String localCandidate = candidate.substring(candidateSeparator + 1);
+        int candidateStart = candidateSeparator + 1;
         int typedSeparator = typed.indexOf(':');
-        String localTyped = typedSeparator >= 0 && typedSeparator + 1 < typed.length() ? typed.substring(typedSeparator + 1) : typed;
-        return localCandidate.length() > localTyped.length() && localCandidate.regionMatches(true, 0, localTyped, 0, localTyped.length());
+        int typedStart = typedSeparator >= 0 && typedSeparator + 1 < typed.length() ? typedSeparator + 1 : 0;
+        int typedLength = typed.length() - typedStart;
+        if (candidate.length() - candidateStart > typedLength && candidate.regionMatches(true, candidateStart, typed, typedStart, typedLength)) {
+            return candidateStart + typedLength;
+        }
+        return -1;
     }
 
     private static boolean onlyEchoesTypedToken(RawAutocompleteUtil.AutocompleteResult result, String typed) {
-        return !result.suggestions().isEmpty()
-                && result.suggestions().stream().allMatch(suggestion -> suggestion.insertText() != null && suggestion.insertText().equalsIgnoreCase(typed));
+        return result.suggestions().stream().allMatch(suggestion -> suggestion.insertText() != null && suggestion.insertText().equalsIgnoreCase(typed));
     }
 
     private static boolean hasStructural(RawAutocompleteUtil.AutocompleteResult result) {
@@ -280,7 +269,7 @@ public final class RawAutocompleteUi {
     }
 
     private static boolean shouldSuppressCompletedKeyEcho(RawTextAreaComponent editor, RawAutocompleteUtil.AutocompleteResult result, String typed) {
-        if ((typed != null && typed.contains(":")) || !hasColonAheadOnSameLine(editor.getValue(), editor.caretIndex())) {
+        if (typed.contains(":") || !hasColonAheadOnSameLine(editor.getValue(), editor.caretIndex())) {
             return false;
         }
 

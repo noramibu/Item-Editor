@@ -13,7 +13,7 @@ public final class StorageNbtSizeUtil {
     public static int nbtByteSize(CompoundTag tag) {
         if (tag == null) return 0;
         try {
-            return (int) Math.max(1L, countedSize(tag, Integer.MAX_VALUE));
+            return (int) countedSize(tag, Integer.MAX_VALUE);
         } catch (IOException exception) {
             return Integer.MAX_VALUE;
         }
@@ -82,9 +82,9 @@ public final class StorageNbtSizeUtil {
             if (tag == null) return;
             try {
                 long encoded = countedSize(tag, MAX_ENCODED_BYTES - this.encodedBytes);
-                long estimate = tag.sizeInBytes();
+                int estimate = tag.sizeInBytes();
                 if (estimate < 0) throw limit("invalid NBT memory estimate");
-                this.addBytes(encoded, Math.multiplyExact(estimate, 4L));
+                this.addBytes(encoded, estimate * 4L);
             } catch (IOException | ArithmeticException exception) {
                 throw limit("more than 16 MiB of NBT data");
             }

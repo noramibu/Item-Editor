@@ -198,12 +198,6 @@ public final class RawTextDocument {
         return this.replaceSelection(normalized, scroll);
     }
 
-    public CutResult cutSelection(double scroll) {
-        String selected = this.selectedText();
-        EditResult edit = selected.isEmpty() ? EditResult.unchanged(this.text.length()) : this.replaceSelection("", scroll);
-        return new CutResult(selected, edit);
-    }
-
     public EditResult deleteBackward(boolean byWord, double scroll) {
         if (this.hasSelection()) {
             return this.replaceSelection("", scroll);
@@ -243,12 +237,13 @@ public final class RawTextDocument {
         int safeEditStart = editStart;
         int safeEditEnd = editEnd;
         String safeReplacement = replacement == null ? "" : replacement;
-        if (changed && safeEditStart >= 0) {
+        boolean rangedEdit = changed && safeEditStart >= 0;
+        if (rangedEdit) {
             safeEditStart = Math.clamp(safeEditStart, 0, previousLength);
             safeEditEnd = Math.clamp(safeEditEnd, safeEditStart, previousLength);
         }
-        String removed = changed && safeEditStart >= 0 ? previousText.substring(safeEditStart, safeEditEnd) : "";
-        int startLineBefore = changed && safeEditStart >= 0 ? this.lineIndexForOffset(safeEditStart) : -1;
+        String removed = rangedEdit ? previousText.substring(safeEditStart, safeEditEnd) : "";
+        int startLineBefore = rangedEdit ? this.lineIndexForOffset(safeEditStart) : -1;
 
         if (changed) {
             this.undoHistory.addLast(this.captureState(scroll));
@@ -260,15 +255,16 @@ public final class RawTextDocument {
         this.caret = Math.clamp(nextCaret, 0, this.text.length());
         this.anchor = Math.clamp(nextAnchor, 0, this.text.length());
 
-        boolean incremental = changed && safeEditStart >= 0 && !touchesLineBreak(removed, safeReplacement)
+        int removedLineBreaks = newlineCount(removed);
+        int insertedLineBreaks = rangedEdit ? newlineCount(safeReplacement) : 0;
+        boolean incremental = rangedEdit && removedLineBreaks == 0 && insertedLineBreaks == 0
                 && this.rebuildLineStartsIncremental(previousLength, safeEditStart, safeEditEnd, safeReplacement);
-        if (!incremental) {
+        if (changed && !incremental) {
             this.rebuildLineStarts();
         }
 
-        return new EditResult(previousText, previousLength, changed, safeEditStart, safeEditEnd, safeReplacement, removed, startLineBefore,
-                newlineCount(safeReplacement) - newlineCount(removed), changed && safeEditStart >= 0 && newlineCount(safeReplacement) != newlineCount(removed),
-                incremental);
+        return new EditResult(previousLength, changed, safeEditStart, safeEditEnd, safeReplacement, removed, startLineBefore,
+                insertedLineBreaks != removedLineBreaks, incremental);
     }
 
     public void reset(String value) {
@@ -303,7 +299,7 @@ public final class RawTextDocument {
         this.trimHistory(this.redoHistory);
         HistoryState restored = this.undoHistory.removeLast();
         this.restore(restored);
-        return Optional.of(new RestoredState(restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
+        return Optional.of(new RestoredState(restored.scroll(), previousLength));
     }
 
     public Optional<RestoredState> redo(double currentScroll) {
@@ -315,7 +311,7 @@ public final class RawTextDocument {
         this.trimHistory(this.undoHistory);
         HistoryState restored = this.redoHistory.removeLast();
         this.restore(restored);
-        return Optional.of(new RestoredState(restored.text(), restored.caret(), restored.anchor(), restored.scroll(), previousLength));
+        return Optional.of(new RestoredState(restored.scroll(), previousLength));
     }
 
     public List<HistorySnapshot> undoHistorySnapshot() {
@@ -462,10 +458,6 @@ public final class RawTextDocument {
         return count;
     }
 
-    private static boolean touchesLineBreak(String removed, String replacement) {
-        return newlineCount(removed) > 0 || newlineCount(replacement) > 0;
-    }
-
     private static boolean isWordCharacter(char value) {
         return Character.isLetterOrDigit(value) || value == '_' || value == ':' || value == '-' || value == '.' || value == '/';
     }
@@ -484,27 +476,20 @@ public final class RawTextDocument {
         }
     }
 
-    public record CutResult(String text, EditResult edit) {}
-
-    public record EditResult(String previousText, int previousLength, boolean changed, int start, int end, String replacement, String removedText,
-            int startLineBefore, int lineDelta, boolean lineCountChanged, boolean incrementalLineStarts) {
+    public record EditResult(int previousLength, boolean changed, int start, int end, String replacement, String removedText, int startLineBefore,
+            boolean lineCountChanged, boolean incrementalLineStarts) {
         public EditResult {
-            previousText = previousText == null ? "" : previousText;
             replacement = replacement == null ? "" : replacement;
             removedText = removedText == null ? "" : removedText;
         }
 
         public static EditResult unchanged(int cursor) {
             int safe = Math.max(0, cursor);
-            return new EditResult("", safe, false, safe, safe, "", "", -1, 0, false, false);
+            return new EditResult(safe, false, safe, safe, "", "", -1, false, false);
         }
     }
 
-    public record RestoredState(String text, int caret, int anchor, double scroll, int previousLength) {
-        public RestoredState {
-            text = text == null ? "" : text;
-        }
-    }
+    public record RestoredState(double scroll, int previousLength) {}
 
     public record HistorySnapshot(String text, int caret, int anchor, double scroll) {
         public HistorySnapshot {
@@ -518,7 +503,7 @@ public final class RawTextDocument {
         }
 
         private static HistoryState fromSnapshot(HistorySnapshot snapshot) {
-            String text = snapshot.text() == null ? "" : snapshot.text();
+            String text = snapshot.text();
             int caret = Math.clamp(snapshot.caret(), 0, text.length());
             int anchor = Math.clamp(snapshot.anchor(), 0, text.length());
             return new HistoryState(text, caret, anchor, snapshot.scroll());

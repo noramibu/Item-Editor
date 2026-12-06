@@ -33,6 +33,7 @@ final class DialogUiUtil {
     private static final int MAX_OVERLAY_PADDING = 16;
     private static final int MIN_SCROLL_RESERVED_HEIGHT = 132;
     private static final int VIEWPORT_MIN = 1;
+    private static final int REGULAR_FOOTER_EXTRA = 16;
     private static final int FOOTER_BUTTON_HEIGHT = 18;
     private static final int FOOTER_COMPACT_BUTTON_HEIGHT = 16;
     private static final int FOOTER_BUTTON_COLUMNS_MAX = 3;
@@ -70,26 +71,21 @@ final class DialogUiUtil {
     static <C extends UIComponent> FlowLayout scrollCard(C content, int height) {
         FlowLayout card = UiFactory.subCard();
         card.padding(Insets.of(CARD_PADDING));
-        card.child(scrollContent(content, height).scrollStep(0));
+        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.fixed(scrollHeight(height)), content)
+                .consumeScrollWhenHovered();
+        card.child(vanillaScroll(modalScroll, 0));
         return card;
     }
 
-    static <C extends UIComponent> ScrollContainer<C> scrollContent(C content, int height) {
-        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.fixed(scrollHeight(height)), content)
-                .consumeScrollWhenHovered(true);
-        return vanillaScroll(modalScroll, DEFAULT_SCROLL_STEP);
-    }
-
     static <C extends UIComponent> ScrollContainer<C> scrollContentExpand(C content) {
-        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.expand(100), content)
-                .consumeScrollWhenHovered(true);
+        InputSafeScrollContainer<C> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.expand(100), content).consumeScrollWhenHovered();
         return vanillaScroll(modalScroll, DEFAULT_SCROLL_STEP);
     }
 
     static <C extends UIComponent> ScrollContainer<C> vanillaScroll(ScrollContainer<C> scroll, int step) {
         scroll.scrollbar(ScrollContainer.Scrollbar.vanillaFlat());
         scroll.scrollbarThiccness(UiFactory.scaledScrollbarThickness(DEFAULT_SCROLLBAR_THICKNESS));
-        scroll.scrollStep(UiFactory.scaledScrollStep(step));
+        scroll.scrollStep(step == 0 ? 0 : UiFactory.scaledScrollStep(step));
         return scroll;
     }
 
@@ -100,13 +96,13 @@ final class DialogUiUtil {
     }
 
     static int dialogHeight(int preferredHeight, int minHeight) {
-        int available = Math.max(VIEWPORT_MIN, availableViewportHeight());
+        int available = availableViewportHeight();
         int minimum = clampUi(MIN_DIALOG_HEIGHT, minHeight, available);
         return clampUi(preferredHeight, minimum, available);
     }
 
     static int availableDialogContentHeight(int reservedHeight, int minHeight) {
-        int viewport = Math.max(VIEWPORT_MIN, availableViewportHeight());
+        int viewport = availableViewportHeight();
         int reserved = Math.max(0, reservedHeight);
         int available = Math.max(VIEWPORT_MIN, viewport - reserved);
         int hardCap = Math.max(VIEWPORT_MIN, viewport - Math.max(DIALOG_HARDCAP_MIN_RESERVE, UiFactory.scaledPixels(DIALOG_HARDCAP_SCALED_RESERVE)));
@@ -117,7 +113,7 @@ final class DialogUiUtil {
     static int dialogTextWidth(int dialogWidth, int horizontalPadding) {
         int available = Math.max(VIEWPORT_MIN, dialogWidth - horizontalPadding);
         int preferred = Math.max(MIN_TEXT_WIDTH, available);
-        return clampUi(preferred, VIEWPORT_MIN, Math.max(VIEWPORT_MIN, dialogWidth));
+        return clampUi(preferred, VIEWPORT_MIN, dialogWidth);
     }
 
     static int scrollHeight(int preferredHeight) {
@@ -131,14 +127,14 @@ final class DialogUiUtil {
         return dialogWidth < widthThreshold;
     }
 
-    static int buttonRowReserve(boolean compactButtons, int compactRows, int compactExtra, int regularExtra) {
+    static int buttonRowReserve(boolean compactButtons, int compactRows, int compactExtra) {
         int controlHeight = footerButtonHeight(compactButtons);
         if (compactButtons) {
             int rows = Math.max(1, compactRows);
-            int gaps = footerGap() * Math.max(0, rows - 1);
+            int gaps = footerGap() * (rows - 1);
             return (controlHeight * rows) + gaps + UiFactory.scaledPixels(compactExtra);
         }
-        return controlHeight + UiFactory.scaledPixels(regularExtra);
+        return controlHeight + UiFactory.scaledPixels(REGULAR_FOOTER_EXTRA);
     }
 
     static int compactFooterRowCount(int dialogWidth, int minWidth, int actionCount) {
@@ -158,9 +154,8 @@ final class DialogUiUtil {
         return footerRow(actions);
     }
 
-    static FlowLayout footerRowByCount(int dialogWidth, boolean compactButtons, int minWidth, int maxWidth, int buttonCount, int rowReserve,
-            FooterAction... actions) {
-        int buttonWidth = compactButtons ? 0 : clampUi((dialogWidth - UiFactory.scaledPixels(rowReserve)) / Math.max(1, buttonCount), minWidth, maxWidth);
+    static FlowLayout footerRowByCount(int dialogWidth, boolean compactButtons, int minWidth, int maxWidth, int rowReserve, FooterAction... actions) {
+        int buttonWidth = compactButtons ? 0 : clampUi((dialogWidth - UiFactory.scaledPixels(rowReserve)) / Math.max(1, actions.length), minWidth, maxWidth);
         int availableWidth = Math.max(1, dialogWidth - UiFactory.scaleProfile().padding() * 2);
         if (compactButtons || buttonWidth * actions.length + footerGap() * Math.max(0, actions.length - 1) > availableWidth) {
             return compactFooterRows(dialogWidth, minWidth, actions);
@@ -200,8 +195,12 @@ final class DialogUiUtil {
         return column;
     }
 
+    static int scrollContentHeight(int preferredHeight, int reservedHeight, int minHeight) {
+        return Math.min(scrollHeight(preferredHeight), availableDialogContentHeight(reservedHeight, minHeight));
+    }
+
     static ScrollDialogSizing scrollDialogSizing(int preferredScrollHeight, int reservedHeight, int minContentHeight, int minDialogHeight) {
-        int contentHeight = Math.min(scrollHeight(preferredScrollHeight), availableDialogContentHeight(reservedHeight, minContentHeight));
+        int contentHeight = scrollContentHeight(preferredScrollHeight, reservedHeight, minContentHeight);
         int dialogHeight = dialogHeight(reservedHeight + contentHeight, minDialogHeight);
         return new ScrollDialogSizing(contentHeight, dialogHeight);
     }
@@ -212,7 +211,7 @@ final class DialogUiUtil {
         button.verticalSizing(Sizing.fixed(footerButtonHeight(compactButtons)));
         button.setMessage(action.fullText());
         button.tooltip(List.of(action.fullText()));
-        button.horizontalSizing(Sizing.expand(100 / Math.max(1, columns)));
+        button.horizontalSizing(Sizing.expand(100 / columns));
         return button;
     }
 

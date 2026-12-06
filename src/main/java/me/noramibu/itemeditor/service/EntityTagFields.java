@@ -144,6 +144,10 @@ public final class EntityTagFields {
     }
 
     static boolean apply(ItemEditorState.EntitySpawnDraft draft, CompoundTag target, SpecialDataApplyContext context) {
+        if (draft.entityTagEdits.isEmpty()) {
+            return true;
+        }
+
         Map<String, Field> fields = new LinkedHashMap<>();
         groups(draft.entityId).forEach(group -> group.fields().forEach(field -> fields.put(field.key(), field)));
         boolean valid = true;

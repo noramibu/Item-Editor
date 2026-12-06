@@ -2,7 +2,6 @@ package me.noramibu.itemeditor.ui.panel.specialdata;
 
 import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
-import java.util.Comparator;
 import java.util.List;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
@@ -13,11 +12,7 @@ import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.level.block.DispenserBlock;
-import net.minecraft.world.level.block.HopperBlock;
 
 public final class ContainerSpecialDataSection {
 
@@ -25,7 +20,6 @@ public final class ContainerSpecialDataSection {
         return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.container.title", "container", () -> {}, Field.values());
     }
 
-    private static final int COLUMNS = 9;
     private static final int TEXT_WIDTH_RESERVE = 28;
 
     private ContainerSpecialDataSection() {}
@@ -39,7 +33,7 @@ public final class ContainerSpecialDataSection {
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.container.title"), Component.empty());
         section.id("container");
 
-        int editableSlots = editableSlots(context.originalStack());
+        int editableSlots = ContainerEntryDraftUtil.containerSlotCount(context.originalStack());
         int textWidth = Math.max(1, context.panelWidthHint() - UiFactory.scaledPixels(TEXT_WIDTH_RESERVE));
         section.child(UiFactory.muted(summary(special, editableSlots), textWidth));
         section.child(UiFactory.actionButtonRow(openButton(context)));
@@ -70,41 +64,12 @@ public final class ContainerSpecialDataSection {
 
     private static ButtonComponent resetButton(SpecialDataPanelContext context) {
         return UiFactory.button(Field.RESET.text(), UiFactory.ButtonTextPreset.COMPACT,
-                ignored -> context.mutateRefresh(() -> resetFromOriginal(context.special(), context.originalStack())));
+                ignored -> context.mutateRefresh(() -> context.special().loadContainerContents(context.originalStack().get(DataComponents.CONTAINER))));
     }
 
     private static ButtonComponent clearButton(SpecialDataPanelContext context) {
         return UiFactory.button(Field.CLEAR_ALL.text().copy().withColor(0xFF8A8A), UiFactory.ButtonTextPreset.COMPACT,
                 ignored -> context.mutateRefresh(() -> context.special().containerEntries.clear()));
-    }
-
-    private static void resetFromOriginal(ItemEditorState.SpecialData special, ItemStack originalStack) {
-        special.containerEntries.clear();
-        special.selectedContainerSlot = -1;
-        ItemContainerContents contents = originalStack.get(DataComponents.CONTAINER);
-        if (contents == null) {
-            return;
-        }
-
-        List<ItemStack> stackList = contents.itemCopies().toList();
-        for (int slot = 0; slot < stackList.size(); slot++) {
-            ItemStack stack = stackList.get(slot);
-            if (!stack.isEmpty()) {
-                special.containerEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(slot, stack));
-                if (special.selectedContainerSlot < 0) {
-                    special.selectedContainerSlot = slot;
-                }
-            }
-        }
-        special.containerEntries.sort(Comparator.comparingInt(ContainerEntryDraftUtil::slotOrMax));
-    }
-
-    private static int editableSlots(ItemStack stack) {
-        int slots = 27;
-        if (stack.getItem() instanceof BlockItem blockItem && (blockItem.getBlock() instanceof HopperBlock || blockItem.getBlock() instanceof DispenserBlock)) {
-            slots = 9;
-        }
-        return Math.clamp((int) Math.ceil(slots / (double) COLUMNS), 1, 6) * COLUMNS;
     }
 
     private enum Field implements SpecialDataSearch.Field {

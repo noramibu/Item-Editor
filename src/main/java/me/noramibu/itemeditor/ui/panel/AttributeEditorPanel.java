@@ -215,7 +215,7 @@ public final class AttributeEditorPanel implements EditorPanel {
             if (draft.display.type() == ItemAttributeModifiers.Display.Type.OVERRIDE) {
                 var editor = StyledTextFieldSection.create(screen, RichTextDocument.fromComponent(draft.displayText), Sizing.fill(100), UiFactory.fixed(80), "",
                         StyledTextFieldSection.StylePreset.name(), ItemEditorText.str("display.lore.color_title"),
-                        ItemEditorText.str("display.lore.gradient_title"), "", "", null, null, document -> PanelBindings.mutate(screen, () -> {
+                        ItemEditorText.str("display.lore.gradient_title"), null, document -> PanelBindings.mutate(screen, () -> {
                             draft.displayText = document.toComponent();
                             draft.display = ItemAttributeModifiers.Display.override(draft.displayText);
                         }));
@@ -408,7 +408,8 @@ public final class AttributeEditorPanel implements EditorPanel {
             card.child(UiFactory.bodyLabel(line).maxWidth(PREVIEW_LINE_MAX_WIDTH));
         }
 
-        String attributeId = entry.attribute().unwrapKey().map(key -> key.identifier().toString()).orElse(ItemEditorText.str("attributes.preview.unbound"));
+        String attributeId = entry.attribute().unwrapKey().map(key -> key.identifier().toString())
+                .orElseGet(() -> ItemEditorText.str("attributes.preview.unbound"));
         card.child(UiFactory.muted(
                 ItemEditorText.tr("attributes.preview.source_line", Component.literal(sourceLabel).withStyle(ChatFormatting.AQUA),
                         Component.literal(entry.slot().name()).withStyle(ChatFormatting.AQUA),
@@ -433,14 +434,13 @@ public final class AttributeEditorPanel implements EditorPanel {
     private String generatedModifierId(ItemEditorState.AttributeModifierDraft draft) {
         String attributePath = draft.attributeId == null || draft.attributeId.isBlank() ? "attribute" : draft.attributeId;
         String slotPath = draft.slotGroup == null || draft.slotGroup.isBlank() ? EquipmentSlotGroup.ANY.name() : draft.slotGroup;
-        String path = "attributes/" + this.sanitizeIdentifierPath(attributePath.replace(':', '/')) + "/"
-                + this.sanitizeIdentifierPath(slotPath.toLowerCase(Locale.ROOT));
+        String path = "attributes/" + this.sanitizeIdentifierPath(attributePath.replace(':', '/')) + "/" + this.sanitizeIdentifierPath(slotPath);
         return Identifier.fromNamespaceAndPath(ItemEditorClient.MOD_ID, path).toString();
     }
 
     private String sanitizeIdentifierPath(String value) {
         StringBuilder builder = new StringBuilder();
-        String lower = value == null ? "" : value.toLowerCase(Locale.ROOT);
+        String lower = value.toLowerCase(Locale.ROOT);
         for (int index = 0; index < lower.length(); index++) {
             char character = lower.charAt(index);
             if ((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '_' || character == '-' || character == '.'
@@ -450,7 +450,7 @@ public final class AttributeEditorPanel implements EditorPanel {
                 builder.append('_');
             }
         }
-        return builder.isEmpty() ? "value" : builder.toString();
+        return builder.toString();
     }
 
     static String nextOperation(String operation) {

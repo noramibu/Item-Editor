@@ -1,12 +1,18 @@
 package me.noramibu.itemeditor.util;
 
-import com.mojang.serialization.JsonOps;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
@@ -18,18 +24,20 @@ public final class TextComponentCompactor {
 
     private TextComponentCompactor() {}
 
-    public static Component compactIfSmaller(Component source) {
-        Component optimized = compact(source);
-        return isSmaller(source, optimized) ? optimized : source;
+    static Component smaller(Component source, Component alternative) {
+        var before = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, source).result();
+        var after = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, alternative).result();
+        return before.isPresent() && after.isPresent() && bytes(after.get()) < bytes(before.get()) ? alternative : source;
     }
 
-    private static boolean isSmaller(Component source, Component optimized) {
-        var beforeJson = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, source).result();
-        var afterJson = ComponentSerialization.CODEC.encodeStart(JsonOps.INSTANCE, optimized).result();
-        var beforeNbt = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, source).result();
-        var afterNbt = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, optimized).result();
-        return beforeJson.isPresent() && afterJson.isPresent() && beforeNbt.isPresent() && afterNbt.isPresent()
-                && afterJson.get().toString().length() < beforeJson.get().toString().length() && afterNbt.get().sizeInBytes() <= beforeNbt.get().sizeInBytes();
+    private static int bytes(Tag tag) {
+        var output = new DataOutputStream(OutputStream.nullOutputStream());
+        try {
+            tag.write(output);
+            return output.size();
+        } catch (IOException exception) {
+            return Integer.MAX_VALUE;
+        }
     }
 
     static Component compactGeneratedArt(Component source) {
@@ -47,144 +55,170 @@ public final class TextComponentCompactor {
         }
         if (!changed) return source;
         Component original = compact(source);
-        Component optimized = compact(candidate);
-        return isSmaller(original, optimized) ? candidate : source;
+        return smaller(original, compact(candidate)) == original ? source : candidate;
     }
 
-    public static Component compact(Component component) {
-        return ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, component).result()
-                .flatMap(tag -> ComponentSerialization.CODEC.parse(NbtOps.INSTANCE, compact(tag, new CompoundTag())).result()).orElse(component);
+    public static Component compact(Component source) {
+        var encoded = ComponentSerialization.CODEC.encodeStart(NbtOps.INSTANCE, source).result();
+        if (encoded.isEmpty() || !(encoded.get() instanceof CompoundTag original)) return source;
+        var runs = new ArrayList<Run>();
+        CompoundTag inherited = new CompoundTag();
+        if (!collect(original, inherited, runs)) return source;
+        Tag candidate = runs.isEmpty() ? StringTag.valueOf("") : build(runs, bestRoot(runs, inherited), inherited, true);
+        if (bytes(candidate) >= bytes(original)) return source;
+        return ComponentSerialization.CODEC.parse(NbtOps.INSTANCE, candidate).result().orElse(source);
     }
 
-    private static Tag compact(Tag tag, CompoundTag inherited) {
-        return compact(tag, inherited, true);
-    }
+    private record Run(StringBuilder text, CompoundTag style) {}
 
-    private static Tag compact(Tag tag, CompoundTag inherited, boolean optimizeDefaults) {
-        if (!(tag instanceof CompoundTag node)) return tag;
-        ListTag children = node.getListOrEmpty("extra");
-        if (node.getString("text").filter(String::isEmpty).isPresent() && children.size() > 1) {
-            for (String key : STYLES) {
-                Tag common = children.getFirst() instanceof CompoundTag first ? first.get(key) : null;
-                if (common != null && children.stream().allMatch(child -> child instanceof CompoundTag value && common.equals(value.get(key)))) {
-                    node.put(key, common);
-                }
+    private static boolean collect(Tag tag, CompoundTag inherited, List<Run> runs) {
+        String text;
+        CompoundTag style = inherited;
+        ListTag extra = null;
+        if (tag instanceof StringTag string) {
+            text = string.value();
+        } else if (tag instanceof CompoundTag node && node.get("text") instanceof StringTag literal) {
+            for (String key : node.keySet()) {
+                if (key.equals("text") || key.equals("extra")) continue;
+                if (!STYLES.contains(key)) return false;
+                if (style == inherited) style = inherited.copy();
+                style.put(key, node.get(key));
             }
+            text = literal.value();
+            extra = node.get("extra") instanceof ListTag children ? children : null;
+        } else {
+            return false;
         }
-        CompoundTag effective = inherited.copy();
-        for (String key : STYLES) {
-            Tag value = node.get(key);
-            if (value == null) continue;
-            if (value.equals(inherited.get(key))) node.remove(key);
-            effective.put(key, value);
-        }
-        if (children.isEmpty() && invisibleWhitespace(node, effective)) node.remove("color");
-        ListTag optimized = new ListTag();
-        CompoundTag previous = null;
-        StringBuilder text = new StringBuilder();
-        for (Tag child : groupFonts(children, effective)) {
-            Tag next = compact(child, effective, optimizeDefaults);
-            if (next instanceof CompoundTag literal && literal.contains("text") && !literal.contains("extra")) {
-                if (previous != null && text.length() + literal.getStringOr("text", "").length() <= 16000 && sameStyle(previous, literal)) {
-                    text.append(literal.getStringOr("text", ""));
-                    continue;
-                }
-                if (previous != null) previous.putString("text", text.toString());
-                previous = literal;
-                text.setLength(0);
-                text.append(literal.getStringOr("text", ""));
+        if (text.indexOf('\u00a7') >= 0) return false;
+        if (!text.isEmpty()) {
+            Run last = runs.isEmpty() ? null : runs.getLast();
+            if (last != null && last.style.equals(style) && last.text.length() + (long) text.length() <= 16000
+                    && !(Character.isHighSurrogate(last.text.charAt(last.text.length() - 1)) && Character.isLowSurrogate(text.charAt(0)))) {
+                last.text.append(text);
             } else {
-                if (previous != null) previous.putString("text", text.toString());
-                previous = null;
+                runs.add(new Run(new StringBuilder(text), style));
             }
-            optimized.add(next);
         }
-        if (previous != null) previous.putString("text", text.toString());
-        if (!optimized.isEmpty()) node.put("extra", optimized);
-        else node.remove("extra");
-        if (node.getString("text").filter(String::isEmpty).isPresent() && optimized.size() == 1 && optimized.getFirst() instanceof CompoundTag child) {
-            node.remove("text");
-            node.remove("extra");
-            node.merge(child);
+        if (extra != null) {
+            for (Tag child : extra) {
+                if (!collect(child, style, runs)) return false;
+            }
         }
-        return optimizeDefaults ? optimizeDefaults(node, inherited) : node;
+        return true;
     }
 
-    private static CompoundTag optimizeDefaults(CompoundTag node, CompoundTag inherited) {
-        if (!node.contains("text")) return node;
-        for (String key : List.of("bold", "italic")) {
-            Tag current = node.get(key);
-            if (!(current instanceof ByteTag flag)) continue;
-            ByteTag replacement = ByteTag.valueOf(flag.byteValue() == 0);
-            ListTag children = node.getListOrEmpty("extra");
-            long matches = children.stream().filter(child -> child instanceof CompoundTag value && replacement.equals(value.get(key))).count();
-            if (matches < 2) continue;
-            CompoundTag candidate = node.copy();
-            candidate.put(key, replacement);
-            candidate.putString("text", "");
-            ListTag members = new ListTag();
-            String ownText = node.getStringOr("text", "");
-            if (!ownText.isEmpty()) {
-                CompoundTag own = new CompoundTag();
-                own.putString("text", ownText);
-                own.put(key, current);
-                members.add(own);
-            }
-            for (Tag child : children) {
-                CompoundTag member;
-                if (child instanceof CompoundTag value) {
-                    member = value.copy();
-                } else {
-                    member = new CompoundTag();
-                    member.put("text", child.copy());
+    private static CompoundTag bestRoot(List<Run> runs, CompoundTag inherited) {
+        if (runs.size() == 1) return runs.getFirst().style;
+        Map<CompoundTag, Integer> styles = new LinkedHashMap<>();
+        for (Run run : runs)
+            styles.merge(run.style, 1, Integer::sum);
+
+        Map<String, Map<Tag, Long>> costs = new LinkedHashMap<>();
+        CompoundTag cheapestFields = new CompoundTag();
+        for (String key : STYLES) {
+            Map<Tag, Integer> counts = new LinkedHashMap<>();
+            styles.forEach((style, count) -> counts.merge(style.get(key), count, Integer::sum));
+            Map<Tag, Long> fieldCosts = new HashMap<>();
+            Tag parent = inherited.get(key);
+            Tag best = parent;
+            if (counts.containsKey(null) || (key.equals("font") && counts.size() > 1)) {
+                fieldCosts.put(parent, 0L);
+            } else {
+                counts.putIfAbsent(parent, 0);
+                long min = Long.MAX_VALUE;
+                for (var entry : counts.entrySet()) {
+                    Tag value = entry.getKey();
+                    long fieldSize = value == null ? 0 : 3L + key.length() + bytes(value);
+                    long cost = ((Objects.equals(value, parent) ? 0L : 1L) - entry.getValue()) * fieldSize;
+                    fieldCosts.put(value, cost);
+                    if (cost < min) {
+                        min = cost;
+                        best = value;
+                    }
                 }
-                if (!member.contains(key)) member.put(key, current);
-                members.add(member);
             }
-            candidate.put("extra", members);
-            candidate = (CompoundTag) compact(candidate, inherited, false);
-            if (candidate.sizeInBytes() < node.sizeInBytes()) node = candidate;
+            if (best != null) cheapestFields.put(key, best);
+            costs.put(key, fieldCosts);
         }
-        return node;
-    }
 
-    private static boolean sameStyle(CompoundTag first, CompoundTag second) {
-        return first.size() == second.size() && first.keySet().stream().allMatch(key -> key.equals("text") || Objects.equals(first.get(key), second.get(key)));
-    }
-
-    private static boolean invisibleWhitespace(CompoundTag node, CompoundTag effective) {
-        String font = effective.getStringOr("font", "");
-        if (!font.equals("minecraft:uniform") && !font.equals("minecraft:default")) return false;
-        for (String key : List.of("underlined", "strikethrough", "obfuscated")) {
-            if (!ByteTag.valueOf(false).equals(effective.get(key))) return false;
+        CompoundTag best = cheapestFields;
+        long min = rootCost(best, costs, styles, runs);
+        for (CompoundTag observed : styles.keySet()) {
+            long cost = rootCost(observed, costs, styles, runs);
+            if (cost < min) {
+                best = observed;
+                min = cost;
+            }
         }
-        return node.getString("text").filter(text -> !text.isEmpty()).filter(text -> text.codePoints().allMatch(c -> c == ' ' || c == 0x200c)).isPresent();
+        return best;
     }
 
-    private static ListTag groupFonts(ListTag children, CompoundTag inherited) {
-        ListTag grouped = new ListTag();
-        for (int start = 0; start < children.size();) {
-            Tag first = children.get(start);
-            Tag font = first instanceof CompoundTag node ? node.get("font") : null;
+    private static long rootCost(CompoundTag root, Map<String, Map<Tag, Long>> costs, Map<CompoundTag, Integer> styles, List<Run> runs) {
+        long cost = 0;
+        for (var field : costs.entrySet()) {
+            Long value = field.getValue().get(root.get(field.getKey()));
+            if (value == null) return Long.MAX_VALUE;
+            cost += value;
+        }
+        int plain = styles.getOrDefault(root, 0);
+        if (plain == 0) return cost;
+        boolean first = root.equals(runs.getFirst().style);
+        return cost - (first ? 10 : 0) - (long) (plain - (first ? 1 : 0)) * (plain == runs.size() ? 8 : 4);
+    }
+
+    private static Tag build(List<Run> runs, CompoundTag root, CompoundTag inherited, boolean groupFonts) {
+        CompoundTag node = differences(root, inherited);
+        int start = 0;
+        String own = "";
+        if (root.equals(runs.getFirst().style)) {
+            own = runs.getFirst().text.toString();
+            start++;
+        }
+        if (start == runs.size() && node.isEmpty()) return StringTag.valueOf(own);
+        node.putString("text", own);
+        var extra = new ListTag();
+        while (start < runs.size()) {
+            Tag font = groupFonts ? runs.get(start).style.get("font") : null;
             int end = start + 1;
-            if (font != null && !font.equals(inherited.get("font"))) {
-                while (end < children.size() && children.get(end) instanceof CompoundTag next && font.equals(next.get("font")))
+            if (font != null && !font.equals(root.get("font"))) {
+                while (end < runs.size() && font.equals(runs.get(end).style.get("font")))
                     end++;
             }
-            if (end == start + 1) {
-                grouped.add(first);
-            } else {
-                CompoundTag group = new CompoundTag();
-                group.putString("text", "");
-                group.put("font", font);
-                ListTag members = new ListTag();
-                for (int index = start; index < end; index++)
-                    members.add(children.get(index));
-                group.put("extra", members);
-                grouped.add(group);
+            int offset = extra.size();
+            long flatSize = 0;
+            for (int i = start; i < end; i++) {
+                Run run = runs.get(i);
+                CompoundTag style = differences(run.style, root);
+                Tag leaf;
+                if (style.isEmpty()) {
+                    leaf = StringTag.valueOf(run.text.toString());
+                } else {
+                    style.putString("text", run.text.toString());
+                    leaf = style;
+                }
+                extra.add(leaf);
+                if (end > start + 1) flatSize += bytes(leaf);
+            }
+            if (end > start + 1) {
+                var members = runs.subList(start, end);
+                Tag group = build(members, bestRoot(members, root), root, false);
+                if (bytes(group) < flatSize) {
+                    extra.subList(offset, extra.size()).clear();
+                    extra.add(group);
+                }
             }
             start = end;
         }
-        return grouped;
+        if (!extra.isEmpty()) node.put("extra", extra);
+        return node;
+    }
+
+    private static CompoundTag differences(CompoundTag style, CompoundTag parent) {
+        var delta = new CompoundTag();
+        for (String key : style.keySet()) {
+            Tag value = style.get(key);
+            if (!value.equals(parent.get(key))) delta.put(key, value);
+        }
+        return delta;
     }
 }

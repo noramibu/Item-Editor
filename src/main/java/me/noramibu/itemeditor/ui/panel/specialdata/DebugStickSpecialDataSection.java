@@ -5,13 +5,14 @@ import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.FieldActionLayout;
 import me.noramibu.itemeditor.ui.component.UiFactory;
+import me.noramibu.itemeditor.util.BlockStateField;
 import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
@@ -22,7 +23,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.properties.Property;
 
 public final class DebugStickSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
@@ -80,37 +80,30 @@ public final class DebugStickSpecialDataSection {
 
         entry.child(OrderedListControls.actionRow(context, special.debugStickStates, index, ItemEditorState.DebugStickStateDraft::copy));
 
-        FlowLayout row = usesStackedRows(context) ? UiFactory.column() : UiFactory.row();
+        boolean stacked = usesStackedRows(context);
+        FlowLayout row = stacked ? UiFactory.column() : UiFactory.row();
         row.gap(ROW_GAP);
-        UIComponent block = blockField(context, draft, blockIds);
-        UIComponent property = propertyField(context, draft);
-        if (usesStackedRows(context)) {
-            row.child(block.horizontalSizing(Sizing.fill(100)));
-            row.child(property.horizontalSizing(Sizing.fill(100)));
-        } else {
-            row.child(block.horizontalSizing(Sizing.expand(50)));
-            row.child(property.horizontalSizing(Sizing.expand(50)));
-        }
+        Sizing fieldWidth = stacked ? Sizing.fill(100) : Sizing.expand(50);
+        row.child(blockField(context, draft, blockIds).horizontalSizing(fieldWidth));
+        row.child(propertyField(context, draft).horizontalSizing(fieldWidth));
         entry.child(row);
         return entry;
     }
 
     private static UIComponent blockField(SpecialDataPanelContext context, ItemEditorState.DebugStickStateDraft draft, List<String> blockIds) {
-        var input = UiFactory.textBox(draft.blockId, text -> context.mutate(() -> {
-            draft.blockId = IdFieldNormalizer.normalize(text);
-            if (!propertyNames(context, draft.blockId).contains(draft.propertyName)) {
+        Consumer<String> setBlock = id -> {
+            draft.blockId = id;
+            Block block = resolveBlock(context, id);
+            if (block == null || draft.propertyName == null || block.getStateDefinition().getProperty(draft.propertyName) == null) {
                 draft.propertyName = "";
             }
-        }));
-        ButtonComponent button = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD,
-                anchor -> context.openSearchablePicker(EntryField.BLOCK.text().getString(), "", blockIds, id -> id, id -> context.mutateRefresh(() -> {
-                    draft.blockId = id;
-                    if (!propertyNames(context, id).contains(draft.propertyName)) {
-                        draft.propertyName = "";
-                    }
-                })));
-        button.horizontalSizing(Sizing.fixed(buttonWidth(context)));
-        FlowLayout row = new FieldActionLayout(input, button, 100, buttonWidth(context));
+        };
+        var input = UiFactory.textBox(draft.blockId, text -> context.mutate(() -> setBlock.accept(IdFieldNormalizer.normalize(text))));
+        ButtonComponent button = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD, anchor -> context
+                .openSearchablePicker(EntryField.BLOCK.text().getString(), "", blockIds, id -> id, id -> context.mutateRefresh(() -> setBlock.accept(id))));
+        int width = buttonWidth(context);
+        button.horizontalSizing(Sizing.fixed(width));
+        FlowLayout row = new FieldActionLayout(input, button, 100, width);
         return UiFactory.field(EntryField.BLOCK.text(), Component.empty(), row);
     }
 
@@ -118,10 +111,12 @@ public final class DebugStickSpecialDataSection {
         var input = UiFactory.textBox(draft.propertyName, context.bindText(value -> draft.propertyName = value == null ? "" : value.trim()));
         ButtonComponent button = UiFactory.button(ItemEditorText.tr("common.pick"), UiFactory.ButtonTextPreset.STANDARD,
                 anchor -> context.openClearableDropdown(anchor, ItemEditorText.tr("common.none"), () -> context.mutateRefresh(() -> draft.propertyName = ""),
-                        propertyNames(context, draft.blockId), value -> value, value -> context.mutateRefresh(() -> draft.propertyName = value)));
+                        BlockStateField.namesForBlock(resolveBlock(context, draft.blockId)), value -> value,
+                        value -> context.mutateRefresh(() -> draft.propertyName = value)));
         button.active(draft.blockId != null && !draft.blockId.isBlank());
-        button.horizontalSizing(Sizing.fixed(buttonWidth(context)));
-        FlowLayout row = new FieldActionLayout(input, button, 100, buttonWidth(context));
+        int width = buttonWidth(context);
+        button.horizontalSizing(Sizing.fixed(width));
+        FlowLayout row = new FieldActionLayout(input, button, 100, width);
         return UiFactory.field(EntryField.PROPERTY.text(), Component.empty(), row);
     }
 
@@ -136,19 +131,16 @@ public final class DebugStickSpecialDataSection {
     }
 
     private static List<String> blockIdsWithProperties(SpecialDataPanelContext context) {
-        return context.registryIds(Registries.BLOCK).stream().filter(id -> !propertyNames(context, id).isEmpty()).toList();
+        Registry<Block> registry = context.screen().session().registryAccess().lookupOrThrow(Registries.BLOCK);
+        return registry.entrySet().stream().filter(entry -> !entry.getValue().getStateDefinition().getProperties().isEmpty())
+                .map(entry -> entry.getKey().identifier().toString()).sorted().toList();
     }
 
-    private static List<String> propertyNames(SpecialDataPanelContext context, String blockId) {
-        if (blockId == null || blockId.isBlank()) {
-            return List.of();
-        }
+    private static Block resolveBlock(SpecialDataPanelContext context, String blockId) {
+        if (blockId == null || blockId.isBlank()) return null;
         Registry<Block> registry = context.screen().session().registryAccess().lookupOrThrow(Registries.BLOCK);
         Holder<Block> block = RegistryUtil.resolveHolder(registry, blockId);
-        if (block == null) {
-            return List.of();
-        }
-        return block.value().defaultBlockState().getProperties().stream().map(Property::getName).sorted(Comparator.naturalOrder()).toList();
+        return block == null ? null : block.value();
     }
 
     private static int buttonWidth(SpecialDataPanelContext context) {

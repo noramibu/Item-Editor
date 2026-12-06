@@ -1,6 +1,7 @@
 package me.noramibu.itemeditor.util;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import net.minecraft.core.component.DataComponents;
@@ -23,10 +24,13 @@ public final class MachineDataFields {
 
     public record Machine(BlockEntityType<?> type, String titleKey, List<Field> fields) {}
 
+    private static final Set<String> COOKING_PATHS = Set.of("furnace", "smoker", "blast_furnace");
     private static final List<Field> COOKING = List.of(field("cooking_time_spent", false), field("cooking_total_time", false),
             field("lit_time_remaining", false), field("lit_total_time", false), field("speed_multiplier", true));
     private static final List<Field> BREWING = List.of(field("BrewTime", false), field("Fuel", false), field("total_brew_time", false),
             field("total_fuel", false), field("speed_multiplier", true));
+
+    private static final List<Field> ALL_FIELDS = Stream.concat(COOKING.stream(), BREWING.stream()).distinct().toList();
 
     private MachineDataFields() {}
 
@@ -35,7 +39,7 @@ public final class MachineDataFields {
     }
 
     public static List<Field> all() {
-        return Stream.concat(COOKING.stream(), BREWING.stream()).distinct().toList();
+        return ALL_FIELDS;
     }
 
     public static Machine machine(ItemStack stack) {
@@ -51,15 +55,16 @@ public final class MachineDataFields {
         }
         if (id == null || !id.getNamespace().equals("minecraft")) return null;
         boolean brewing = id.getPath().equals("brewing_stand");
-        if (!brewing && !List.of("furnace", "smoker", "blast_furnace").contains(id.getPath())) return null;
+        if (!brewing && !COOKING_PATHS.contains(id.getPath())) return null;
         return new Machine(BuiltInRegistries.BLOCK_ENTITY_TYPE.getValue(id), brewing ? "special.machine.brewing_title" : "special.machine.cooking_title",
                 brewing ? BREWING : COOKING);
     }
 
     public static void read(ItemStack stack, ItemEditorState.SpecialData state) {
-        Machine machine = machine(stack);
         var data = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        if (machine == null || data == null) return;
+        if (data == null) return;
+        Machine machine = machine(stack);
+        if (machine == null) return;
         var tag = data.copyTagWithoutId();
         for (Field field : machine.fields()) {
             var value = tag.get(field.tag());

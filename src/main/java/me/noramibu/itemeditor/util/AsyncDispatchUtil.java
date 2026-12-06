@@ -7,6 +7,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
@@ -32,17 +33,31 @@ public final class AsyncDispatchUtil {
     }
 
     public static <T> void deliverIfLatest(CompletableFuture<T> future, AtomicLong requestVersion, long requestId, Consumer<T> onResult) {
+        future.thenAccept(result -> dispatchIfLatest(requestVersion, requestId, () -> true, () -> onResult.accept(result)));
+    }
+
+    static <T> void enqueueIfLatest(CompletableFuture<T> future, AtomicLong requestVersion, long requestId, BooleanSupplier canDeliver, Consumer<T> onResult) {
         future.thenAccept(result -> {
-            if (requestId != requestVersion.get()) {
-                return;
+            if (result != null && requestId == requestVersion.get()) {
+                dispatchIfLatest(Minecraft.getInstance()::schedule, requestVersion, requestId, canDeliver, () -> onResult.accept(result));
             }
-            Minecraft minecraft = Minecraft.getInstance();
-            minecraft.execute(() -> {
-                if (requestId != requestVersion.get()) {
-                    return;
-                }
-                onResult.accept(result);
-            });
+        });
+    }
+
+    public static void dispatchIfLatest(AtomicLong requestVersion, long requestId, BooleanSupplier canDeliver, Runnable delivery) {
+        if (requestId == requestVersion.get()) {
+            dispatchIfLatest(Minecraft.getInstance(), requestVersion, requestId, canDeliver, delivery);
+        }
+    }
+
+    static void dispatchIfLatest(Executor executor, AtomicLong requestVersion, long requestId, BooleanSupplier canDeliver, Runnable delivery) {
+        if (requestId != requestVersion.get()) {
+            return;
+        }
+        executor.execute(() -> {
+            if (requestId == requestVersion.get() && canDeliver.getAsBoolean()) {
+                delivery.run();
+            }
         });
     }
 

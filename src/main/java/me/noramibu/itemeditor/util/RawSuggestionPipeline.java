@@ -27,71 +27,67 @@ final class RawSuggestionPipeline {
 
     static List<RawAutocompleteUtil.Suggestion> limit(Collection<RawAutocompleteUtil.Suggestion> source, String text, int replaceStart, int replaceEnd,
             RegistryAccess registryAccess, EnumSet<RawValueMode> expectedModes, RawSlotType slotType) {
-        if (source == null || source.isEmpty()) {
+        if (source.isEmpty()) {
             return List.of();
         }
 
         Comparator<RawAutocompleteUtil.Suggestion> baseComparator = RawSuggestionBuilder.QUALITY_COMPARATOR;
         List<RawAutocompleteUtil.Suggestion> preliminary = source.stream().sorted(baseComparator).limit(PARSE_FILTER_CANDIDATE_LIMIT).toList();
 
-        List<ParseFilteredSuggestion> accepted = canParseFilter(text, registryAccess)
-                ? parseErrorGuidedFilter(preliminary, text, replaceStart, replaceEnd, registryAccess, baseComparator)
+        List<ParseFilteredSuggestion> accepted = registryAccess != null && text.length() <= PARSE_FILTER_MAX_TEXT_LENGTH
+                ? parseErrorGuidedFilter(preliminary, text, replaceStart, replaceEnd, registryAccess)
                 : unfiltered(preliminary);
-        if (accepted.isEmpty() && !preliminary.isEmpty()) {
+        if (accepted.isEmpty()) {
             accepted = unfiltered(preliminary);
         }
 
         return rank(accepted, text, replaceStart, expectedModes, slotType, baseComparator).stream().limit(MAX_RESULTS).toList();
     }
 
-    private static boolean canParseFilter(String text, RegistryAccess registryAccess) {
-        return registryAccess != null && text != null && text.length() <= PARSE_FILTER_MAX_TEXT_LENGTH;
-    }
-
     private static List<ParseFilteredSuggestion> unfiltered(List<RawAutocompleteUtil.Suggestion> suggestions) {
-        return suggestions.stream().map(candidate -> new ParseFilteredSuggestion(candidate, 2, Integer.MAX_VALUE)).toList();
+        return suggestions.stream().map(candidate -> new ParseFilteredSuggestion(candidate, 2)).toList();
     }
 
     private static List<ParseFilteredSuggestion> parseErrorGuidedFilter(List<RawAutocompleteUtil.Suggestion> candidates, String text, int replaceStart,
-            int replaceEnd, RegistryAccess registryAccess, Comparator<RawAutocompleteUtil.Suggestion> baseComparator) {
-        if (candidates == null || candidates.isEmpty()) {
-            return List.of();
-        }
-
+            int replaceEnd, RegistryAccess registryAccess) {
         int safeStart = Math.clamp(replaceStart, 0, text.length());
         int safeEnd = Math.clamp(replaceEnd, safeStart, text.length());
         int baselineCursor = parseErrorCursor(text, RawItemDataUtil.parse(text, registryAccess));
         String prefix = text.substring(0, safeStart);
         String suffix = text.substring(safeEnd);
+        boolean blankSuffix = suffix.isBlank();
+        boolean suffixStartsWithColon = RawTextScan.hasFollowingColon(suffix, 0);
 
         List<ParseFilteredSuggestion> accepted = new ArrayList<>();
         for (RawAutocompleteUtil.Suggestion candidate : candidates) {
-            ParseFilteredSuggestion parsed = parseCandidate(candidate, prefix, suffix, safeStart, registryAccess, baselineCursor);
+            ParseFilteredSuggestion parsed = parseCandidate(candidate, prefix, suffix, blankSuffix, suffixStartsWithColon, safeStart, registryAccess,
+                    baselineCursor);
             if (parsed != null) {
                 accepted.add(parsed);
             }
         }
 
-        accepted.sort(Comparator.comparingInt(ParseFilteredSuggestion::parseRank).thenComparingInt(ParseFilteredSuggestion::distanceToTarget)
-                .thenComparing(ParseFilteredSuggestion::suggestion, baseComparator));
         return accepted;
     }
 
-    private static ParseFilteredSuggestion parseCandidate(RawAutocompleteUtil.Suggestion candidate, String prefix, String suffix, int safeStart,
-            RegistryAccess registryAccess, int baselineCursor) {
+    private static ParseFilteredSuggestion parseCandidate(RawAutocompleteUtil.Suggestion candidate, String prefix, String suffix, boolean blankSuffix,
+            boolean suffixStartsWithColon, int safeStart, RegistryAccess registryAccess, int baselineCursor) {
         if (candidate.source() == RawAutocompleteUtil.SuggestionSource.REGISTRY && "registry map key".equals(candidate.reason())) {
-            return new ParseFilteredSuggestion(candidate, 2, Integer.MAX_VALUE);
+            return new ParseFilteredSuggestion(candidate, 2);
         }
 
-        ParseFilteredSuggestion bestError = null;
-        for (String insert : validationInserts(candidate, suffix)) {
+        boolean recoverableError = false;
+        for (String insert : validationInserts(candidate, suffixStartsWithColon)) {
             String candidateText = prefix + insert + suffix;
             RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(candidateText, registryAccess);
             if (parsed.success()) {
-                return new ParseFilteredSuggestion(candidate, 0, 0);
+                return new ParseFilteredSuggestion(candidate, 0);
             }
-            if (suffix.isBlank() && RawItemDataUtil.parse(candidateText + RawAutocompleteUtil.closingSuffix(candidateText), registryAccess).success()) {
-                return new ParseFilteredSuggestion(candidate, 1, 0);
+            if (blankSuffix) {
+                String closingSuffix = RawAutocompleteUtil.closingSuffix(candidateText);
+                if (!closingSuffix.isEmpty() && RawItemDataUtil.parse(candidateText + closingSuffix, registryAccess).success()) {
+                    return new ParseFilteredSuggestion(candidate, 1);
+                }
             }
 
             int errorCursor = parseErrorCursor(candidateText, parsed);
@@ -100,17 +96,21 @@ final class RawSuggestionPipeline {
             }
 
             int distanceToCaret = Math.abs(errorCursor - (safeStart + insert.length()));
-            boolean nearCaret = distanceToCaret <= PARSE_FILTER_NEAR_CARET_WINDOW;
-            boolean movedForward = baselineCursor < 0 ? nearCaret : errorCursor > baselineCursor;
-            if (movedForward && nearCaret && (bestError == null || distanceToCaret < bestError.distanceToTarget())) {
-                bestError = new ParseFilteredSuggestion(candidate, 1, distanceToCaret);
+            if (distanceToCaret <= PARSE_FILTER_NEAR_CARET_WINDOW && (baselineCursor < 0 || errorCursor > baselineCursor)) {
+                recoverableError = true;
             }
         }
-        return bestError;
+        if (recoverableError) {
+            return new ParseFilteredSuggestion(candidate, 1);
+        }
+        if (RawSuggestionSources.KNOWN_FIELD.equals(candidate.reason())) {
+            return new ParseFilteredSuggestion(candidate, 2);
+        }
+        return null;
     }
 
-    private static List<String> validationInserts(RawAutocompleteUtil.Suggestion candidate, String suffix) {
-        if (candidate.kind() != RawAutocompleteUtil.SuggestionKind.KEY || RawAutocompleteUtil.suffixStartsWithColon(suffix, 0)) {
+    private static List<String> validationInserts(RawAutocompleteUtil.Suggestion candidate, boolean suffixStartsWithColon) {
+        if (candidate.kind() != RawAutocompleteUtil.SuggestionKind.KEY || suffixStartsWithColon) {
             return List.of(candidate.insertText());
         }
 
@@ -142,17 +142,12 @@ final class RawSuggestionPipeline {
     }
 
     private static int parseErrorCursor(String text, RawItemDataUtil.ParseResult parsed) {
-        if (parsed == null || parsed.success() || !parsed.hasPosition()) {
-            return -1;
-        }
-        return cursorFromLineColumn(text, parsed.line(), parsed.column());
-    }
-
-    private static int cursorFromLineColumn(String text, int line, int column) {
-        if (text == null || line <= 0 || column <= 0) {
+        if (parsed.success() || !parsed.hasPosition()) {
             return -1;
         }
 
+        int line = parsed.line();
+        int column = parsed.column();
         int currentLine = 1;
         int currentColumn = 1;
         for (int index = 0; index <= text.length(); index++) {
@@ -174,21 +169,22 @@ final class RawSuggestionPipeline {
 
     private static List<RawAutocompleteUtil.Suggestion> rank(List<ParseFilteredSuggestion> candidates, String text, int replaceStart,
             EnumSet<RawValueMode> expectedModes, RawSlotType slotType, Comparator<RawAutocompleteUtil.Suggestion> fallbackComparator) {
-        if (candidates == null || candidates.isEmpty()) {
-            return List.of();
+        if (candidates.size() < 2) {
+            return candidates.stream().map(ParseFilteredSuggestion::suggestion).toList();
         }
-
+        int safeStart = text == null ? 0 : Math.clamp(replaceStart, 0, text.length());
+        String recentText = safeStart == 0 || text.isBlank() ? "" : text.substring(0, safeStart).toLowerCase(Locale.ROOT);
         return candidates.stream()
-                .sorted(Comparator.comparingInt((ParseFilteredSuggestion candidate) -> weightedScore(candidate, text, replaceStart, expectedModes, slotType))
-                        .reversed().thenComparing(ParseFilteredSuggestion::suggestion, fallbackComparator))
-                .map(ParseFilteredSuggestion::suggestion).toList();
+                .map(candidate -> new RankedSuggestion(candidate.suggestion(), weightedScore(candidate, recentText, safeStart, expectedModes, slotType)))
+                .sorted(Comparator.comparingInt(RankedSuggestion::score).reversed().thenComparing(RankedSuggestion::suggestion, fallbackComparator))
+                .map(RankedSuggestion::suggestion).toList();
     }
 
-    private static int weightedScore(ParseFilteredSuggestion candidate, String text, int replaceStart, EnumSet<RawValueMode> expectedModes,
+    private static int weightedScore(ParseFilteredSuggestion candidate, String recentText, int safeStart, EnumSet<RawValueMode> expectedModes,
             RawSlotType slotType) {
         RawAutocompleteUtil.Suggestion suggestion = candidate.suggestion();
         return (typeMatchScore(suggestion, expectedModes, slotType) * WEIGHT_TYPE_MATCH) + (parserScore(candidate) * WEIGHT_PARSER)
-                + (Math.max(0, 4 - suggestion.matchRank()) * WEIGHT_PREFIX) + (recencyScore(text, replaceStart, suggestion) * WEIGHT_RECENCY)
+                + (Math.max(0, 4 - suggestion.matchRank()) * WEIGHT_PREFIX) + (recencyScore(recentText, safeStart, suggestion) * WEIGHT_RECENCY)
                 + (Math.max(0, 5 - suggestion.contextRank()) * WEIGHT_CONTEXT) + (Math.max(0, 8 - suggestion.source().rank()) * WEIGHT_SOURCE)
                 + (suggestion.confidence() * WEIGHT_CONFIDENCE);
     }
@@ -230,19 +226,17 @@ final class RawSuggestionPipeline {
         return insert != null && insert.contains(suggestion.label()) && insert.contains(": ");
     }
 
-    private static int recencyScore(String text, int replaceStart, RawAutocompleteUtil.Suggestion suggestion) {
-        if (text == null || text.isBlank()) {
+    private static int recencyScore(String recentText, int safeStart, RawAutocompleteUtil.Suggestion suggestion) {
+        if (recentText.isEmpty()) {
             return 0;
         }
 
-        int safeStart = Math.clamp(replaceStart, 0, text.length());
-        String haystack = text.substring(0, safeStart).toLowerCase(Locale.ROOT);
         String needle = (suggestion.label() == null || suggestion.label().isBlank() ? suggestion.insertText() : suggestion.label()).toLowerCase(Locale.ROOT);
         if (needle.isBlank()) {
             return 0;
         }
 
-        int index = haystack.lastIndexOf(needle);
+        int index = recentText.lastIndexOf(needle);
         if (index < 0) {
             return 0;
         }
@@ -260,5 +254,7 @@ final class RawSuggestionPipeline {
         return 1;
     }
 
-    private record ParseFilteredSuggestion(RawAutocompleteUtil.Suggestion suggestion, int parseRank, int distanceToTarget) {}
+    private record ParseFilteredSuggestion(RawAutocompleteUtil.Suggestion suggestion, int parseRank) {}
+
+    private record RankedSuggestion(RawAutocompleteUtil.Suggestion suggestion, int score) {}
 }

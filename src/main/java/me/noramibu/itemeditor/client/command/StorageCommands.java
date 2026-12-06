@@ -5,7 +5,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import me.noramibu.itemeditor.storage.StorageSortMode;
 import me.noramibu.itemeditor.storage.search.StorageSearchAutocompleteUtil;
@@ -20,10 +19,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.commands.SharedSuggestionProvider;
 
 public final class StorageCommands {
-
-    private static final String[] SEARCH_QUERY_SUGGESTIONS = {"item:\"minecraft:*_shulker_*\"", "item:\"minecraft:stone\"", "name:\"\"", "lore:\"\"",
-            "amount:64", "a:>=16", "amount:1-32", "size:>=128", "size:256-2048", "before:30m", "before:24h", "before:7d", "after:30m", "after:24h", "after:7d"};
-    private static final List<String> SORT_MODE_SUGGESTIONS = List.of("regular", "saved", "name", "amount", "size");
 
     private StorageCommands() {}
 
@@ -44,7 +39,7 @@ public final class StorageCommands {
                         .then(ClientCommands.argument("query", StringArgumentType.greedyString()).suggests(StorageCommands::suggestSearchQuery)
                                 .executes(context -> openStorage(context, 1, StringArgumentType.getString(context, "query"), StorageSortMode.REGULAR))))
                 .then(ClientCommands.literal("sort").then(ClientCommands.argument("mode", StringArgumentType.word())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(SORT_MODE_SUGGESTIONS, builder)).executes(context -> {
+                        .suggests((context, builder) -> SharedSuggestionProvider.suggest(StorageSortMode.commandSuggestions(), builder)).executes(context -> {
                             String modeToken = StringArgumentType.getString(context, "mode");
                             StorageSortMode sortMode = StorageSortMode.fromCommandToken(modeToken);
                             if (sortMode == null) {
@@ -62,8 +57,7 @@ public final class StorageCommands {
             context.getSource().sendError(ItemEditorText.tr("storage.command.no_world").copy().withStyle(ChatFormatting.RED));
             return 0;
         }
-        int safePage = Math.max(1, page);
-        minecraft.execute(() -> minecraft.setScreenAndShow(new StorageScreen(safePage, query, sortMode)));
+        minecraft.execute(() -> minecraft.setScreenAndShow(new StorageScreen(page, query, sortMode)));
         return 1;
     }
 
@@ -78,7 +72,10 @@ public final class StorageCommands {
     }
 
     private static CompletableFuture<Suggestions> suggestSearchQuery(CommandContext<FabricClientCommandSource> ignoredContext, SuggestionsBuilder builder) {
-        var completion = StorageSearchAutocompleteUtil.complete(builder.getRemaining(), SEARCH_QUERY_SUGGESTIONS);
-        return SharedSuggestionProvider.suggest(completion.withBase(), builder);
+        String query = builder.getRemaining();
+        var completion = StorageSearchAutocompleteUtil.complete(query, query.length());
+        var token = builder.createOffset(builder.getStart() + completion.start());
+        completion.suggestions().forEach(token::suggest);
+        return token.buildFuture();
     }
 }

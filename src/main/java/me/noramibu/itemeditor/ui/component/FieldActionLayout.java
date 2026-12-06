@@ -16,8 +16,8 @@ public final class FieldActionLayout extends FlowLayout {
         super(Sizing.fill(100), Sizing.content(), Algorithm.HORIZONTAL);
         this.field = field;
         this.actions = actions;
-        this.minimumFieldWidth = Math.max(1, minimumFieldWidth);
-        this.preferredActionWidth = Math.max(1, preferredActionWidth);
+        this.minimumFieldWidth = minimumFieldWidth;
+        this.preferredActionWidth = preferredActionWidth;
         gap(Math.max(1, UiFactory.scaleProfile().tightSpacing()));
         verticalAlignment(VerticalAlignment.CENTER);
         allowOverflow(false);

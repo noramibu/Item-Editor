@@ -13,62 +13,36 @@ public final class ItemEditorFieldReset {
             return !Objects.equals(read.apply(state), read.apply(original));
         }
 
-        void restore(ItemEditorState state, ItemEditorState original) {
-            write.accept(state, read.apply(original));
+        boolean restore(ItemEditorState state, ItemEditorState original) {
+            T currentValue = read.apply(state);
+            T originalValue = read.apply(original);
+            if (Objects.equals(currentValue, originalValue)) return false;
+            write.accept(state, originalValue);
+            return true;
         }
     }
 
-    private static final Map<String, Binding<String>> VARIANTS = Map.ofEntries(
-            textField("special.entity_variant.axolotl_variant", state -> state.special.bucketAxolotlVariant,
-                    (state, value) -> state.special.bucketAxolotlVariant = value),
-            textField("special.entity_variant.cat_variant", state -> state.special.entityCatVariant, (state, value) -> state.special.entityCatVariant = value),
-            textField("special.entity_variant.cat_sound_variant", state -> state.special.entityCatSoundVariant,
-                    (state, value) -> state.special.entityCatSoundVariant = value),
-            textField("special.entity_variant.cat_collar", state -> state.special.entityCatCollar, (state, value) -> state.special.entityCatCollar = value),
-            textField("special.entity_variant.chicken_variant", state -> state.special.entityChickenVariant,
-                    (state, value) -> state.special.entityChickenVariant = value),
-            textField("special.entity_variant.chicken_sound_variant", state -> state.special.entityChickenSoundVariant,
-                    (state, value) -> state.special.entityChickenSoundVariant = value),
-            textField("special.entity_variant.cow_variant", state -> state.special.entityCowVariant, (state, value) -> state.special.entityCowVariant = value),
-            textField("special.entity_variant.cow_sound_variant", state -> state.special.entityCowSoundVariant,
-                    (state, value) -> state.special.entityCowSoundVariant = value),
-            textField("special.entity_variant.fox_variant", state -> state.special.entityFoxVariant, (state, value) -> state.special.entityFoxVariant = value),
-            textField("special.entity_variant.frog_variant", state -> state.special.entityFrogVariant,
-                    (state, value) -> state.special.entityFrogVariant = value),
-            textField("special.entity_variant.horse_variant", state -> state.special.entityHorseVariant,
-                    (state, value) -> state.special.entityHorseVariant = value),
-            textField("special.entity_variant.llama_variant", state -> state.special.entityLlamaVariant,
-                    (state, value) -> state.special.entityLlamaVariant = value),
-            textField("special.entity_variant.mooshroom_variant", state -> state.special.entityMooshroomVariant,
-                    (state, value) -> state.special.entityMooshroomVariant = value),
-            textField("special.entity_variant.painting_variant", state -> state.special.paintingVariantId,
-                    (state, value) -> state.special.paintingVariantId = value),
-            textField("special.entity_variant.parrot_variant", state -> state.special.entityParrotVariant,
-                    (state, value) -> state.special.entityParrotVariant = value),
-            textField("special.entity_variant.pig_variant", state -> state.special.entityPigVariant, (state, value) -> state.special.entityPigVariant = value),
-            textField("special.entity_variant.pig_sound_variant", state -> state.special.entityPigSoundVariant,
-                    (state, value) -> state.special.entityPigSoundVariant = value),
-            textField("special.entity_variant.rabbit_variant", state -> state.special.entityRabbitVariant,
-                    (state, value) -> state.special.entityRabbitVariant = value),
-            textField("special.entity_variant.salmon_size", state -> state.special.bucketSalmonSize, (state, value) -> state.special.bucketSalmonSize = value),
-            textField("special.entity_variant.sheep_color", state -> state.special.entitySheepColor, (state, value) -> state.special.entitySheepColor = value),
-            textField("special.entity_variant.shulker_color", state -> state.special.entityShulkerColor,
-                    (state, value) -> state.special.entityShulkerColor = value),
-            textField("special.entity_variant.tropical_pattern", state -> state.special.bucketTropicalPattern,
-                    (state, value) -> state.special.bucketTropicalPattern = value),
-            textField("special.entity_variant.tropical_base_color", state -> state.special.bucketTropicalBaseColor,
-                    (state, value) -> state.special.bucketTropicalBaseColor = value),
-            textField("special.entity_variant.tropical_pattern_color", state -> state.special.bucketTropicalPatternColor,
-                    (state, value) -> state.special.bucketTropicalPatternColor = value),
-            textField("special.entity_variant.villager_variant", state -> state.special.entityVillagerVariant,
-                    (state, value) -> state.special.entityVillagerVariant = value),
-            textField("special.entity_variant.wolf_variant", state -> state.special.entityWolfVariant,
-                    (state, value) -> state.special.entityWolfVariant = value),
-            textField("special.entity_variant.wolf_sound_variant", state -> state.special.entityWolfSoundVariant,
-                    (state, value) -> state.special.entityWolfSoundVariant = value),
-            textField("special.entity_variant.wolf_collar", state -> state.special.entityWolfCollar, (state, value) -> state.special.entityWolfCollar = value),
-            textField("special.entity_variant.zombie_nautilus_variant", state -> state.special.entityZombieNautilusVariant,
-                    (state, value) -> state.special.entityZombieNautilusVariant = value));
+    private static final Map<String, Binding<String>> VARIANTS = variants();
+
+    private static Map<String, Binding<String>> variants() {
+        Map<String, Binding<String>> bindings = new HashMap<>(Map.ofEntries(
+                textField("special.entity_variant.axolotl_variant", state -> state.special.bucketAxolotlVariant,
+                        (state, value) -> state.special.bucketAxolotlVariant = value),
+                textField("special.entity_variant.painting_variant", state -> state.special.paintingVariantId,
+                        (state, value) -> state.special.paintingVariantId = value),
+                textField("special.entity_variant.salmon_size", state -> state.special.bucketSalmonSize,
+                        (state, value) -> state.special.bucketSalmonSize = value),
+                textField("special.entity_variant.tropical_pattern", state -> state.special.bucketTropicalPattern,
+                        (state, value) -> state.special.bucketTropicalPattern = value),
+                textField("special.entity_variant.tropical_base_color", state -> state.special.bucketTropicalBaseColor,
+                        (state, value) -> state.special.bucketTropicalBaseColor = value),
+                textField("special.entity_variant.tropical_pattern_color", state -> state.special.bucketTropicalPatternColor,
+                        (state, value) -> state.special.bucketTropicalPatternColor = value)));
+        for (EntityVariantFields.Field<?> field : EntityVariantFields.ALL) {
+            bindings.put("itemeditor." + field.key(), field.binding());
+        }
+        return Map.copyOf(bindings);
+    }
 
     public static Binding<String> variant(String name) {
         return Objects.requireNonNull(VARIANTS.get("itemeditor.special.entity_variant." + name), name);
@@ -78,7 +52,7 @@ public final class ItemEditorFieldReset {
         return Map.entry("itemeditor." + key, new Binding<>(read, write));
     }
 
-    private static final Map<String, Binding<String>> TEXT_FIELDS = machineTextFields(Map.ofEntries(
+    private static final Map<String, Binding<String>> TEXT_FIELDS = textFields(Map.ofEntries(
             textField("special.item_frame.invulnerable_time", state -> state.special.itemFrameInvulnerableTime,
                     (state, value) -> state.special.itemFrameInvulnerableTime = value),
             textField("special.bucket.invulnerable_time", state -> state.special.bucketInvulnerableTime,
@@ -196,14 +170,8 @@ public final class ItemEditorFieldReset {
             textField("special.spawner.required_player_range", state -> state.special.spawnerRequiredPlayerRange,
                     (state, value) -> state.special.spawnerRequiredPlayerRange = value),
             textField("special.spawner.spawn_range", state -> state.special.spawnerSpawnRange, (state, value) -> state.special.spawnerSpawnRange = value),
-            textField("special.advanced.food.nutrition", state -> state.special.foodNutrition, (state, value) -> state.special.foodNutrition = value),
-            textField("special.advanced.food.saturation", state -> state.special.foodSaturation, (state, value) -> state.special.foodSaturation = value),
-            textField("special.advanced.consumable.consume_seconds", state -> state.special.consumableConsumeSeconds,
-                    (state, value) -> state.special.consumableConsumeSeconds = value),
             textField("special.advanced.use_effects.speed_multiplier", state -> state.special.useEffectsSpeedMultiplier,
                     (state, value) -> state.special.useEffectsSpeedMultiplier = value),
-            textField("special.advanced.use_cooldown.seconds", state -> state.special.useCooldownSeconds,
-                    (state, value) -> state.special.useCooldownSeconds = value),
             textField("special.advanced.use_cooldown.group", state -> state.special.useCooldownGroup, (state, value) -> state.special.useCooldownGroup = value),
             textField("special.advanced.component_tweaks.note_block_sound", state -> state.special.noteBlockSoundId,
                     (state, value) -> state.special.noteBlockSoundId = value),
@@ -272,8 +240,11 @@ public final class ItemEditorFieldReset {
                     (state, value) -> state.special.tooltipStyleId = value),
             textField("special.advanced.component_tweaks.jukebox_playable", state -> state.special.jukeboxSongId,
                     (state, value) -> state.special.jukeboxSongId = value)));
-    private static Map<String, Binding<String>> machineTextFields(Map<String, Binding<String>> base) {
+    private static Map<String, Binding<String>> textFields(Map<String, Binding<String>> base) {
         Map<String, Binding<String>> fields = new HashMap<>(base);
+        for (FoodEditorField field : FoodEditorField.values()) {
+            fields.put("itemeditor." + field.key(), field.binding());
+        }
         for (var field : me.noramibu.itemeditor.util.MachineDataFields.all()) {
             fields.put("itemeditor." + field.labelKey(),
                     new Binding<>(state -> field.read(state.special), (state, value) -> field.write(state.special, value)));
@@ -366,8 +337,6 @@ public final class ItemEditorFieldReset {
 
     public static boolean restore(String key, ItemEditorState state, ItemEditorState original) {
         Binding<?> binding = FIELDS.get(key);
-        if (binding == null || !binding.changed(state, original)) return false;
-        binding.restore(state, original);
-        return true;
+        return binding != null && binding.restore(state, original);
     }
 }

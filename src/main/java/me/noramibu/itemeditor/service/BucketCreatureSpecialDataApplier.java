@@ -7,6 +7,7 @@ import java.util.function.Function;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -46,11 +47,8 @@ final class BucketCreatureSpecialDataApplier extends AbstractPreviewApplierSuppo
 
     private void applyBucketEntityData(SpecialDataApplyContext context) {
         var special = context.special();
-        CompoundTag bucketTag = new CompoundTag();
         CustomData originalData = context.originalStack().get(DataComponents.BUCKET_ENTITY_DATA);
-        if (originalData != null) {
-            bucketTag = originalData.copyTag();
-        }
+        CompoundTag bucketTag = originalData != null ? originalData.copyTag() : new CompoundTag();
 
         NbtTagUtil.setBooleanKey(bucketTag, "NoAI", special.bucketNoAi);
         NbtTagUtil.setBooleanKey(bucketTag, "Silent", special.bucketSilent);
@@ -112,7 +110,7 @@ final class BucketCreatureSpecialDataApplier extends AbstractPreviewApplierSuppo
             return;
         }
 
-        T parsed = parseSerializedEnum(raw, values, serializedName);
+        T parsed = ValidationUtil.parseSerializedEnum(raw, values, serializedName);
         if (parsed == null) {
             context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str(labelKey), raw)));
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), component);

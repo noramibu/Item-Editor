@@ -4,28 +4,35 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 public final class RawCursorContext {
+    private static final Pattern LOOT_KEY = Pattern.compile("loot_?table", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LOOT_VALUE_KEY = Pattern.compile("(?:.*:)?(?:death_?)?loot_?table", Pattern.CASE_INSENSITIVE);
 
     private final Slot slot;
-    private final boolean insideString;
+    private final char stringQuote;
     private final boolean inObject;
     private final boolean inRootObject;
     private final boolean inComponentsObject;
     private final String currentKey;
     private final String containerKey;
     private final String containerPath;
+    private final int nestedItemStart;
+    private final int objectStart;
 
-    private RawCursorContext(Slot slot, boolean insideString, boolean inObject, boolean inRootObject, boolean inComponentsObject, String currentKey,
-            String containerKey, String containerPath) {
+    private RawCursorContext(Slot slot, char stringQuote, boolean inObject, boolean inRootObject, boolean inComponentsObject, String currentKey,
+            String containerKey, String containerPath, int nestedItemStart, int objectStart) {
         this.slot = slot;
-        this.insideString = insideString;
+        this.stringQuote = stringQuote;
         this.inObject = inObject;
         this.inRootObject = inRootObject;
         this.inComponentsObject = inComponentsObject;
         this.currentKey = Objects.requireNonNullElse(currentKey, "");
         this.containerKey = Objects.requireNonNullElse(containerKey, "");
         this.containerPath = Objects.requireNonNullElse(containerPath, "");
+        this.nestedItemStart = nestedItemStart;
+        this.objectStart = objectStart;
     }
 
     static RawCursorContext create(String rawText, int caretIndex) {
@@ -35,16 +42,34 @@ public final class RawCursorContext {
         return scanner.scan();
     }
 
+    public static boolean needsLootTableIds(String text, int caret) {
+        if (text == null || !LOOT_KEY.matcher(text).find()) return false;
+        RawCursorContext context = create(text, caret);
+        return (context.slot == Slot.VALUE || context.slot == Slot.UNKNOWN) && LOOT_VALUE_KEY.matcher(context.currentKey).matches();
+    }
+
     Slot slot() {
         return this.slot;
     }
 
     boolean insideString() {
-        return this.insideString;
+        return this.stringQuote != 0;
+    }
+
+    char stringQuote() {
+        return this.stringQuote;
     }
 
     String currentKey() {
         return this.currentKey;
+    }
+
+    int nestedItemStart() {
+        return this.nestedItemStart;
+    }
+
+    int objectStart() {
+        return this.objectStart;
     }
 
     RawAutocompleteIndex.Context indexContext() {
@@ -61,7 +86,7 @@ public final class RawCursorContext {
         private final List<Frame> stack = new ArrayList<>();
         private Slot activeSlot = Slot.UNKNOWN;
         private String activeKey = "";
-        private boolean insideString;
+        private char stringQuote;
 
         private Scanner(String text, int cursor) {
             this.text = text;
@@ -80,11 +105,11 @@ public final class RawCursorContext {
                 switch (value) {
                     case '"', '\'' -> index = scanString(index);
                     case '{' -> {
-                        openFrame(true);
+                        openFrame(true, index);
                         index++;
                     }
                     case '[' -> {
-                        openFrame(false);
+                        openFrame(false, index);
                         index++;
                     }
                     case '}', ']' -> {
@@ -100,8 +125,10 @@ public final class RawCursorContext {
                         index++;
                     }
                     default -> {
-                        if (isTokenCharacter(value, currentTokenSlot())) {
-                            index = scanToken(index);
+                        Frame frame = top();
+                        Slot tokenSlot = frame == null ? Slot.VALUE : frame.tokenSlot();
+                        if (isTokenCharacter(value, tokenSlot)) {
+                            index = scanToken(index, frame, tokenSlot);
                         } else {
                             index++;
                         }
@@ -114,14 +141,14 @@ public final class RawCursorContext {
         private int scanString(int quoteStart) {
             Frame frame = top();
             Slot stringSlot = frame == null ? Slot.VALUE : frame.tokenSlot();
-            String keyForValue = frame == null ? "" : frame.pendingKey();
-            StringBuilder token = new StringBuilder();
+            StringBuilder token = stringSlot == Slot.OBJECT_KEY ? new StringBuilder() : null;
+            char quote = this.text.charAt(quoteStart);
             boolean escaping = false;
             int index = quoteStart + 1;
             while (index < this.cursor) {
                 char value = this.text.charAt(index);
                 if (escaping) {
-                    token.append(value);
+                    if (token != null) token.append(value);
                     escaping = false;
                     index++;
                     continue;
@@ -131,29 +158,26 @@ public final class RawCursorContext {
                     index++;
                     continue;
                 }
-                if (value == this.text.charAt(quoteStart)) {
-                    consumeStringToken(frame, stringSlot, token.toString());
+                if (value == quote) {
+                    consumeStringToken(frame, stringSlot, token == null ? "" : token.toString());
                     return index + 1;
                 }
-                token.append(value);
+                if (token != null) token.append(value);
                 index++;
             }
 
-            this.insideString = true;
+            this.stringQuote = quote;
             this.activeSlot = stringSlot;
-            this.activeKey = stringSlot == Slot.VALUE ? keyForValue : "";
+            this.activeKey = stringSlot == Slot.VALUE && frame != null ? frame.pendingKey() : "";
             return this.cursor;
         }
 
-        private int scanToken(int tokenStart) {
+        private int scanToken(int tokenStart, Frame frame, Slot tokenSlot) {
             int end = tokenStart + 1;
-            Slot tokenSlot = currentTokenSlot();
             while (end < this.cursor && isTokenCharacter(this.text.charAt(end), tokenSlot)) {
                 end++;
             }
 
-            Frame frame = top();
-            String token = this.text.substring(tokenStart, end);
             if (frame == null) {
                 this.activeSlot = Slot.VALUE;
                 return end;
@@ -166,20 +190,20 @@ public final class RawCursorContext {
             }
 
             if (tokenSlot == Slot.OBJECT_KEY) {
-                frame.acceptKey(token);
+                frame.acceptKey(this.text.substring(tokenStart, end));
             } else if (tokenSlot == Slot.VALUE) {
                 frame.consumeValue();
             }
             return end;
         }
 
-        private void openFrame(boolean object) {
+        private void openFrame(boolean object, int start) {
             Frame parent = top();
             String parentKey = parent == null ? "" : parent.childParentKey();
             if (parent != null && parent.tokenSlot() == Slot.VALUE) {
                 parent.consumeValue();
             }
-            Frame frame = new Frame(object, parentKey);
+            Frame frame = new Frame(object, parentKey, start);
             this.stack.add(frame);
             this.activeSlot = object ? Slot.OBJECT_KEY : Slot.VALUE;
             this.activeKey = "";
@@ -233,13 +257,45 @@ public final class RawCursorContext {
             Slot slot = resolveSlot(top);
             String currentKey = resolveCurrentKey(top, slot);
             String containerKey = top == null ? "" : top.parentKey();
-            String containerPath = containerPath();
-            return new RawCursorContext(slot, this.insideString, top != null && top.object, top != null && top.object && this.stack.size() == 1,
-                    top != null && top.object && "components".equals(top.parentKey()), currentKey, containerKey, containerPath);
+            int componentFrame = itemComponentFrame();
+            int nestedItemStart = componentFrame > 1 ? this.stack.get(componentFrame - 1).start : -1;
+            String containerPath = containerPath(nestedItemStart >= 0 ? componentFrame : 0);
+            int objectStart = top != null && top.object ? top.start : -1;
+            return new RawCursorContext(slot, this.stringQuote, top != null && top.object, top != null && top.object && this.stack.size() == 1,
+                    top != null && top.object && "components".equals(top.parentKey()), currentKey, containerKey, containerPath, nestedItemStart, objectStart);
+        }
+
+        private int itemComponentFrame() {
+            int components = -1;
+            for (int index = 1; index < this.stack.size(); index++) {
+                Frame frame = this.stack.get(index);
+                Frame owner = this.stack.get(index - 1);
+                if (!frame.object || !owner.object || !"components".equalsIgnoreCase(frame.parentKey())) {
+                    continue;
+                }
+                if (index == 1 || components >= 0 && isNestedItemOwner(components + 1, index - 1)) {
+                    components = index;
+                }
+            }
+            return components;
+        }
+
+        private boolean isNestedItemOwner(int componentIndex, int ownerIndex) {
+            Frame component = this.stack.get(componentIndex);
+            String componentId = component.parentKey().toLowerCase(Locale.ROOT);
+            if (componentId.startsWith("minecraft:")) {
+                componentId = componentId.substring("minecraft:".length());
+            }
+            return switch (componentId) {
+                case "use_remainder" -> ownerIndex == componentIndex;
+                case "bundle_contents", "charged_projectiles" -> !component.object && ownerIndex == componentIndex + 1;
+                case "container" -> !component.object && ownerIndex == componentIndex + 2 && "item".equalsIgnoreCase(this.stack.get(ownerIndex).parentKey());
+                default -> false;
+            };
         }
 
         private Slot resolveSlot(Frame top) {
-            if (this.insideString || this.activeSlot != Slot.UNKNOWN) {
+            if (this.activeSlot != Slot.UNKNOWN) {
                 return this.activeSlot;
             }
             if (top == null) {
@@ -264,14 +320,15 @@ public final class RawCursorContext {
             return "";
         }
 
-        private String containerPath() {
+        private String containerPath(int firstFrame) {
             if (this.stack.isEmpty()) {
                 return "";
             }
 
             StringBuilder path = new StringBuilder();
             String previousKey = "";
-            for (Frame frame : this.stack) {
+            for (int index = firstFrame; index < this.stack.size(); index++) {
+                Frame frame = this.stack.get(index);
                 String key = frame.parentKey();
                 if (key.isBlank() || key.equals(previousKey)) {
                     continue;
@@ -289,11 +346,6 @@ public final class RawCursorContext {
             return this.stack.isEmpty() ? null : this.stack.getLast();
         }
 
-        private Slot currentTokenSlot() {
-            Frame frame = top();
-            return frame == null ? Slot.VALUE : frame.tokenSlot();
-        }
-
         private static boolean isTokenCharacter(char value, Slot slot) {
             return Character.isLetterOrDigit(value) || value == '_' || (slot == Slot.VALUE && value == ':') || value == '.' || value == '-' || value == '/'
                     || value == '+';
@@ -303,14 +355,16 @@ public final class RawCursorContext {
     private static final class Frame {
         private final boolean object;
         private final String parentKey;
+        private final int start;
         private boolean expectingKey;
         private boolean expectingValue;
         private String pendingKey = "";
         private String lastKey = "";
 
-        private Frame(boolean object, String parentKey) {
+        private Frame(boolean object, String parentKey, int start) {
             this.object = object;
             this.parentKey = Objects.requireNonNullElse(parentKey, "");
+            this.start = start;
             this.expectingKey = object;
             this.expectingValue = !object;
         }
@@ -336,16 +390,13 @@ public final class RawCursorContext {
         }
 
         private void acceptKey(String key) {
-            if (!this.object) {
-                return;
-            }
-            this.pendingKey = Objects.requireNonNullElse(key, "");
+            this.pendingKey = key;
             this.expectingKey = false;
             this.expectingValue = false;
         }
 
         private void expectValue() {
-            if (!this.object || this.pendingKey.isBlank()) {
+            if (this.pendingKey.isBlank()) {
                 return;
             }
             this.expectingValue = true;

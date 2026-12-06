@@ -15,16 +15,25 @@ public final class RawAutocompleteAsyncService {
     private RawAutocompleteIndex cachedIndex;
     private String cachedText = "";
 
-    public void request(String text, int caret, RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds, EditDelta editDelta,
-            Consumer<RawAutocompleteUtil.AutocompleteResult> onResult) {
+    public void request(String text, int caret, RegistryAccess registryAccess, String fallbackItemId, List<String> lootTableIds, List<String> dimensionIds,
+            EditDelta editDelta, Consumer<RawAutocompleteUtil.AutocompleteResult> onResult) {
         String safeText = text == null ? "" : text;
         String safeFallbackItemId = fallbackItemId == null ? "" : fallbackItemId;
-        List<String> safeLootTableIds = lootTableIds == null ? List.of() : List.copyOf(lootTableIds);
+        List<String> safeLootTableIds = lootTableIds == null ? null : List.copyOf(lootTableIds);
+        List<String> safeDimensionIds = dimensionIds == null ? List.of() : List.copyOf(dimensionIds);
+        long generation = RawAutocompleteUtil.sourceGeneration();
         Consumer<RawAutocompleteUtil.AutocompleteResult> resultConsumer = AsyncDispatchUtil.nullSafeConsumer(onResult);
         AsyncDispatchUtil.requestLatest(this.requestVersion, EXECUTOR, () -> {
+            if (generation != RawAutocompleteUtil.sourceGeneration()) {
+                return RawAutocompleteUtil.AutocompleteResult.empty(caret);
+            }
             RawAutocompleteIndex index = this.ensureIndex(safeText, editDelta);
-            return RawAutocompleteUtil.suggest(safeText, caret, registryAccess, index, safeFallbackItemId, safeLootTableIds);
-        }, resultConsumer);
+            return RawAutocompleteUtil.suggest(safeText, caret, registryAccess, index, safeFallbackItemId, safeLootTableIds, safeDimensionIds, generation);
+        }, result -> {
+            if (generation == RawAutocompleteUtil.sourceGeneration()) {
+                resultConsumer.accept(result);
+            }
+        });
     }
 
     private RawAutocompleteIndex ensureIndex(String text, EditDelta editDelta) {
@@ -40,7 +49,7 @@ public final class RawAutocompleteAsyncService {
     }
 
     private boolean shouldForceStructuralReindex(EditDelta editDelta) {
-        if (editDelta == null || editDelta.structural() || this.cachedIndex == null || this.cachedText == null || this.cachedText.isEmpty()) {
+        if (editDelta == null || editDelta.structural() || this.cachedIndex == null || this.cachedText.isEmpty()) {
             return true;
         }
 
@@ -53,50 +62,43 @@ public final class RawAutocompleteAsyncService {
     }
 
     private boolean editTouchesQuotedObjectKey(String text, int start, int end) {
-        int probe = Math.clamp(start, 0, text.length());
-        if (!this.insideStringAt(text, probe) && probe > 0 && this.insideStringAt(text, probe - 1)) {
+        int probe = start;
+        if (!this.insideStringAt(probe)) {
+            if (probe == 0 || !this.insideStringAt(probe - 1)) {
+                return false;
+            }
             probe--;
-        }
-        if (!this.insideStringAt(text, probe)) {
-            return false;
         }
 
         int quoteStart = this.findStringStart(text, probe);
         if (quoteStart < 0) {
             return false;
         }
-        int quoteEnd = this.findStringEnd(text, quoteStart);
+        int quoteEnd = RawTextScan.quotedEnd(text, quoteStart + 1, '"');
         if (quoteEnd < 0) {
             return true;
         }
         if (end <= quoteStart || start > quoteEnd) {
             return false;
         }
-        int next = this.skipWhitespaceForward(text, quoteEnd + 1);
-        return next < text.length() && text.charAt(next) == ':';
+        return RawTextScan.hasFollowingColon(text, quoteEnd + 1);
     }
 
     private boolean editTouchesUnquotedObjectKey(String text, int start, int end) {
         int tokenStart = this.findIdentifierStart(text, start);
-        int tokenEnd = this.findIdentifierEnd(text, Math.max(start, end));
+        int tokenEnd = RawTextScan.tokenEnd(text, end, RawAutocompleteAsyncService::isIdentifierChar);
         if (tokenStart < 0 || tokenEnd <= tokenStart) {
             return false;
         }
-        int next = this.skipWhitespaceForward(text, tokenEnd);
-        return next < text.length() && text.charAt(next) == ':';
+        return RawTextScan.hasFollowingColon(text, tokenEnd);
     }
 
-    private boolean insideStringAt(String text, int index) {
-        if (index <= 0 || text.isEmpty()) {
-            return false;
-        }
-        int clamped = Math.clamp(index, 0, text.length());
-        return this.cachedIndex.insideStringAt(clamped);
+    private boolean insideStringAt(int index) {
+        return index > 0 && this.cachedIndex.insideStringAt(index);
     }
 
     private int findStringStart(String text, int index) {
-        int cursor = Math.clamp(index, 0, text.length() - 1);
-        for (int position = cursor; position >= 0; position--) {
+        for (int position = Math.min(index, text.length() - 1); position >= 0; position--) {
             if (text.charAt(position) != '"') {
                 continue;
             }
@@ -111,30 +113,8 @@ public final class RawAutocompleteAsyncService {
         return -1;
     }
 
-    private int findStringEnd(String text, int quoteStart) {
-        boolean escaping = false;
-        for (int index = quoteStart + 1; index < text.length(); index++) {
-            char value = text.charAt(index);
-            if (escaping) {
-                escaping = false;
-                continue;
-            }
-            if (value == '\\') {
-                escaping = true;
-                continue;
-            }
-            if (value == '"') {
-                return index;
-            }
-        }
-        return -1;
-    }
-
     private int findIdentifierStart(String text, int index) {
-        if (text.isEmpty()) {
-            return -1;
-        }
-        int cursor = Math.clamp(index, 0, text.length() - 1);
+        int cursor = Math.min(index, text.length() - 1);
         if (!isIdentifierChar(text.charAt(cursor))) {
             if (cursor > 0 && isIdentifierChar(text.charAt(cursor - 1))) {
                 cursor--;
@@ -142,32 +122,10 @@ public final class RawAutocompleteAsyncService {
                 return -1;
             }
         }
-        while (cursor > 0 && isIdentifierChar(text.charAt(cursor - 1))) {
-            cursor--;
-        }
-        return cursor;
+        return RawTextScan.tokenStart(text, cursor, RawAutocompleteAsyncService::isIdentifierChar);
     }
 
-    private int findIdentifierEnd(String text, int index) {
-        if (text.isEmpty()) {
-            return -1;
-        }
-        int cursor = Math.clamp(index, 0, text.length());
-        while (cursor < text.length() && isIdentifierChar(text.charAt(cursor))) {
-            cursor++;
-        }
-        return cursor;
-    }
-
-    private int skipWhitespaceForward(String text, int index) {
-        int cursor = Math.max(0, index);
-        while (cursor < text.length() && Character.isWhitespace(text.charAt(cursor))) {
-            cursor++;
-        }
-        return cursor;
-    }
-
-    private static boolean isIdentifierChar(char value) {
+    private static boolean isIdentifierChar(int value) {
         return Character.isLetterOrDigit(value) || value == '_' || value == '-' || value == '.' || value == ':';
     }
 

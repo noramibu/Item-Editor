@@ -22,12 +22,9 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.DispenserBlock;
-import net.minecraft.world.level.block.HopperBlock;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -213,7 +210,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
         for (int slot = 0; slot < this.editableSlots; slot++) {
             ItemStack stack = this.container.getItem(slot);
             if (!stack.isEmpty()) {
-                this.special.containerEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(slot, stack.copy()));
+                this.special.containerEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(slot, stack));
             }
         }
         this.special.containerEntries.addAll(preserved);
@@ -280,7 +277,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
         for (int slot = 0; slot < this.editableSlots; slot++) {
             ItemStack stack = this.container.getItem(slot);
             if (!stack.isEmpty()) {
-                updated.add(ItemEditorState.ContainerEntryDraft.fromSlot(updated.size(), stack.copy()));
+                updated.add(ItemEditorState.ContainerEntryDraft.fromSlot(updated.size(), stack));
             }
         }
         if (end < this.bundleEntries.size()) {
@@ -309,7 +306,7 @@ public final class ContainerEditorScreen extends ContainerScreen {
     }
 
     private static ScreenData screenData(ItemEditorState.SpecialData special, ItemStack originalStack) {
-        int rows = rowsFor(originalStack);
+        int rows = ContainerEntryDraftUtil.containerSlotCount(originalStack) / COLUMNS;
         SimpleContainer container = new SimpleContainer(rows * COLUMNS);
         for (ItemEditorState.ContainerEntryDraft draft : special.containerEntries) {
             Integer slot = ContainerEntryDraftUtil.parseSlot(draft.slot);
@@ -342,24 +339,6 @@ public final class ContainerEditorScreen extends ContainerScreen {
         }
         int count = Math.max(1, ValidationUtil.parseIntOrDefault(draft.count, 1));
         return new ItemStack(item, count);
-    }
-
-    private static int rowsFor(ItemStack stack) {
-        int slots = slotsFor(stack);
-        return Math.clamp((int) Math.ceil(slots / (double) COLUMNS), 1, 6);
-    }
-
-    private static int slotsFor(ItemStack stack) {
-        if (!(stack.getItem() instanceof BlockItem blockItem)) {
-            return 27;
-        }
-        if (blockItem.getBlock() instanceof HopperBlock) {
-            return 9;
-        }
-        if (blockItem.getBlock() instanceof DispenserBlock) {
-            return 9;
-        }
-        return 27;
     }
 
     private static void syncBundleSlots(List<ItemEditorState.ContainerEntryDraft> entries) {

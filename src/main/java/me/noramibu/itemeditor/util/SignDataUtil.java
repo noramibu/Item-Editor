@@ -21,16 +21,13 @@ public final class SignDataUtil {
         return data != null && (data.type() == SIGN || data.type() == HANGING_SIGN) ? data.copyTagWithoutId() : new CompoundTag();
     }
 
-    public static Optional<SignText> text(ItemStack stack, DataComponentType<SignText> type, String legacyKey, RegistryAccess registryAccess) {
+    public static Optional<SignText> text(ItemStack stack, DataComponentType<SignText> type, String legacyKey, CompoundTag legacyTag,
+            RegistryAccess registryAccess) {
         SignText text = stack.get(type);
         if (text != null) {
             return Optional.of(text);
         }
-        Tag legacy = legacyTag(stack).get(legacyKey);
+        Tag legacy = legacyTag.get(legacyKey);
         return legacy == null ? Optional.empty() : SignText.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), legacy).result();
-    }
-
-    public static boolean waxed(ItemStack stack) {
-        return stack.has(DataComponents.WAXED) || legacyTag(stack).getBooleanOr("is_waxed", false);
     }
 }

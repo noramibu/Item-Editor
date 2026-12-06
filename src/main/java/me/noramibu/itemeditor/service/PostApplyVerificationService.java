@@ -30,13 +30,8 @@ public final class PostApplyVerificationService {
         ClientTickEvents.END_CLIENT_TICK.register(PostApplyVerificationService::tick);
     }
 
-    public static void schedule(Minecraft minecraft, ItemStack expectedStack, int slot, Consumer<VerificationResult> callback) {
-        if (minecraft == null || slot < 0) {
-            callback.accept(new VerificationResult(false, ItemEditorText.str("apply.verify.error"), List.of()));
-            return;
-        }
-
-        PENDING.add(new PendingVerification(expectedStack.copy(), slot, callback));
+    public static void scheduleWarning(ItemStack expectedStack, int slot, Consumer<String> onWarning) {
+        PENDING.add(new PendingVerification(expectedStack.copy(), slot, onWarning));
     }
 
     private static void tick(Minecraft client) {
@@ -52,66 +47,61 @@ public final class PostApplyVerificationService {
                 continue;
             }
 
-            VerificationResult result = verify(client, pending);
-            pending.callback.accept(result);
+            String warning = verify(client, pending);
+            if (!warning.isBlank()) {
+                pending.onWarning.accept(warning);
+            }
             iterator.remove();
         }
     }
 
-    private static VerificationResult verify(Minecraft client, PendingVerification pending) {
+    private static String verify(Minecraft client, PendingVerification pending) {
         if (client.player == null) {
-            return new VerificationResult(false, ItemEditorText.str("apply.verify.error"), List.of());
+            return ItemEditorText.str("apply.verify.error");
         }
 
-        ItemStack current = client.player.getInventory().getItem(pending.slot).copy();
-        if (ItemStack.isSameItemSameComponents(current, pending.expectedStack) && current.getCount() == pending.expectedStack.getCount()) {
-            return new VerificationResult(true, "", List.of());
+        ItemStack current = client.player.getInventory().getItem(pending.slot);
+        if (ItemStack.matches(current, pending.expectedStack)) {
+            return "";
         }
 
         RegistryAccess registryAccess = client.level != null ? client.level.registryAccess() : RegistryAccess.EMPTY;
-        ItemComponentDiffUtil.Result diff = ItemComponentDiffUtil.diff(pending.expectedStack, current, registryAccess);
+        ItemComponentDiffUtil.Result diff = ItemComponentDiffUtil.diff(pending.expectedStack, current.copy(), registryAccess);
         if (diff.error() != null) {
             LOGGER.warn("[Item Editor] Post-apply verification failed to compute diff for slot {}: {}", pending.slot, diff.error());
-            return new VerificationResult(false, ItemEditorText.str("apply.verify.error"), List.of());
+            return ItemEditorText.str("apply.verify.error");
         }
 
         logDetailedDiff(pending, diff);
 
-        return new VerificationResult(false, ItemEditorText.str("apply.verify.warning",
-                diff.entries() == null || diff.entries().isEmpty() ? "field unknown" : "field " + diff.entries().getFirst().key()), diff.entries());
+        return ItemEditorText.str("apply.verify.warning", diff.entries().isEmpty() ? "field unknown" : "field " + diff.entries().getFirst().key());
     }
 
     private static void logDetailedDiff(PendingVerification pending, ItemComponentDiffUtil.Result diff) {
         LOGGER.warn("[Item Editor] Post-apply verification mismatch: slot={}, differences={}", pending.slot, diff.entries().size());
         for (ItemComponentDiffUtil.Entry entry : diff.entries()) {
             LOGGER.warn("[Item Editor] - key='{}', type={}, expectedLength={}, serverLength={}\n   expected:\n{}\n   server:\n{}", entry.key(), entry.type(),
-                    safeLength(entry.originalValue()), safeLength(entry.previewValue()), printable(entry.originalValue()), printable(entry.previewValue()));
+                    entry.originalValue().length(), entry.previewValue().length(), printable(entry.originalValue()), printable(entry.previewValue()));
         }
     }
 
-    private static int safeLength(String value) {
-        return value == null ? 0 : value.length();
-    }
-
     private static String printable(String value) {
-        if (value == null || value.isBlank()) {
+        if (value.isBlank()) {
             return "<empty>";
         }
         return value;
     }
 
-    public record VerificationResult(boolean matchesExpected, String message, List<ItemComponentDiffUtil.Entry> entries) {}
-
     private static final class PendingVerification {
         private final ItemStack expectedStack;
         private final int slot;
         private int ticksRemaining = DEFAULT_VERIFY_DELAY_TICKS;
-        private final Consumer<VerificationResult> callback;
+        private final Consumer<String> onWarning;
 
-        private PendingVerification(ItemStack expectedStack, int slot, Consumer<VerificationResult> callback) {
+        private PendingVerification(ItemStack expectedStack, int slot, Consumer<String> onWarning) {
             this.expectedStack = expectedStack;
             this.slot = slot;
-            this.callback = callback;
+            this.onWarning = onWarning;
         }
     }
 }
