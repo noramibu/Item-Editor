@@ -34,6 +34,7 @@ import me.noramibu.itemeditor.ui.component.RawTextAreaComponent;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.ui.util.TriStateBooleanUi;
 import me.noramibu.itemeditor.ui.util.UiColors;
+import me.noramibu.itemeditor.util.BlockStateField;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.LootTableIds;
@@ -64,7 +65,6 @@ import net.minecraft.world.item.component.SuspiciousStewEffects;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
 
 public final class EntityTagFieldsUi {
     record Flag(String key, Predicate<ItemEditorState.EntitySpawnDraft> read, BiConsumer<ItemEditorState.EntitySpawnDraft, Boolean> write) {}
@@ -87,10 +87,6 @@ public final class EntityTagFieldsUi {
         if (this.hasVariantFields()) this.sections.putIfAbsent("entity", List.of());
     }
 
-    public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, String title) {
-        return searchTargets(context, draft, title, "", () -> {});
-    }
-
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, String title,
             String scope, Runnable expand) {
         var result = new ArrayList<EditorSearchDialog.Target>();
@@ -100,7 +96,7 @@ public final class EntityTagFieldsUi {
             result.add(new EditorSearchDialog.Target(searchPath(context, title, ItemEditorText.str("special.entity.flags"), ItemEditorText.str(flag.key())),
                     flag.key() + " " + EditorSearchDialog.english(flag.key()), () -> {
                         expand.run();
-                        draft.uiExpandedTagGroups.add("flags");
+                        draft.ui.expandedTagGroups.add("flags");
                         context.screen().revealSearchTarget(EditorCategory.SPECIAL_DATA,
                                 new EditorSearchDialog.Location(scope, ItemEditorText.key(flag.key())));
                     }));
@@ -113,14 +109,14 @@ public final class EntityTagFieldsUi {
                 result.add(new EditorSearchDialog.Target(searchPath(context, title, sectionLabel(draft, section.getKey()).getString(), label),
                         field.key() + " " + fieldLabel(field.key()) + " " + EditorSearchDialog.english("special.entity.tags.field." + labelKey), () -> {
                             expand.run();
-                            draft.uiExpandedTagGroups.add(section.getKey());
+                            draft.ui.expandedTagGroups.add(section.getKey());
                             if (section.getKey().equals("equipment")) draft.equipment.uiCollapsed = false;
                             context.screen().revealSearchTarget(EditorCategory.SPECIAL_DATA,
                                     new EditorSearchDialog.Location(scope, "entity-tag:" + field.key()));
                         }));
                 Runnable showField = () -> {
                     expand.run();
-                    draft.uiExpandedTagGroups.add(section.getKey());
+                    draft.ui.expandedTagGroups.add(section.getKey());
                     if (section.getKey().equals("equipment")) draft.equipment.uiCollapsed = false;
                 };
                 var nestedPath = new ArrayList<>(List.of(title.split(" > ")));
@@ -152,9 +148,9 @@ public final class EntityTagFieldsUi {
         }
         if (field.key().equals("Variant")) actions.addAll(List.of(HorseAction.values()));
         if (structured(field)) {
-            result.add(nestedTarget(context, path, "SNBT", "SNBT " + field.key(), scope, "entity-raw", () -> {
+            result.add(SpecialDataSearch.target(context, path, "SNBT", "SNBT " + field.key(), scope, "entity-raw", () -> {
                 expand.run();
-                draft.uiExpandedTagGroups.add("raw:" + field.key());
+                draft.ui.expandedTagGroups.add("raw:" + field.key());
             }));
             if (field.kind() != EntityTagFields.Kind.LEASH) actions.add(Action.UNSET);
         }
@@ -169,44 +165,31 @@ public final class EntityTagFieldsUi {
             for (int index = 0; index < count; index++) {
                 Tag entry = list ? ((ListTag) payload).get(index) : payload;
                 String label = itemEntryLabel(context, entry, index).getString();
-                result.add(nestedTarget(context, path, label, field.key() + " " + label, scope, "entity-item:" + index, expand));
+                result.add(SpecialDataSearch.target(context, path, label, field.key() + " " + label, scope, "entity-item:" + index, expand));
                 if (list) {
                     var entryPath = new ArrayList<>(path);
                     entryPath.add(label);
-                    result.add(nestedTarget(context, entryPath, Action.REMOVE.text().getString(), Action.REMOVE.key(), scope, "entity-item:" + index, expand));
+                    result.add(SpecialDataSearch.target(context, entryPath, Action.REMOVE.text().getString(), Action.REMOVE.key(), scope,
+                            "entity-item:" + index, expand));
                 }
             }
         }
         if (field.key().equals("Tags") && payload instanceof ListTag entries) {
             for (int index = 0; index < entries.size(); index++) {
                 String label = stringEntryLabel(((StringTag) entries.get(index)).value(), index);
-                result.add(nestedTarget(context, path, label, field.key() + " " + label, scope, "entity-string:" + index, expand));
+                result.add(SpecialDataSearch.target(context, path, label, field.key() + " " + label, scope, "entity-string:" + index, expand));
                 var entryPath = new ArrayList<>(path);
                 entryPath.add(label);
-                result.add(nestedTarget(context, entryPath, Action.REMOVE.text().getString(), Action.REMOVE.key(), scope, "entity-string-remove:" + index,
-                        expand));
+                result.add(SpecialDataSearch.target(context, entryPath, Action.REMOVE.text().getString(), Action.REMOVE.key(), scope,
+                        "entity-string-remove:" + index, expand));
             }
         }
-        if (EntityTagValues.isBlock(field.key()) && payload instanceof CompoundTag blockTag) {
-            var id = Identifier.tryParse(blockTag.getStringOr("Name", ""));
-            var block = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-            if (block != null) for (Property<?> property : block.getStateDefinition().getProperties()) {
-                result.add(nestedTarget(context, path, property.getName(), property.getName(), scope, "entity-block-property:" + property.getName(), expand));
+        if (EntityTagValues.isBlock(field.key())) {
+            for (String propertyName : BlockStateField.namesForBlock(EntityTagValues.blockStateBlock(payload))) {
+                result.add(SpecialDataSearch.target(context, path, propertyName, propertyName, scope, "entity-block-property:" + propertyName, expand));
             }
         }
         return result;
-    }
-
-    private static EditorSearchDialog.Target nestedTarget(SpecialDataPanelContext context, List<String> path, String label, String terms, String scope,
-            String field, Runnable expand) {
-        var fullPath = new ArrayList<String>();
-        fullPath.add(SpecialDataSearch.categoryTitle(context, EditorCategory.SPECIAL_DATA));
-        fullPath.addAll(path);
-        fullPath.add(label);
-        return new EditorSearchDialog.Target(fullPath, terms, () -> {
-            expand.run();
-            context.screen().revealSearchTarget(EditorCategory.SPECIAL_DATA, new EditorSearchDialog.Location(scope, field));
-        });
     }
 
     private static boolean structured(EntityTagFields.Field field) {
@@ -257,7 +240,7 @@ public final class EntityTagFieldsUi {
             if (group.getKey().equals("flags") || group.getKey().equals("equipment")) continue;
             if (group.getKey().equals("values") && EntitySpawnDataUtil.supportsStatusEffects(draft.entityId)) continue;
             FlowLayout header = UiFactory.row();
-            boolean expanded = draft.uiExpandedTagGroups.contains(group.getKey());
+            boolean expanded = draft.ui.expandedTagGroups.contains(group.getKey());
             header.child(UiFactory.title(sectionLabel(draft, group.getKey())).horizontalSizing(Sizing.expand(100)));
             header.child(UiFactory.muted(EditorSectionSummary
                     .configuredCount(configuredCount(draft, group.getValue().stream().filter(field -> visible(context, draft, field)).toList())
@@ -265,8 +248,8 @@ public final class EntityTagFieldsUi {
                                     ? EntityVariantSpecialDataSection.fieldCount(context, draft.entityId, true)
                                     : 0))));
             header.child(UiFactory.collapseToggleButton(!expanded, () -> context.mutateRefresh(() -> {
-                if (expanded) draft.uiExpandedTagGroups.remove(group.getKey());
-                else draft.uiExpandedTagGroups.add(group.getKey());
+                if (expanded) draft.ui.expandedTagGroups.remove(group.getKey());
+                else draft.ui.expandedTagGroups.add(group.getKey());
             })));
             section.child(header);
             if (expanded) section.child(fields(group.getKey()));
@@ -459,10 +442,10 @@ public final class EntityTagFieldsUi {
         if (structured) {
             if (friendlyInput != null) content.child(friendlyInput);
             String expansionKey = "raw:" + field.key();
-            boolean expanded = draft.uiExpandedTagGroups.contains(expansionKey);
+            boolean expanded = draft.ui.expandedTagGroups.contains(expansionKey);
             actions.add(UiFactory.button(Component.literal("SNBT"), UiFactory.ButtonTextPreset.COMPACT, button -> context.mutateRefresh(() -> {
-                if (expanded) draft.uiExpandedTagGroups.remove(expansionKey);
-                else draft.uiExpandedTagGroups.add(expansionKey);
+                if (expanded) draft.ui.expandedTagGroups.remove(expansionKey);
+                else draft.ui.expandedTagGroups.add(expansionKey);
             })));
             if (expanded) {
                 var editor = new RawTextAreaComponent(Sizing.fill(100), UiFactory.fixed(54), current).wordWrap(true);
@@ -563,27 +546,23 @@ public final class EntityTagFieldsUi {
                 content.child(itemRow);
             }
         }
-        if (EntityTagValues.isBlock(field.key()) && parsed(field, current) instanceof CompoundTag blockTag) {
-            var id = Identifier.tryParse(blockTag.getStringOr("Name", ""));
-            var block = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-            if (block != null) for (Property<?> property : block.getStateDefinition().getProperties()) {
-                String selected = blockTag.getCompoundOrEmpty("Properties").getStringOr(property.getName(), "");
-                Tag original = parsed(field, field.read(draft.originalEntityTag));
-                String originalValue = original instanceof CompoundTag originalBlock
-                        ? originalBlock.getCompoundOrEmpty("Properties").getStringOr(property.getName(), "")
-                        : "";
+        if (EntityTagValues.isBlock(field.key())) {
+            Tag blockTag = parsed(field, current);
+            var block = EntityTagValues.blockStateBlock(blockTag);
+            var selectedProperties = EntityTagValues.blockStateProperties(blockTag);
+            var originalProperties = EntityTagValues.blockStateProperties(parsed(field, field.read(draft.originalEntityTag)));
+            for (BlockStateField property : BlockStateField.forBlock(block)) {
+                String selected = selectedProperties.getStringOr(property.name(), "");
+                String originalValue = originalProperties.getStringOr(property.name(), "");
                 var selector = UiFactory.button(selected.isBlank() ? Action.UNSET.text() : Component.literal(selected), UiFactory.ButtonTextPreset.COMPACT,
-                        button -> context.openDropdown(button, SpecialDataPanelContext.propertyValues(property, false), value -> value,
-                                value -> context.mutateRefresh(() -> {
-                                    if (!(parsed(field, currentValue(draft, field)) instanceof CompoundTag latest)) return;
-                                    CompoundTag updated = latest.copy();
-                                    CompoundTag properties = updated.getCompoundOrEmpty("Properties").copy();
-                                    properties.putString(property.getName(), value);
-                                    updated.put("Properties", properties);
-                                    setter.accept(updated.toString());
-                                })));
-                content.child(CompactFieldLayout.selectorRow(Component.literal(property.getName()), selector, !selected.equals(originalValue))
-                        .id("entity-block-property:" + property.getName()));
+                        button -> context.openDropdown(button, property.values(), value -> value, value -> context.mutateRefresh(() -> {
+                            Tag latest = parsed(field, currentValue(draft, field));
+                            if (latest != null && EntityTagValues.blockStateBlock(latest) == block) {
+                                setter.accept(EntityTagValues.withBlockStateProperty(latest, property.name(), value).toString());
+                            }
+                        })));
+                content.child(CompactFieldLayout.selectorRow(Component.literal(property.name()), selector, !selected.equals(originalValue))
+                        .id("entity-block-property:" + property.name()));
             }
         }
         FlowLayout result = UiFactory.column().gap(2);
@@ -637,8 +616,9 @@ public final class EntityTagFieldsUi {
         return words.isEmpty() ? words : Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
-    private static String currentValue(ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field) {
-        return draft.entityTagEdits.getOrDefault(field.key(), field.read(draft.originalEntityTag));
+    static String currentValue(ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field) {
+        String key = field.key();
+        return draft.entityTagEdits.containsKey(key) ? draft.entityTagEdits.get(key) : field.read(draft.originalEntityTag);
     }
 
     private static void editComponent(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field,
@@ -686,21 +666,10 @@ public final class EntityTagFieldsUi {
     private static void pick(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFields.Field field, Consumer<String> setter,
             ButtonComponent button) {
         if (Set.of("LootTable", "DeathLootTable").contains(field.key())) {
-            var minecraft = context.screen().session().minecraft();
-            var server = minecraft.getSingleplayerServer();
-            if (server != null) {
-                button.active(false);
-                server.submit(() -> server.reloadableRegistries().lookup().lookupOrThrow(Registries.LOOT_TABLE).listElementIds()
-                        .map(key -> key.identifier().toString()).sorted().toList()).whenComplete((ids, error) -> minecraft.execute(() -> {
-                            button.active(true);
-                            if (minecraft.screen != context.screen()) return;
-                            context.openSearchablePicker(field.key(),
-                                    ItemEditorText.str(error == null ? "special.entity.tags.server_loot_hint" : "special.entity.tags.loot_hint"),
-                                    error == null ? ids : LootTableIds.fromResources(minecraft.getResourceManager()), value -> value,
-                                    value -> context.mutateRefresh(() -> setter.accept(value)));
-                        }));
-                return;
-            }
+            var session = context.screen().session();
+            context.openReloadableIdPicker(button, field.key(), false, () -> LootTableIds.request(session.minecraft(), session.registryAccess()),
+                    value -> context.mutateRefresh(() -> setter.accept(value)));
+            return;
         }
         var enums = EntityTagValues.enumChoices(field.key());
         if (!enums.isEmpty()) {
@@ -721,8 +690,9 @@ public final class EntityTagFieldsUi {
             }
             context.screen().openPlayerUuidPicker(field.key(), players, uuid -> context.mutateRefresh(() -> {
                 if (field.kind() == EntityTagFields.Kind.UUIDS) {
-                    Tag previous = parsed(field, currentValue(draft, field));
-                    if (!currentValue(draft, field).isBlank() && !(previous instanceof ListTag)) return;
+                    String current = currentValue(draft, field);
+                    Tag previous = parsed(field, current);
+                    if (!current.isBlank() && !(previous instanceof ListTag)) return;
                     ListTag list = previous instanceof ListTag entries ? entries.copy() : new ListTag();
                     Tag value = UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, UUID.fromString(uuid)).getOrThrow();
                     if (!list.contains(value)) list.add(value);
@@ -742,15 +712,15 @@ public final class EntityTagFieldsUi {
             case "locator_bar_icon" -> context.waypointStyleIds();
             case "Tags" -> observedTags(context, draft);
             case "hidden_layers" -> Arrays.stream(PlayerModelPart.values()).map(PlayerModelPart::getSerializedName).toList();
-            case "LootTable", "DeathLootTable" -> LootTableIds.fromResources(context.screen().session().minecraft().getResourceManager());
             default -> List.of();
         };
         choose(context, field.key(), values, value -> context.mutateRefresh(() -> {
             switch (field.key()) {
                 case "Brain", "Brain.memories" -> EntityMemoryInputUi.select(draft, value);
                 case "hidden_layers", "Tags" -> {
-                    Tag previous = parsed(field, currentValue(draft, field));
-                    if (!currentValue(draft, field).isBlank() && !(previous instanceof ListTag)) return;
+                    String current = currentValue(draft, field);
+                    Tag previous = parsed(field, current);
+                    if (!current.isBlank() && !(previous instanceof ListTag)) return;
                     ListTag parts = previous instanceof ListTag list ? list.copy() : new ListTag();
                     Tag part = StringTag.valueOf(value);
                     if (parts.contains(part) && field.key().equals("hidden_layers")) parts.remove(part);
@@ -759,7 +729,7 @@ public final class EntityTagFieldsUi {
                     setter.accept(parts.toString());
                 }
                 case "locator_bar_icon" -> {
-                    Tag previous = parsed(field, draft.entityTagEdits.getOrDefault(field.key(), field.read(draft.originalEntityTag)));
+                    Tag previous = parsed(field, currentValue(draft, field));
                     CompoundTag compound = previous instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
                     compound.putString("style", value);
                     setter.accept(compound.toString());

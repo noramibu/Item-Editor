@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.util.ItemEditorText;
@@ -27,18 +26,18 @@ public final class ColorTokenListEditor {
 
     private ColorTokenListEditor() {}
 
-    public static FlowLayout buildField(Component label, Component helpText, String historyKey, Supplier<String> currentValueSupplier, Consumer<String> setter,
-            int fallbackColor, int availableWidth, Consumer<Runnable> mutateRefresh, BiConsumer<Integer, IntConsumer> openColorPicker,
-            Function<Integer, Component> chipTooltip) {
+    public static ColorField buildField(Component label, String historyKey, Supplier<String> currentValueSupplier, Consumer<String> setter, int fallbackColor,
+            Consumer<Runnable> mutateRefresh, BiConsumer<Integer, IntConsumer> openColorPicker) {
         int rowGap = Math.max(1, UiFactory.scaleProfile().spacing());
         FlowLayout content = UiFactory.column();
 
         String currentRaw = currentValueSupplier.get();
         var input = UiFactory.persistTextHistory(historyKey, UiFactory.textBox(currentRaw, value -> mutateRefresh.accept(() -> setter.accept(value))));
 
-        int selectedColor = firstColorOrDefault(currentRaw, fallbackColor);
+        List<String> colorTokens = splitColorTokens(currentRaw);
+        int selectedColor = firstColorOrDefault(colorTokens, fallbackColor);
         ButtonComponent pickButton = UiFactory.button(ItemEditorText.tr("common.pick").copy().withColor(selectedColor), UiFactory.ButtonTextPreset.STANDARD,
-                button -> openColorPicker.accept(firstColorOrDefault(currentValueSupplier.get(), fallbackColor),
+                button -> openColorPicker.accept(firstColorOrDefault(splitColorTokens(currentValueSupplier.get()), fallbackColor),
                         color -> mutateRefresh.accept(() -> setter.accept(appendColor(currentValueSupplier.get(), ValidationUtil.toHex(color))))));
         pickButton.horizontalSizing(resolveBoundedButtonSizing(PICK_BUTTON_WIDTH));
 
@@ -49,7 +48,6 @@ public final class ColorTokenListEditor {
         content.child(new FieldActionLayout(input, UiFactory.packedActionButtonRow(pickButton, removeButton), INPUT_FIELD_WIDTH,
                 PICK_BUTTON_WIDTH + REMOVE_BUTTON_WIDTH + rowGap));
 
-        List<String> colorTokens = splitColorTokens(currentRaw);
         if (!colorTokens.isEmpty()) {
             FlowLayout chips = UiFactory.column();
             chips.gap(2);
@@ -78,7 +76,7 @@ public final class ColorTokenListEditor {
                         UiFactory.ButtonTextPreset.STANDARD, button -> openColorPicker.accept(displayColor, color -> mutateRefresh
                                 .accept(() -> setter.accept(replaceColorAt(currentValueSupplier.get(), currentIndex, ValidationUtil.toHex(color))))));
                 chip.horizontalSizing(resolveBoundedButtonSizing(CHIP_BUTTON_WIDTH));
-                chip.tooltip(List.of(chipTooltip.apply(currentIndex)));
+                chip.tooltip(List.of(ItemEditorText.tr("special.firework.color_pick_existing", currentIndex + 1)));
 
                 ButtonComponent removeChip = UiFactory.button(ItemEditorText.tr("common.remove"), UiFactory.ButtonTextPreset.STANDARD,
                         button -> mutateRefresh.accept(() -> setter.accept(removeColorAt(currentValueSupplier.get(), currentIndex))));
@@ -88,48 +86,44 @@ public final class ColorTokenListEditor {
             content.child(chips);
         }
 
-        return UiFactory.field(label, helpText, content);
+        return new ColorField(UiFactory.field(label, Component.empty(), content), colorTokens);
     }
 
-    public static int firstColorOrDefault(String raw, int fallbackColor) {
-        List<Integer> colors = parseColors(raw);
-        return colors.isEmpty() ? fallbackColor : colors.getFirst();
-    }
+    public record ColorField(FlowLayout layout, List<String> tokens) {}
 
-    public static List<Integer> parseColors(String raw) {
-        List<Integer> colors = new ArrayList<>();
-        for (String token : splitColorTokens(raw)) {
+    private static int firstColorOrDefault(List<String> tokens, int fallbackColor) {
+        for (String token : tokens) {
             Integer parsed = ValidationUtil.tryParseHexColor(token);
             if (parsed != null) {
-                colors.add(parsed);
+                return parsed;
             }
         }
-        return colors;
+        return fallbackColor;
     }
 
-    public static String appendColor(String raw, String color) {
+    private static String appendColor(String raw, String color) {
         return updateColorTokens(raw, tokens -> tokens.add(color));
     }
 
-    public static String removeLastColor(String raw) {
+    private static String removeLastColor(String raw) {
         return updateColorTokens(raw, tokens -> {
             if (!tokens.isEmpty()) tokens.removeLast();
         });
     }
 
-    public static String removeColorAt(String raw, int index) {
+    private static String removeColorAt(String raw, int index) {
         return updateColorTokens(raw, tokens -> {
             if (index >= 0 && index < tokens.size()) tokens.remove(index);
         });
     }
 
-    public static String replaceColorAt(String raw, int index, String replacement) {
+    private static String replaceColorAt(String raw, int index, String replacement) {
         return updateColorTokens(raw, tokens -> {
             if (index >= 0 && index < tokens.size()) tokens.set(index, replacement);
         });
     }
 
-    public static String moveColorToken(String raw, int fromIndex, int toIndex) {
+    private static String moveColorToken(String raw, int fromIndex, int toIndex) {
         return updateColorTokens(raw, tokens -> {
             if (fromIndex >= 0 && fromIndex < tokens.size() && toIndex >= 0 && toIndex < tokens.size()) {
                 tokens.add(toIndex, tokens.remove(fromIndex));

@@ -13,6 +13,7 @@ public final class RawTextSearchMatcher {
     public static Result searchRange(String text, String query, boolean matchCase, boolean wholeWord, boolean regex, boolean dotAll, BooleanSupplier cancelled,
             int start, int end) {
         Result result = search(text.substring(start, end), query, matchCase, wholeWord, regex, dotAll, cancelled);
+        if (start == 0) return result;
         for (int i = 0; i < result.starts.length; i++) {
             result.starts[i] += start;
             result.ends[i] += start;
@@ -23,7 +24,11 @@ public final class RawTextSearchMatcher {
     public static Result search(String text, String query, boolean matchCase, boolean wholeWord, boolean regex, boolean dotAll, BooleanSupplier cancelled) {
         if (!regex) {
             int[] starts = find(text, query, matchCase, wholeWord, cancelled);
-            return new Result(starts, Arrays.stream(starts).map(start -> start + query.length()).toArray());
+            int[] ends = new int[starts.length];
+            for (int index = 0; index < starts.length; index++) {
+                ends[index] = starts[index] + query.length();
+            }
+            return new Result(starts, ends);
         }
         if (query.isEmpty()) return new Result(new int[0], new int[0]);
         var matcher = matcher(text, query, matchCase, dotAll, cancelled);

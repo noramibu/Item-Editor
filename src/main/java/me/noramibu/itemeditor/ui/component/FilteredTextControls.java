@@ -28,8 +28,9 @@ public final class FilteredTextControls {
         Runnable restore = () -> PanelBindings.mutate(screen, () -> set.accept(original));
         editor.mouseDown().subscribe((click, doubled) -> {
             if (click.button() != InputConstants.MOUSE_BUTTON_RIGHT || !screen.isDialogClosed()) return false;
-            boolean canClear = current.get() != null;
-            boolean canRestore = !Objects.equals(current.get(), original);
+            T currentValue = current.get();
+            boolean canClear = currentValue != null;
+            boolean canRestore = !Objects.equals(currentValue, original);
             if (!canClear && !canRestore) return false;
             screen.openContextMenu(editor.x() + click.x(), editor.y() + click.y(), menu -> {
                 if (canClear) {

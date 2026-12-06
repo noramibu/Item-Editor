@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -13,14 +14,17 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.storage.io.AtomicFileUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 
 final class SavedStorageTransaction {
+    private static final Pattern CHUNK_JOURNAL_TARGET = Pattern.compile("data/[A-Za-z0-9_-]+\\.nbt");
 
     private final Path directory;
     private final Path journal;
@@ -46,12 +50,12 @@ final class SavedStorageTransaction {
         return this.execute(action, null);
     }
 
-    synchronized <T> T executeRecovery(Supplier<T> action, Runnable preserveEvidence) {
+    synchronized <T> T executeRecovery(Supplier<T> action, Supplier<Path> preserveEvidence) {
         if (this.pending != null) throw new IllegalStateException("Recovery must start outside a normal storage transaction");
         return this.execute(action, preserveEvidence);
     }
 
-    private <T> T execute(Supplier<T> action, Runnable preserveEvidence) {
+    private <T> T execute(Supplier<T> action, Supplier<Path> preserveEvidence) {
         if (this.pending != null) return action.get();
         T result = null;
         boolean completed = false;
@@ -60,9 +64,9 @@ final class SavedStorageTransaction {
             try (var channel = FileChannel.open(this.directory.resolve("storage.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                     var lock = channel.tryLock()) {
                 if (lock == null) throw new IllegalStateException("Saved storage is in use by another process");
-                if (preserveEvidence != null) preserveEvidence.run();
+                Path recoveryBackup = preserveEvidence == null ? null : Objects.requireNonNull(preserveEvidence.get(), "Missing saved-storage recovery backup");
                 if (this.unsettled != null) this.settlePending(this.unsettled);
-                result = this.commit(action, preserveEvidence != null);
+                result = this.commit(action, recoveryBackup);
                 completed = true;
             }
         } catch (OverlappingFileLockException exception) {
@@ -75,8 +79,9 @@ final class SavedStorageTransaction {
         return result;
     }
 
-    private <T> T commit(Supplier<T> action, boolean explicitRecovery) {
-        this.recover();
+    private <T> T commit(Supplier<T> action, Path recoveryBackup) {
+        Path preservedJournal = this.recover(recoveryBackup);
+        boolean explicitRecovery = recoveryBackup != null;
         long previousRevision = this.revision;
         try {
             this.revision = this.readRevision();
@@ -108,15 +113,16 @@ final class SavedStorageTransaction {
                     files.add(entry);
                 });
                 root.put("files", files);
+                if (preservedJournal != null) this.requireUnchangedJournal(preservedJournal);
                 PendingCommit attempt = new PendingCommit(root, new LinkedHashMap<>(this.pending));
                 try {
                     this.writer.accept(this.journal, root);
                     attempt.journalConfirmed = true;
                     this.apply(this.pending, attempt.revision, attempt.id, false);
                 } catch (IOException | RuntimeException failure) {
-                    if (!attempt.journalConfirmed && Files.notExists(this.journal)) throw failure;
+                    if (!attempt.journalConfirmed && (Files.notExists(this.journal) || this.matchesPreservedJournal(preservedJournal))) throw failure;
                     this.unsettled = attempt;
-                    attempt.failure = new StorageRecoveryPendingException(attempt.id, () -> this.retrySettlement(attempt), failure);
+                    attempt.failure = new StorageRecoveryPendingException(() -> this.retrySettlement(attempt), failure);
                     this.settlePending(attempt);
                 }
                 try {
@@ -159,12 +165,12 @@ final class SavedStorageTransaction {
                 CompoundTag journalTag = AtomicFileUtil.readNbtStrict(this.journal);
                 if (journalTag.equals(attempt.journal)) {
                     attempt.journalConfirmed = true;
-                    this.apply(attempt.files, attempt.revision, attempt.id, true);
+                    this.replay(attempt.files, attempt.revision, attempt.id);
                     this.finishSettlement(attempt);
                     return;
                 }
             }
-            CompoundTag committed = AtomicFileUtil.readNbtStrict(this.directory.resolve("revision.nbt"));
+            CompoundTag committed = this.readRevisionMarker();
             long committedRevision = committed.getLongOr("revision", 0L);
             boolean ownRevision = attempt.id.equals(committed.getStringOr("transactionId", ""));
             if (committedRevision == attempt.revision && (ownRevision || this.matchesCommittedFiles(attempt.files))
@@ -317,15 +323,19 @@ final class SavedStorageTransaction {
     }
 
     private long readRevision() {
-        Path path = this.directory.resolve("revision.nbt");
-        if (Files.notExists(path)) return 0L;
         try {
-            long value = AtomicFileUtil.readNbtStrict(path).getLongOr("revision", 0L);
-            if (value <= 0L) throw new IllegalStateException("Invalid saved storage revision");
-            return value;
+            return this.readRevisionMarker().getLongOr("revision", 0L);
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot read saved storage revision", exception);
         }
+    }
+
+    private CompoundTag readRevisionMarker() throws IOException {
+        Path path = this.directory.resolve("revision.nbt");
+        if (Files.notExists(path)) return new CompoundTag();
+        CompoundTag marker = AtomicFileUtil.readNbtStrict(path);
+        if (marker.getLongOr("revision", 0L) <= 0L) throw new IOException("Invalid saved storage revision");
+        return marker;
     }
 
     synchronized CompoundTag read(Path path) {
@@ -368,32 +378,102 @@ final class SavedStorageTransaction {
         return result;
     }
 
-    private void recover() {
-        if (Files.notExists(this.journal)) return;
+    private Path recover(Path recoveryBackup) {
+        if (Files.notExists(this.journal)) return null;
+        Path source = recoveryBackup == null ? this.journal : recoveryBackup.resolve(this.journal.getFileName());
         try {
-            CompoundTag root = AtomicFileUtil.readNbtStrict(this.journal);
-            if (root.getIntOr("version", 0) != 1 || !(root.get("files") instanceof ListTag files) || files.isEmpty()) {
-                throw new IOException("Invalid storage transaction journal");
+            if (recoveryBackup != null) this.requireUnchangedJournal(source);
+            CompoundTag root = readJournalTag(source);
+            int version = root.getIntOr("version", 0);
+            if (version > 1) throw new IOException("Unsupported storage transaction journal version: " + version);
+            if (version != 1 || !(root.get("files") instanceof ListTag files) || files.isEmpty()) {
+                throw new MalformedJournalException("Invalid storage transaction journal");
             }
             Map<Path, CompoundTag> restored = new LinkedHashMap<>();
             for (var value : files) {
-                if (!(value instanceof CompoundTag entry)) throw new IOException("Invalid storage transaction entry");
-                Path target = this.target(entry.getStringOr("path", ""));
+                if (!(value instanceof CompoundTag entry)) throw new MalformedJournalException("Invalid storage transaction entry");
+                String name = entry.getStringOr("path", "");
+                if (recoveryBackup != null && !isJournalTargetName(name)) {
+                    throw new MalformedJournalException("Invalid storage transaction path: " + name);
+                }
+                Path target = this.target(name);
                 boolean delete = entry.getBooleanOr("delete", false);
                 if (restored.containsKey(target) || delete && entry.contains("data") || !delete && !(entry.get("data") instanceof CompoundTag)) {
-                    throw new IOException("Invalid storage transaction entry");
+                    throw new MalformedJournalException("Invalid storage transaction entry");
                 }
                 restored.put(target, delete ? null : (CompoundTag) entry.get("data"));
             }
-            this.apply(restored, root.getLongOr("revision", 1L), root.getStringOr("transactionId", ""), false);
+            long journalRevision = root.getLongOr("revision", root.contains("revision") ? 0L : 1L);
+            if (journalRevision <= 0L) throw new MalformedJournalException("Invalid storage transaction revision");
+            this.replay(restored, journalRevision, root.getStringOr("transactionId", ""));
             this.resetChunkObservations();
+            return null;
+        } catch (MalformedJournalException exception) {
+            if (recoveryBackup != null) return source;
+            throw new UncheckedIOException("Cannot recover saved storage", exception);
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot recover saved storage", exception);
         }
     }
 
+    private static CompoundTag readJournalTag(Path path) throws IOException {
+        try {
+            return AtomicFileUtil.readNbtStrict(path);
+        } catch (FileSystemException exception) {
+            throw exception;
+        } catch (IOException exception) {
+            throw new MalformedJournalException(exception);
+        }
+    }
+
+    private void requireUnchangedJournal(Path preservedJournal) throws IOException {
+        if (Files.mismatch(this.journal, preservedJournal) != -1L) {
+            throw new IOException("Saved transaction journal changed during recovery");
+        }
+    }
+
+    private boolean matchesPreservedJournal(Path preservedJournal) {
+        if (preservedJournal == null) return false;
+        try {
+            return Files.mismatch(this.journal, preservedJournal) == -1L;
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private static final class MalformedJournalException extends IOException {
+        private MalformedJournalException(String message) {
+            super(message);
+        }
+
+        private MalformedJournalException(IOException cause) {
+            super("Cannot decode saved storage journal", cause);
+        }
+    }
+
+    private void replay(Map<Path, CompoundTag> files, long journalRevision, String transactionId) throws IOException {
+        CompoundTag committed = this.readRevisionMarker();
+        long current = committed.getLongOr("revision", 0L);
+        if (journalRevision < current) {
+            throw new IOException("Saved transaction revision " + journalRevision + " is older than committed revision " + current);
+        }
+        if (journalRevision == current) {
+            if (!transactionId.equals(committed.getStringOr("transactionId", "")) || !this.matchesCommittedFiles(files)) {
+                throw new IOException("Saved transaction conflicts with committed revision " + current);
+            }
+            this.removeCompletedJournal();
+            this.revision = current;
+        } else {
+            this.apply(files, journalRevision, transactionId, true);
+        }
+    }
+
+    private static boolean isJournalTargetName(String name) {
+        return name.equals("index.nbt") || CHUNK_JOURNAL_TARGET.matcher(name).matches();
+    }
+
     private Path target(String name) {
-        if (!name.equals("index.nbt") && !name.matches("data/[A-Za-z0-9_-]+\\.nbt")) {
+        if (!isJournalTargetName(name)) {
             throw new IllegalStateException("Invalid storage transaction path: " + name);
         }
         Path target = this.directory.resolve(name);
@@ -414,6 +494,10 @@ final class SavedStorageTransaction {
         if (!transactionId.isBlank()) revisionTag.putString("transactionId", transactionId);
         AtomicFileUtil.writeNbt(this.directory.resolve("revision.nbt"), revisionTag);
         this.revision = revision;
+        this.removeCompletedJournal();
+    }
+
+    private void removeCompletedJournal() throws IOException {
         Files.delete(this.journal);
         AtomicFileUtil.syncDirectory(this.directory);
     }

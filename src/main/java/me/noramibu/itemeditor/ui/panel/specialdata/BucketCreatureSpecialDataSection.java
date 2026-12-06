@@ -99,11 +99,11 @@ public final class BucketCreatureSpecialDataSection {
         if (supportsTropicalFishColors(bucketType)) {
             section.child(DyeColorSelectorSection.build(context, Field.TROPICAL_BASE_COLOR.text(), Component.empty(),
                     ItemEditorText.tr("special.bucket.select.tropical_base_color"), special.bucketTropicalBaseColor, compactLayout ? -1 : PICKER_BUTTON_WIDTH,
-                    null, color -> special.bucketTropicalBaseColor = color.name()));
+                    color -> special.bucketTropicalBaseColor = color.name()));
 
             section.child(DyeColorSelectorSection.build(context, Field.TROPICAL_PATTERN_COLOR.text(), Component.empty(),
                     ItemEditorText.tr("special.bucket.select.tropical_pattern_color"), special.bucketTropicalPatternColor,
-                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, null, color -> special.bucketTropicalPatternColor = color.name()));
+                    compactLayout ? -1 : PICKER_BUTTON_WIDTH, color -> special.bucketTropicalPatternColor = color.name()));
         }
 
         if (supportsPufferState(bucketType, special)) {

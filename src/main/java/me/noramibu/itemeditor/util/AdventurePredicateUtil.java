@@ -9,9 +9,9 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.AdventureModePredicate;
-import net.minecraft.world.level.block.state.properties.Property;
 
 public final class AdventurePredicateUtil {
     private AdventurePredicateUtil() {}
@@ -31,7 +31,10 @@ public final class AdventurePredicateUtil {
 
     public static String label(CompoundTag entry) {
         Tag blocks = entry.get("blocks");
-        return entry.getStringOr("blocks", blocks == null ? "*" : blocks.toString());
+        if (blocks instanceof StringTag string) {
+            return string.value();
+        }
+        return blocks == null ? "*" : blocks.toString();
     }
 
     public static Map<String, List<String>> properties(CompoundTag entry, RegistryAccess registries) {
@@ -41,22 +44,19 @@ public final class AdventurePredicateUtil {
         boolean first = true;
         for (var holder : predicate.get().blocks().get()) {
             Map<String, List<String>> current = new LinkedHashMap<>();
-            for (Property<?> property : holder.value().getStateDefinition().getProperties()) {
-                current.put(property.getName(), values(property));
+            for (BlockStateField field : BlockStateField.forBlock(holder.value())) {
+                current.put(field.name(), field.values());
             }
             if (first) common.putAll(current);
             else {
                 common.keySet().retainAll(current.keySet());
                 common.replaceAll((key, values) -> values.stream().filter(current.get(key)::contains).toList());
             }
+            if (common.isEmpty()) break;
             first = false;
         }
         common.values().removeIf(List::isEmpty);
         return common;
-    }
-
-    private static <T extends Comparable<T>> List<String> values(Property<T> property) {
-        return property.getPossibleValues().stream().map(property::getName).toList();
     }
 
     public static void setProperty(CompoundTag entry, String name, String value) {

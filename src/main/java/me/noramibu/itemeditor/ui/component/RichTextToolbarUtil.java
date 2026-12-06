@@ -42,16 +42,12 @@ public final class RichTextToolbarUtil {
             deferredAction("toolbar.sprite", RichTextToolbarUtil::openSpriteTokenDialog),
             deferredAction("toolbar.translation", RichTextToolbarUtil::openTranslationTokenDialog),
             deferredAction("toolbar.font", RichTextToolbarUtil::openFontDialog),
-            formatAction("toolbar.short.bold", ChatFormatting.BOLD, RichTextAreaComponent::toggleBold, false),
-            formatAction("toolbar.short.italic", ChatFormatting.ITALIC, RichTextAreaComponent::toggleItalic, false),
-            formatAction("toolbar.short.underline", ChatFormatting.UNDERLINE, RichTextAreaComponent::toggleUnderline, false),
-            formatAction("toolbar.short.strikethrough", ChatFormatting.STRIKETHROUGH, RichTextAreaComponent::toggleStrikethrough, false),
-            textAction("toolbar.obf", RichTextAreaComponent::toggleObfuscated, false),
-            textAction("toolbar.cap", RichTextAreaComponent::capitalizeSelectionOrAll, false),
-            textAction("toolbar.low", RichTextAreaComponent::lowercaseSelectionOrAll, false),
-            textAction("common.reset", RichTextAreaComponent::clearFormatting, false));
-
-    public static final List<ToolAction> EXTENDED_ACTIONS = BASIC_ACTIONS;
+            formatAction("toolbar.short.bold", ChatFormatting.BOLD, RichTextAreaComponent::toggleBold),
+            formatAction("toolbar.short.italic", ChatFormatting.ITALIC, RichTextAreaComponent::toggleItalic),
+            formatAction("toolbar.short.underline", ChatFormatting.UNDERLINE, RichTextAreaComponent::toggleUnderline),
+            formatAction("toolbar.short.strikethrough", ChatFormatting.STRIKETHROUGH, RichTextAreaComponent::toggleStrikethrough),
+            textAction("toolbar.obf", RichTextAreaComponent::toggleObfuscated), textAction("toolbar.cap", RichTextAreaComponent::capitalizeSelectionOrAll),
+            textAction("toolbar.low", RichTextAreaComponent::lowercaseSelectionOrAll), textAction("common.reset", RichTextAreaComponent::clearFormatting));
 
     public static final List<ToolAction> BOOK_METADATA_ACTIONS = BASIC_ACTIONS.subList(BASIC_RICH_CONTENT_ACTION_COUNT, BASIC_ACTIONS.size());
 
@@ -65,28 +61,26 @@ public final class RichTextToolbarUtil {
                 deferredAction("toolbar.translation", RichTextToolbarUtil::openTranslationTokenDialog),
                 deferredAction("toolbar.font", RichTextToolbarUtil::openFontDialog),
                 deferredAction("toolbar.event", (screen, editor) -> openEventTokenDialog(screen, editor, includeHoverModes, includeSuggestCommand)),
-                formatAction("toolbar.short.bold", ChatFormatting.BOLD, RichTextAreaComponent::toggleBold, true),
-                formatAction("toolbar.short.italic", ChatFormatting.ITALIC, RichTextAreaComponent::toggleItalic, true),
-                formatAction("toolbar.short.underline", ChatFormatting.UNDERLINE, RichTextAreaComponent::toggleUnderline, true),
-                formatAction("toolbar.short.strikethrough", ChatFormatting.STRIKETHROUGH, RichTextAreaComponent::toggleStrikethrough, true),
-                textAction("toolbar.obf", RichTextAreaComponent::toggleObfuscated, true),
-                textAction("toolbar.cap", RichTextAreaComponent::capitalizeSelectionOrAll, false),
-                textAction("toolbar.low", RichTextAreaComponent::lowercaseSelectionOrAll, false),
-                textAction("common.reset", RichTextAreaComponent::clearFormatting, false));
+                formatAction("toolbar.short.bold", ChatFormatting.BOLD, RichTextAreaComponent::toggleBold),
+                formatAction("toolbar.short.italic", ChatFormatting.ITALIC, RichTextAreaComponent::toggleItalic),
+                formatAction("toolbar.short.underline", ChatFormatting.UNDERLINE, RichTextAreaComponent::toggleUnderline),
+                formatAction("toolbar.short.strikethrough", ChatFormatting.STRIKETHROUGH, RichTextAreaComponent::toggleStrikethrough),
+                textAction("toolbar.obf", RichTextAreaComponent::toggleObfuscated), textAction("toolbar.cap", RichTextAreaComponent::capitalizeSelectionOrAll),
+                textAction("toolbar.low", RichTextAreaComponent::lowercaseSelectionOrAll), textAction("common.reset", RichTextAreaComponent::clearFormatting));
     }
 
     private RichTextToolbarUtil() {}
 
-    private static ToolAction formatAction(String labelKey, ChatFormatting formatting, Consumer<RichTextAreaComponent> action, boolean requiresPreparation) {
-        return new ToolAction(styled(labelKey, formatting), tooltipFor(labelKey), action, requiresPreparation);
+    private static ToolAction formatAction(String labelKey, ChatFormatting formatting, Consumer<RichTextAreaComponent> action) {
+        return new ToolAction(styled(labelKey, formatting), tooltipFor(labelKey), action);
     }
 
-    private static ToolAction textAction(String labelKey, Consumer<RichTextAreaComponent> action, boolean requiresPreparation) {
-        return new ToolAction(ItemEditorText.tr(labelKey), tooltipFor(labelKey), action, requiresPreparation);
+    private static ToolAction textAction(String labelKey, Consumer<RichTextAreaComponent> action) {
+        return new ToolAction(ItemEditorText.tr(labelKey), tooltipFor(labelKey), action);
     }
 
     private static ToolAction deferredAction(String labelKey, BiConsumer<ItemEditorScreen, RichTextAreaComponent> action) {
-        return new ToolAction(ItemEditorText.tr(labelKey), tooltipFor(labelKey), action, false, true, ToolActionPlacement.BEFORE_COLORS);
+        return new ToolAction(ItemEditorText.tr(labelKey), tooltipFor(labelKey), action, true);
     }
 
     public static Component tooltipFor(String labelKey) {
@@ -109,17 +103,17 @@ public final class RichTextToolbarUtil {
     }
 
     public static FlowLayout buildToolbar(ItemEditorScreen screen, RichTextAreaComponent editor, AtomicInteger selectedColor, List<ToolAction> actions,
-            String colorDialogTitle, String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply,
-            boolean includeColorPicker, boolean includeGradient, boolean compactToolbar, int toolbarWidthHint) {
+            String colorDialogTitle, String gradientDialogTitle, boolean includeColorPicker, boolean includeGradient, boolean compactToolbar,
+            int toolbarWidthHint) {
         FlowLayout tools = UiFactory.column();
         tools.gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
-        AtomicInteger selectedShadowColor = TextStylingController.initialShadowColor(editor, DEFAULT_SHADOW_COLOR);
+        Integer initialShadowColor = editor.initialStyle().shadowColor();
+        AtomicInteger selectedShadowColor = new AtomicInteger(initialShadowColor == null ? DEFAULT_SHADOW_COLOR : initialShadowColor);
         AtomicReference<UnifiedColorPickerDialog.PaintLayer> textDraft = new AtomicReference<>(
                 new UnifiedColorPickerDialog.PaintLayer(UnifiedColorPickerDialog.PaintMode.COLOR, List.of(selectedColor.get())));
         AtomicReference<UnifiedColorPickerDialog.PaintLayer> shadowDraft = new AtomicReference<>(
                 new UnifiedColorPickerDialog.PaintLayer(UnifiedColorPickerDialog.PaintMode.COLOR, List.of(selectedShadowColor.get())));
         AtomicBoolean shadowEnabled = new AtomicBoolean(editor.selectionStyle().shadowColor() != null);
-        Runnable preparation = prepareStyledApply == null ? () -> {} : prepareStyledApply;
         List<ButtonComponent> toolbarButtons = new ArrayList<>();
         int maxRowWidth = toolbarAvailableWidth(screen, compactToolbar, toolbarWidthHint);
 
@@ -139,42 +133,32 @@ public final class RichTextToolbarUtil {
                     initialShadow = new UnifiedColorPickerDialog.PaintLayer(UnifiedColorPickerDialog.PaintMode.COLOR, List.of(shadow));
                 }
                 screen.openPairedColorPickerDialog(unifiedColorDialogTitle,
-                        new UnifiedColorPickerDialog.Options(initialText.mode(), false, initialText.colors(), true, includeGradient, true, true,
-                                includeGradient, true, selectedColor.get(), editor.selectedTextOr(""), false),
-                        initialText, initialShadow, style.shadowColor() != null || shadowEnabled.get(), result -> applyPairedColor(editor, preparation,
-                                selectedColor, selectedShadowColor, textDraft, shadowDraft, shadowEnabled, result, button));
+                        new UnifiedColorPickerDialog.Options(initialText.mode(), initialText.colors(), includeGradient, true, true, includeGradient, true,
+                                selectedColor.get(), editor.selectedTextOr(""), false),
+                        initialText, initialShadow, style.shadowColor() != null || shadowEnabled.get(),
+                        result -> applyPairedColor(editor, selectedColor, selectedShadowColor, textDraft, shadowDraft, shadowEnabled, result, button));
             });
             Component tooltip = tooltipFor("toolbar.color");
             if (!tooltip.getString().isBlank()) {
                 colorButton.tooltip(List.of(tooltip));
-            } else if (!colorTooltip.isBlank() || !gradientTooltip.isBlank()) {
-                colorButton.tooltip(List.of(Component.literal(colorTooltip.isBlank() ? gradientTooltip : colorTooltip)));
             }
             toolbarButtons.add(toolbarButton(colorButton, maxRowWidth));
         }
         ButtonComponent finalColorButton = colorButton;
 
-        appendActionButtons(toolbarButtons, actions, ToolActionPlacement.BEFORE_COLORS, screen, editor, preparation, maxRowWidth);
+        appendActionButtons(toolbarButtons, actions, screen, editor, maxRowWidth);
 
         for (TextColorPresets.Preset preset : TextColorPresets.STANDARD) {
             ButtonComponent presetButton = UiFactory.button(standardColorLabel(preset), UiFactory.ButtonTextPreset.STANDARD,
-                    button -> applySolidColor(editor, preparation, selectedColor, textDraft, preset.rgb(), finalColorButton));
+                    button -> applySolidColor(editor, selectedColor, textDraft, preset.rgb(), finalColorButton));
             presetButton.tooltip(List.of(Component.literal(preset.label() + " " + ValidationUtil.toHex(preset.rgb())).withColor(preset.rgb())));
             toolbarButtons.add(toolbarButton(presetButton, maxRowWidth));
         }
 
-        appendActionButtons(toolbarButtons, actions, ToolActionPlacement.AFTER_COLORS, screen, editor, preparation, maxRowWidth);
-
-        appendWrappedRows(tools, toolbarButtons);
+        FlowLayout row = UiFactory.packedActionButtonRow(toolbarButtons.toArray(ButtonComponent[]::new));
+        row.gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
+        tools.child(row);
         return tools;
-    }
-
-    private static void appendWrappedRows(FlowLayout root, List<ButtonComponent> items) {
-        if (!items.isEmpty()) {
-            FlowLayout row = UiFactory.packedActionButtonRow(items.toArray(ButtonComponent[]::new));
-            row.gap(Math.max(1, UiFactory.scaleProfile().tightSpacing() - 1));
-            root.child(row);
-        }
     }
 
     private static ButtonComponent toolbarButton(ButtonComponent button, int maxRowWidth) {
@@ -189,10 +173,9 @@ public final class RichTextToolbarUtil {
         return button;
     }
 
-    private static void applySolidColor(RichTextAreaComponent editor, Runnable preparation, AtomicInteger selectedColor,
+    private static void applySolidColor(RichTextAreaComponent editor, AtomicInteger selectedColor,
             AtomicReference<UnifiedColorPickerDialog.PaintLayer> textDraft, int color, ButtonComponent pickColorButton) {
         boolean hadSelection = editor.hasSelection();
-        preparation.run();
         selectedColor.set(color);
         textDraft.set(new UnifiedColorPickerDialog.PaintLayer(UnifiedColorPickerDialog.PaintMode.COLOR, List.of(color)));
         editor.applyColor(color);
@@ -203,11 +186,10 @@ public final class RichTextToolbarUtil {
         editor.collapseUnexpectedSelection(hadSelection);
     }
 
-    private static void applyPairedColor(RichTextAreaComponent editor, Runnable preparation, AtomicInteger selectedColor, AtomicInteger selectedShadowColor,
+    private static void applyPairedColor(RichTextAreaComponent editor, AtomicInteger selectedColor, AtomicInteger selectedShadowColor,
             AtomicReference<UnifiedColorPickerDialog.PaintLayer> textDraft, AtomicReference<UnifiedColorPickerDialog.PaintLayer> shadowDraft,
             AtomicBoolean shadowEnabled, UnifiedColorPickerDialog.PairedColorResult result, ButtonComponent button) {
         boolean hadSelection = editor.hasSelection();
-        preparation.run();
         editor.applyPairedColors(result);
         textDraft.set(result.text());
         shadowDraft.set(result.shadow());
@@ -293,14 +275,11 @@ public final class RichTextToolbarUtil {
         return ItemEditorText.tr(key).copy().withStyle(formatting);
     }
 
-    private static void appendActionButtons(List<ButtonComponent> toolbarButtons, List<ToolAction> actions, ToolActionPlacement placement,
-            ItemEditorScreen screen, RichTextAreaComponent editor, Runnable preparation, int maxRowWidth) {
+    private static void appendActionButtons(List<ButtonComponent> toolbarButtons, List<ToolAction> actions, ItemEditorScreen screen,
+            RichTextAreaComponent editor, int maxRowWidth) {
         for (ToolAction action : actions) {
-            if (action.placement() != placement) {
-                continue;
-            }
             ButtonComponent button = UiFactory.button(action.label(), UiFactory.ButtonTextPreset.STANDARD,
-                    component -> applyToolbarAction(screen, editor, action, preparation));
+                    component -> applyToolbarAction(screen, editor, action));
             if (!action.tooltip().getString().isBlank()) {
                 button.tooltip(List.of(action.tooltip()));
             }
@@ -308,11 +287,8 @@ public final class RichTextToolbarUtil {
         }
     }
 
-    private static void applyToolbarAction(ItemEditorScreen screen, RichTextAreaComponent editor, ToolAction action, Runnable preparation) {
+    private static void applyToolbarAction(ItemEditorScreen screen, RichTextAreaComponent editor, ToolAction action) {
         boolean hadSelection = editor.hasSelection();
-        if (action.requiresPreparation()) {
-            preparation.run();
-        }
         action.action().accept(screen, editor);
         if (action.deferredMutation()) {
             return;
@@ -367,19 +343,9 @@ public final class RichTextToolbarUtil {
         };
     }
 
-    public record ToolAction(Component label, Component tooltip, BiConsumer<ItemEditorScreen, RichTextAreaComponent> action, boolean requiresPreparation,
-            boolean deferredMutation, ToolActionPlacement placement) {
-        public ToolAction(Component label, Component tooltip, Consumer<RichTextAreaComponent> action, boolean requiresPreparation,
-                ToolActionPlacement placement) {
-            this(label, tooltip, (screen, editor) -> action.accept(editor), requiresPreparation, false, placement);
+    public record ToolAction(Component label, Component tooltip, BiConsumer<ItemEditorScreen, RichTextAreaComponent> action, boolean deferredMutation) {
+        public ToolAction(Component label, Component tooltip, Consumer<RichTextAreaComponent> action) {
+            this(label, tooltip, (screen, editor) -> action.accept(editor), false);
         }
-
-        public ToolAction(Component label, Component tooltip, Consumer<RichTextAreaComponent> action, boolean requiresPreparation) {
-            this(label, tooltip, action, requiresPreparation, ToolActionPlacement.BEFORE_COLORS);
-        }
-    }
-
-    public enum ToolActionPlacement {
-        BEFORE_COLORS, AFTER_COLORS
     }
 }

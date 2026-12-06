@@ -19,7 +19,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Unit;
 import net.minecraft.world.item.AdventureModePredicate;
@@ -38,7 +37,8 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         } else if (state.customName.isBlank()) {
             this.clearToPrototype(context.previewStack(), DataComponents.CUSTOM_NAME);
         } else {
-            context.previewStack().set(DataComponents.CUSTOM_NAME, this.rebuiltCustomName(state.customName));
+            context.previewStack().set(DataComponents.CUSTOM_NAME, TextComponentUtil
+                    .compactItemDisplayEdit(context.originalStack().get(DataComponents.CUSTOM_NAME), TextComponentUtil.parseMarkup(state.customName), false));
         }
 
         this.applyMaxStackSize(context);
@@ -83,14 +83,12 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
 
         if (Objects.equals(state.repairCost, baselineState.repairCost)) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.REPAIR_COST);
+        } else if (state.repairCost.isBlank()) {
+            this.clearToPrototype(context.previewStack(), DataComponents.REPAIR_COST);
         } else {
-            Integer repairCost = state.repairCost.isBlank()
-                    ? null
-                    : ValidationUtil.parseInt(state.repairCost, ItemEditorText.str("general.repair_cost"), 0, Integer.MAX_VALUE, context.messages());
+            Integer repairCost = ValidationUtil.parseInt(state.repairCost, ItemEditorText.str("general.repair_cost"), 0, Integer.MAX_VALUE, context.messages());
             if (repairCost != null) {
                 context.previewStack().set(DataComponents.REPAIR_COST, repairCost);
-            } else if (state.repairCost.isBlank()) {
-                this.clearToPrototype(context.previewStack(), DataComponents.REPAIR_COST);
             }
         }
 
@@ -166,14 +164,6 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
         if (maxStackSize != null) {
             context.previewStack().set(DataComponents.MAX_STACK_SIZE, maxStackSize);
         }
-    }
-
-    private Component rebuiltCustomName(String rawName) {
-        Component compact = TextComponentUtil.compactStyleFlags(TextComponentUtil.parseMarkup(rawName));
-        if (compact.getStyle().isItalic()) {
-            return compact;
-        }
-        return compact.copy().withStyle(compact.getStyle().withItalic(false));
     }
 
     private void applyGlintOverride(ItemPreviewApplyContext context, String rawValue) {
@@ -255,7 +245,7 @@ final class GeneralPreviewApplier extends AbstractPreviewApplierSupport implemen
 
     private Integer parseCustomModelDecimalColor(String raw, String fieldLabel, List<ValidationMessage> messages) {
         try {
-            int value = Integer.parseInt(raw.trim());
+            int value = Integer.parseInt(raw);
             if (value < 0 || value > 0xFFFFFF) {
                 messages.add(ValidationMessage.error(fieldLabel + " must be a hex color or RGB integer: " + raw));
                 return null;

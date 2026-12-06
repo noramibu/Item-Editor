@@ -5,6 +5,7 @@ import io.wispforest.owo.ui.component.TextBoxComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.container.ScrollContainer;
 import io.wispforest.owo.ui.core.Sizing;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,72 +43,68 @@ public final class SearchablePickerDialog {
 
     private SearchablePickerDialog() {}
 
-    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+    public static FlowLayout create(LabelComponent title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
             Runnable onCancel) {
-        return create(title, body, values, labelMapper, onSelect, onCancel, null);
+        return create(title, body, values, labelMapper, onSelect, onCancel, null, false);
     }
 
-    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
-            Runnable onCancel, Map<String, String> players) {
-        return create(title, body, values, labelMapper, onSelect, onCancel, players, false);
+    public static FlowLayout createPlayerPicker(String title, Map<String, String> players, Consumer<String> onSelect, Runnable onCancel) {
+        return create(UiFactory.title(title), EMPTY_TEXT, new ArrayList<>(players.keySet()), uuid -> players.get(uuid) + " | " + uuid, onSelect, onCancel,
+                players, false);
     }
 
-    public static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
-            Runnable onCancel, boolean truncateLabels) {
-        return create(title, body, values, labelMapper, onSelect, onCancel, null, truncateLabels);
+    public static FlowLayout createTruncated(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+            Runnable onCancel) {
+        return create(UiFactory.title(title), body, values, labelMapper, onSelect, onCancel, null, true);
     }
 
-    private static FlowLayout create(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
+    private static FlowLayout create(LabelComponent title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect,
             Runnable onCancel, Map<String, String> players, boolean truncateLabels) {
-        var revision = new AtomicInteger();
-        FlowLayout overlay = DialogUiUtil.overlay(revision::incrementAndGet);
+        var revision = players == null ? null : new AtomicInteger();
+        FlowLayout overlay = revision == null ? DialogUiUtil.overlay() : DialogUiUtil.overlay(revision::incrementAndGet);
         int dialogWidth = DialogUiUtil.dialogWidth(DIALOG_WIDTH);
         boolean compactButtons = DialogUiUtil.compactButtons(dialogWidth, COMPACT_BUTTON_WIDTH_THRESHOLD);
         boolean hasBody = !body.isBlank();
         int bodyTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, BODY_TEXT_MARGIN);
         int lineTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, LINE_TEXT_MARGIN);
         int controlHeight = UiFactory.scaleProfile().controlHeight();
-        int footerReserve = DialogUiUtil.buttonRowReserve(compactButtons, FOOTER_ROWS, BUTTON_RESERVE_EXTRA, BUTTON_RESERVE_EXTRA);
+        int footerReserve = DialogUiUtil.buttonRowReserve(compactButtons, FOOTER_ROWS, BUTTON_RESERVE_EXTRA);
         int headerReserve = UiFactory.scaledPixels(hasBody ? HEADER_RESERVE_WITH_BODY : HEADER_RESERVE_EMPTY_BODY) + controlHeight + footerReserve;
         DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(RESULTS_HEIGHT, headerReserve, RESULTS_MIN_HEIGHT, DIALOG_MIN_HEIGHT);
 
         FlowLayout dialog = DialogUiUtil.dialogCard(dialogWidth, sizing.dialogHeight(), DIALOG_GAP);
-        dialog.child(UiFactory.title(title));
+        dialog.child(title);
         if (hasBody) {
             dialog.child(UiFactory.muted(body, bodyTextWidth));
         }
 
-        TextBoxComponent search = UiFactory.textBox(EMPTY_TEXT, value -> {});
-        dialog.child(UiFactory.field(ItemEditorText.tr("dialog.searchable_picker.search"), Component.empty(), search));
-
         LabelComponent resultsCount = UiFactory.muted("", bodyTextWidth);
-        dialog.child(resultsCount);
 
         int preferredLabelWidth = Math.max(LABEL_WIDTH_MIN, lineTextWidth - LABEL_WIDTH_RESERVE - UiFactory.scrollContentInset(LABEL_SCROLLBAR_INSET_BASE));
-        int maxLabelWidth = Math.clamp(preferredLabelWidth, 1, Math.max(1, lineTextWidth));
+        int maxLabelWidth = Math.min(preferredLabelWidth, lineTextWidth);
         FlowLayout results = UiFactory.scrollContentColumn(LABEL_SCROLLBAR_INSET_BASE, controlHeight + UiFactory.scaledPixels(RESULTS_GAP));
         results.gap(RESULTS_GAP);
 
         InputSafeScrollContainer<FlowLayout> modalScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), UiFactory.fixed(sizing.contentHeight()), results)
-                .consumeScrollWhenHovered(true);
+                .consumeScrollWhenHovered();
 
         ScrollContainer<FlowLayout> verticalScroll = DialogUiUtil.vanillaScroll(modalScroll, RESULTS_SCROLL_STEP);
 
         FlowLayout resultCard = UiFactory.subCard();
         resultCard.child(verticalScroll);
-        dialog.child(resultCard);
 
-        Runnable refresh = () -> {
-            String query = search.getValue().trim().toLowerCase(Locale.ROOT);
+        Consumer<String> refresh = text -> {
+            String query = text.trim().toLowerCase(Locale.ROOT);
+            boolean filtering = !query.isBlank();
             results.clearChildren();
             int matches = 0;
 
             for (String value : values) {
-                String label = normalizedLabel(value, labelMapper);
-                String rawValue = normalizedValue(value);
-                String lowerLabel = label.toLowerCase(Locale.ROOT);
-                String lowerValue = rawValue.toLowerCase(Locale.ROOT);
-                if (!query.isBlank() && !lowerLabel.contains(query) && !lowerValue.contains(query)) {
+                String rawValue = value == null ? EMPTY_TEXT : value;
+                String mappedLabel = labelMapper == null ? rawValue : labelMapper.apply(rawValue);
+                String label = mappedLabel == null ? EMPTY_TEXT : mappedLabel;
+                boolean sameLabel = label.equals(rawValue);
+                if (filtering && !label.toLowerCase(Locale.ROOT).contains(query) && (sameLabel || !rawValue.toLowerCase(Locale.ROOT).contains(query))) {
                     continue;
                 }
 
@@ -119,7 +116,7 @@ public final class SearchablePickerDialog {
                 button.horizontalSizing(Sizing.fill(100));
                 button.tooltip(truncateLabels
                         ? UiFactory.tooltipLines(fullLabel, Math.min(360, bodyTextWidth))
-                        : label.equals(rawValue) ? List.of(fullLabel) : List.of(fullLabel, Component.literal(rawValue)));
+                        : sameLabel ? List.of(fullLabel) : List.of(fullLabel, Component.literal(rawValue)));
                 results.child(button);
             }
 
@@ -129,11 +126,14 @@ public final class SearchablePickerDialog {
             }
         };
 
-        search.onChanged().subscribe(value -> {
-            revision.incrementAndGet();
-            refresh.run();
+        TextBoxComponent search = UiFactory.textBox(EMPTY_TEXT, value -> {
+            if (revision != null) revision.incrementAndGet();
+            refresh.accept(value);
         });
-        refresh.run();
+        dialog.child(UiFactory.field(ItemEditorText.tr("dialog.searchable_picker.search"), Component.empty(), search));
+        dialog.child(resultsCount);
+        dialog.child(resultCard);
+        refresh.accept(EMPTY_TEXT);
 
         if (players != null) {
             var resolve = UiFactory.button(ItemEditorText.tr("dialog.player_resolver.resolve"), UiFactory.ButtonTextPreset.STANDARD, button -> {
@@ -166,18 +166,5 @@ public final class SearchablePickerDialog {
 
         overlay.child(dialog);
         return overlay;
-    }
-
-    private static String normalizedLabel(String value, Function<String, String> labelMapper) {
-        String normalized = normalizedValue(value);
-        if (labelMapper == null) {
-            return normalized;
-        }
-        String mapped = labelMapper.apply(normalized);
-        return mapped == null ? EMPTY_TEXT : mapped;
-    }
-
-    private static String normalizedValue(String value) {
-        return value == null ? EMPTY_TEXT : value;
     }
 }

@@ -1,8 +1,8 @@
 package me.noramibu.itemeditor.editor.text;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public record RawEditorPreparedText(String text, int[] lineStarts, List<Fold> folds) {
@@ -15,9 +15,17 @@ public record RawEditorPreparedText(String text, int[] lineStarts, List<Fold> fo
 
     public static RawEditorPreparedText prepare(String value) {
         String text = value == null ? "" : value;
-        int[] lineStarts = new int[Math.clamp(text.length() / 64 + 1, 16, 4096)];
-        lineStarts[0] = 0;
-        int lineCount = 1;
+        IntArrayList lineStarts = new IntArrayList(Math.clamp(text.length() / 64 + 1, 16, 4096));
+        lineStarts.add(0);
+        List<Fold> folds = scanFolds(text, lineStarts);
+        return new RawEditorPreparedText(text, lineStarts.toIntArray(), folds);
+    }
+
+    public static List<Fold> findFolds(String value) {
+        return scanFolds(value == null ? "" : value, null);
+    }
+
+    private static List<Fold> scanFolds(String text, IntArrayList lineStarts) {
         int line = 0;
         List<Fold> folds = new ArrayList<>();
         ArrayDeque<OpenSymbol> openSymbols = new ArrayDeque<>();
@@ -55,17 +63,16 @@ public record RawEditorPreparedText(String text, int[] lineStarts, List<Fold> fo
 
             if (valueAt == '\n') {
                 line++;
-                if (lineCount == lineStarts.length) {
-                    lineStarts = Arrays.copyOf(lineStarts, lineStarts.length * 2);
+                if (lineStarts != null) {
+                    lineStarts.add(index + 1);
                 }
-                lineStarts[lineCount++] = index + 1;
             }
         }
 
         folds.sort((left, right) -> left.startLine() != right.startLine()
                 ? Integer.compare(left.startLine(), right.startLine())
                 : Integer.compare(right.endLine(), left.endLine()));
-        return new RawEditorPreparedText(text, Arrays.copyOf(lineStarts, lineCount), folds);
+        return folds;
     }
 
     public record Fold(int startLine, int endLine, char type) {}

@@ -11,11 +11,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import me.noramibu.itemeditor.editor.ValidationMessage;
+import me.noramibu.itemeditor.storage.StorageMetadataUtil;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -25,6 +27,8 @@ import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.SnbtPrinterTagVisitor;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -39,6 +43,8 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 public final class RawItemDataUtil {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final List<String> TYPED_NBT_COMPONENTS = List.of("minecraft:custom_data", "minecraft:bucket_entity_data", "minecraft:entity_data",
+            "minecraft:block_entity_data");
     private static final Pattern SPECIAL_FLOATING_LITERAL = Pattern.compile("[+-]?(?:NaN|Infinity)[fd]?", Pattern.CASE_INSENSITIVE);
 
     private RawItemDataUtil() {}
@@ -48,28 +54,36 @@ public final class RawItemDataUtil {
     }
 
     public static String serialize(ItemStack stack, RegistryAccess registryAccess, boolean showKnownDefaults) {
-        return serialize(stack, registryAccess, showKnownDefaults, RawItemDataUtil::printTag);
+        if (stack.isEmpty()) return ItemEditorText.str("raw.empty");
+        DataResult<Tag> result = ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack);
+        return result.result().map(tag -> new SnbtPrinterTagVisitor().visit(withKnownDefaults(tag, showKnownDefaults))).orElseGet(() -> ItemEditorText
+                .str("raw.serialize_failed", result.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error"))));
     }
 
     public static String serializeJson(ItemStack stack, RegistryAccess registryAccess) {
-        return serializeJson(stack, registryAccess, false);
-    }
-
-    public static String serializeJson(ItemStack stack, RegistryAccess registryAccess, boolean showKnownDefaults) {
-        return serialize(stack, registryAccess, showKnownDefaults, tag -> {
-            try {
-                return GSON.toJson(NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, tag));
-            } catch (RuntimeException exception) {
-                return ItemEditorText.str("raw.serialize_failed", exceptionMessage(exception));
+        if (stack.isEmpty()) return ItemEditorText.str("raw.empty");
+        Tag encoded = ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack).getOrThrow();
+        requireFiniteNumbers(encoded);
+        Tag tag = encoded.copy();
+        ItemStackNbt.componentPatches(tag).forEach(components -> {
+            for (String id : TYPED_NBT_COMPONENTS) {
+                preserveNbtTypesInJson(components, id);
+            }
+            Tag bees = components.get("minecraft:bees");
+            if (bees == null) bees = components.get("bees");
+            if (bees instanceof ListTag entries) {
+                for (Tag entry : entries) {
+                    if (entry instanceof CompoundTag bee) preserveNbtTypesInJson(bee, "entity_data");
+                }
             }
         });
+        return GSON.toJson(NbtOps.INSTANCE.convertTo(JsonOps.INSTANCE, tag));
     }
 
-    private static String serialize(ItemStack stack, RegistryAccess registryAccess, boolean showKnownDefaults, Function<Tag, String> format) {
-        if (stack.isEmpty()) return ItemEditorText.str("raw.empty");
-        DataResult<Tag> result = ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack);
-        return result.result().map(tag -> format.apply(withKnownDefaults(tag, showKnownDefaults))).orElseGet(() -> ItemEditorText.str("raw.serialize_failed",
-                result.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error"))));
+    private static void preserveNbtTypesInJson(CompoundTag parent, String key) {
+        if (parent.get(key) instanceof CompoundTag data) {
+            parent.putString(key, data.toString());
+        }
     }
 
     public static String serializeGiveCommand(ItemStack stack, RegistryAccess registryAccess) {
@@ -85,13 +99,21 @@ public final class RawItemDataUtil {
         String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         var patch = (CompoundTag) DataComponentPatch.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack.getComponentsPatch())
                 .getOrThrow();
+        requireFiniteNumbers(patch);
         String components = patch.entrySet().stream().map(entry -> entry.getKey().startsWith("!") ? entry.getKey() : entry.getKey() + "=" + entry.getValue())
                 .collect(Collectors.joining(","));
-        return prefix + itemId + (components.isBlank() ? "" : "[" + components + "]") + " " + Math.max(1, stack.getCount());
+        return prefix + itemId + (components.isBlank() ? "" : "[" + components + "]") + " " + stack.getCount();
     }
 
-    private static String printTag(Tag tag) {
-        return new SnbtPrinterTagVisitor().visit(tag);
+    private static void requireFiniteNumbers(Tag tag) {
+        if (tag instanceof NumericTag number && !Double.isFinite(number.doubleValue())) {
+            throw new IllegalArgumentException(ItemEditorText.str("raw.export_non_finite"));
+        }
+        if (tag instanceof CompoundTag compound) {
+            compound.values().forEach(RawItemDataUtil::requireFiniteNumbers);
+        } else if (tag instanceof ListTag list) {
+            list.forEach(RawItemDataUtil::requireFiniteNumbers);
+        }
     }
 
     public static ParseResult parse(String rawData, RegistryAccess registryAccess) {
@@ -119,7 +141,7 @@ public final class RawItemDataUtil {
             return new ParseResult(null, exceptionMessage(exception), -1, -1);
         }
 
-        return parseItemTag(parsedTag, registryAccess);
+        return parseItemTag(parsedTag, registryAccess, 0);
     }
 
     public static ParseResult parseFlexible(String rawData, RegistryAccess registryAccess) {
@@ -141,7 +163,8 @@ public final class RawItemDataUtil {
 
     public static ParseResult parseTagFlexible(Tag tag, RegistryAccess registryAccess) {
         Tag effectiveTag = unwrapItemChild(tag);
-        return parseItemTag(effectiveTag, registryAccess);
+        int defaultVersion = tag instanceof CompoundTag wrapper ? NbtUtils.getDataVersion(wrapper, 0) : 0;
+        return parseItemTag(effectiveTag, registryAccess, defaultVersion);
     }
 
     public static CompoundTag parseImportCompound(String rawData) throws CommandSyntaxException {
@@ -171,7 +194,7 @@ public final class RawItemDataUtil {
             if (converted == null) {
                 return new ParseResult(null, ItemEditorText.str("raw.unknown_error"), -1, -1);
             }
-            return parseItemTag(unwrapItemChild(converted), registryAccess);
+            return parseTagFlexible(converted, registryAccess);
         } catch (RuntimeException exception) {
             return new ParseResult(null, exceptionMessage(exception), -1, -1);
         }
@@ -189,14 +212,30 @@ public final class RawItemDataUtil {
         return tag;
     }
 
-    private static ParseResult parseItemTag(Tag tag, RegistryAccess registryAccess) {
-        if (tag instanceof CompoundTag item && isLegacyItem(item)) {
-            return new ParseResult(null, "Legacy item data requires migration before decoding", -1, -1);
+    private static ParseResult parseItemTag(Tag tag, RegistryAccess registryAccess, int defaultVersion) {
+        if (tag instanceof CompoundTag item) {
+            String versionError = ItemStackMigration.futureVersionError(NbtUtils.getDataVersion(item, defaultVersion),
+                    StorageMetadataUtil.currentDataVersion());
+            if (versionError != null) return new ParseResult(null, versionError, -1, -1);
+            if (isLegacyItem(item)) return new ParseResult(null, "Legacy item data requires migration before decoding", -1, -1);
         }
-        DataResult<ItemStack> result = ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), tag);
-
+        DataResult<ItemStack> result = decodeItemTag(tag, registryAccess);
         return result.result().map(stack -> new ParseResult(stack, null, -1, -1))
                 .orElseGet(() -> new ParseResult(null, result.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error")), -1, -1));
+    }
+
+    public static DataResult<ItemStack> decodeItemTag(Tag tag, RegistryAccess registryAccess) {
+        int duplicate = ItemStackNbt.componentPatches(tag).mapToInt(ItemStackNbt::duplicateContainerSlot).filter(slot -> slot >= 0).findFirst().orElse(-1);
+        if (duplicate >= 0) {
+            return DataResult.error(() -> ItemEditorText.str("raw.duplicate_container_slot", duplicate));
+        }
+        try {
+            return ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), tag);
+        } catch (CancellationException cancelled) {
+            throw cancelled;
+        } catch (RuntimeException exception) {
+            return DataResult.error(() -> exceptionMessage(exception));
+        }
     }
 
     public static boolean isLegacyItem(CompoundTag tag) {
@@ -229,10 +268,7 @@ public final class RawItemDataUtil {
                 } else if (!isSnbtDelimiter(value)) {
                     while (end < rawData.length() && !isSnbtDelimiter(rawData.charAt(end)))
                         end++;
-                    int next = end;
-                    while (next < rawData.length() && Character.isWhitespace(rawData.charAt(next)))
-                        next++;
-                    if (next == rawData.length() || rawData.charAt(next) != ':') {
+                    if (!RawTextScan.hasFollowingColon(rawData, end)) {
                         literal = specialFloatingLiteral(rawData.substring(index, end));
                     }
                 }
@@ -273,15 +309,8 @@ public final class RawItemDataUtil {
 
     public static List<ValidationMessage> validatePreviewStack(ItemStack preview) {
         List<ValidationMessage> messages = new ArrayList<>();
-        for (var type : List.of(DataComponents.ENTITY_DATA, DataComponents.BLOCK_ENTITY_DATA)) {
-            var data = preview.get(type);
-            String error = data == null ? null : networkNbtError(networkNbtUsage(data.copyTagWithoutId()));
-            if (error != null) {
-                messages.add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", type + ": " + error)));
-            }
-        }
-        boolean runtimeValid = validateSpawnerEntityReferences(preview, messages);
-        if (!runtimeValid) {
+        validateItemNbt(preview, "", messages);
+        if (!validateSpawnerEntityReferences(preview, messages)) {
             return messages;
         }
 
@@ -295,6 +324,31 @@ public final class RawItemDataUtil {
         DataResult<ItemStack> strictResult = ItemStack.validateStrict(strictTarget);
         strictResult.resultOrPartial(problem -> messages.add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", problem))));
         return messages;
+    }
+
+    private static void validateItemNbt(DataComponentGetter item, String path, List<ValidationMessage> messages) {
+        for (var type : List.of(DataComponents.ENTITY_DATA, DataComponents.BLOCK_ENTITY_DATA)) {
+            var data = item.get(type);
+            if (data != null) validateNetworkNbt(data.copyTagWithoutId(), path + type, messages);
+        }
+        for (var type : List.of(DataComponents.CUSTOM_DATA, DataComponents.BUCKET_ENTITY_DATA)) {
+            var data = item.get(type);
+            if (data != null) validateNetworkNbt(data.copyTag(), path + type, messages);
+        }
+        var bees = item.get(DataComponents.BEES);
+        if (bees != null) {
+            bees.bees().forEach(bee -> validateNetworkNbt(bee.entityData().copyTagWithoutId(), path + DataComponents.BEES, messages));
+        }
+        ItemStackNbt.forEachChildStack(item, (child, suffix) -> validateItemNbt(child, path + suffix, messages));
+    }
+
+    private static void validateNetworkNbt(CompoundTag tag, String path, List<ValidationMessage> messages) {
+        long usage = networkNbtUsage(tag);
+        long limit = NbtAccounter.DEFAULT_NBT_QUOTA;
+        if (usage > limit || usage < 0) {
+            String error = usage < 0 ? ItemEditorText.str("raw.unknown_error") : ItemEditorText.str("raw.network_nbt_too_large", usage, limit);
+            messages.add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", path + ": " + error)));
+        }
     }
 
     public static long networkNbtUsage(CompoundTag tag) {
@@ -418,34 +472,22 @@ public final class RawItemDataUtil {
             return true;
         }
 
-        boolean valid = true;
         CompoundTag blockTag = blockEntityData.copyTagWithoutId();
-
-        CompoundTag spawnData = blockTag.getCompoundOrEmpty("SpawnData");
-        CompoundTag spawnDataEntity = spawnData.getCompoundOrEmpty("entity");
-        String spawnEntityId = spawnDataEntity.getStringOr("id", "");
-        if (spawnEntityId.isBlank()) {
-            spawnEntityId = spawnData.getStringOr("id", "");
-        }
-        valid &= validateEntityTypeId(spawnEntityId, messages);
-
+        boolean valid = validateSpawnerEntry(blockTag.getCompoundOrEmpty("SpawnData"), messages);
         ListTag potentials = blockTag.getListOrEmpty("SpawnPotentials");
         for (int index = 0; index < potentials.size(); index++) {
-            CompoundTag potential = potentials.getCompoundOrEmpty(index);
-            CompoundTag dataTag = potential.getCompoundOrEmpty("data");
-            CompoundTag entityTag = dataTag.getCompoundOrEmpty("entity");
-            String entityId = entityTag.getStringOr("id", "");
-            if (entityId.isBlank()) {
-                entityId = dataTag.getStringOr("id", "");
-            }
-            valid &= validateEntityTypeId(entityId, messages);
+            CompoundTag data = potentials.getCompoundOrEmpty(index).getCompoundOrEmpty("data");
+            valid &= validateSpawnerEntry(data, messages);
         }
-
         return valid;
     }
 
-    private static boolean validateEntityTypeId(String entityIdRaw, List<ValidationMessage> messages) {
-        if (entityIdRaw == null || entityIdRaw.isBlank()) {
+    private static boolean validateSpawnerEntry(CompoundTag data, List<ValidationMessage> messages) {
+        String entityIdRaw = data.getCompoundOrEmpty("entity").getStringOr("id", "");
+        if (entityIdRaw.isBlank()) {
+            entityIdRaw = data.getStringOr("id", "");
+        }
+        if (entityIdRaw.isBlank()) {
             return true;
         }
         Identifier entityId = IdFieldNormalizer.parse(entityIdRaw);

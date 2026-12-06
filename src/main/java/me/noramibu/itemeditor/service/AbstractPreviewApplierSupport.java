@@ -2,7 +2,6 @@ package me.noramibu.itemeditor.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorText;
@@ -82,13 +81,5 @@ abstract class AbstractPreviewApplierSupport extends PreviewServiceSupport {
 
     protected final boolean parseOptionalTrueBoolean(String raw) {
         return raw == null || raw.isBlank() || Boolean.parseBoolean(raw);
-    }
-
-    protected static <T extends Enum<T>> T parseSerializedEnum(String raw, T[] values, Function<T, String> serializedName) {
-        String normalized = raw.trim();
-        for (T candidate : values) {
-            if (serializedName.apply(candidate).equalsIgnoreCase(normalized) || candidate.name().equalsIgnoreCase(normalized)) return candidate;
-        }
-        return null;
     }
 }

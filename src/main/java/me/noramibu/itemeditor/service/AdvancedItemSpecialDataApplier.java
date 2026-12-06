@@ -206,10 +206,9 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
             return;
         }
 
-        Registry<SoundEvent> soundRegistry = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT);
         Holder<SoundEvent> defaultSound = animation == ItemUseAnimation.DRINK ? SoundEvents.GENERIC_DRINK : SoundEvents.GENERIC_EAT;
-        Holder<SoundEvent> sound = this.resolveSoundHolder(soundRegistry, context.special().consumableSoundId,
-                this.valueFromOriginal(original, Consumable::sound, defaultSound), ItemEditorText.str("special.advanced.consumable.sound"), context.messages());
+        Holder<SoundEvent> sound = this.resolveRequiredEditableSound(context, context.special().consumableSoundId, context.baselineSpecial().consumableSoundId,
+                this.valueFromOriginal(original, Consumable::sound, defaultSound), "special.advanced.consumable.sound");
         if (sound == null) {
             return;
         }
@@ -401,10 +400,10 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
                     context.messages());
             if (block == null) continue;
 
-            Property<?> property = this.findBlockProperty(block.value(), draft.propertyName);
+            Property<?> property = block.value().getStateDefinition().getProperty(draft.propertyName);
             if (property == null) {
-                context.messages().add(ValidationMessage.error(ItemEditorText.str("special.debug_stick.validation.property_missing",
-                        draft.propertyName == null ? "" : draft.propertyName, draft.blockId)));
+                context.messages()
+                        .add(ValidationMessage.error(ItemEditorText.str("special.debug_stick.validation.property_missing", draft.propertyName, draft.blockId)));
                 continue;
             }
             properties.put(block, property);
@@ -415,18 +414,6 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
             return;
         }
         context.previewStack().set(DataComponents.DEBUG_STICK_STATE, new DebugStickState(properties));
-    }
-
-    private Property<?> findBlockProperty(Block block, String propertyName) {
-        if (block == null || propertyName == null || propertyName.isBlank()) {
-            return null;
-        }
-        for (Property<?> property : block.defaultBlockState().getProperties()) {
-            if (property.getName().equals(propertyName)) {
-                return property;
-            }
-        }
-        return null;
     }
 
     private void applyLock(SpecialDataApplyContext context) {
@@ -509,23 +496,13 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
             return;
         }
 
-        if (context.special().beesOccupants.isEmpty()) {
-            this.clearToPrototype(context.previewStack(), DataComponents.BEES);
-            return;
-        }
-
         List<BeehiveBlockEntity.Occupant> occupants = new ArrayList<>();
         for (int index = 0; index < context.special().beesOccupants.size(); index++) {
             ItemEditorState.BeeOccupantDraft draft = context.special().beesOccupants.get(index);
 
             String normalizedEntityId = draft.entityId == null || draft.entityId.isBlank() ? "minecraft:bee" : IdFieldNormalizer.normalize(draft.entityId);
             Identifier entityId = IdFieldNormalizer.parse(normalizedEntityId);
-            if (entityId == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(entityId)) {
-                context.messages().add(
-                        ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("common.entity_id"), normalizedEntityId)));
-                return;
-            }
-            EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
+            EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
             if (entityType == null) {
                 context.messages().add(
                         ValidationMessage.error(ItemEditorText.str("validation.registry_missing", ItemEditorText.str("common.entity_id"), normalizedEntityId)));
@@ -747,17 +724,16 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         }
 
         Equippable original = context.originalStack().get(DataComponents.EQUIPPABLE);
-        Registry<SoundEvent> soundRegistry = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT);
-        Holder<SoundEvent> equipSound = this.resolveSoundHolder(soundRegistry, context.special().equippableEquipSoundId,
-                this.valueFromOriginal(original, Equippable::equipSound, SoundEvents.ARMOR_EQUIP_GENERIC),
-                ItemEditorText.str("special.advanced.component_tweaks.equippable_sound"), context.messages());
+        Holder<SoundEvent> equipSound = this.resolveRequiredEditableSound(context, context.special().equippableEquipSoundId,
+                context.baselineSpecial().equippableEquipSoundId, this.valueFromOriginal(original, Equippable::equipSound, SoundEvents.ARMOR_EQUIP_GENERIC),
+                "special.advanced.component_tweaks.equippable_sound");
         if (equipSound == null) {
             return;
         }
 
-        Holder<SoundEvent> shearingSound = this.resolveSoundHolder(soundRegistry, context.special().equippableShearingSoundId,
-                this.valueFromOriginal(original, Equippable::shearingSound, equipSound),
-                ItemEditorText.str("special.advanced.component_tweaks.equippable_shearing_sound"), context.messages());
+        Holder<SoundEvent> originalShearingSound = original == null ? this.vanillaSound(context, SoundEvents.SHEARS_SNIP) : original.shearingSound();
+        Holder<SoundEvent> shearingSound = this.resolveRequiredEditableSound(context, context.special().equippableShearingSoundId,
+                context.baselineSpecial().equippableShearingSoundId, originalShearingSound, "special.advanced.component_tweaks.equippable_shearing_sound");
         if (shearingSound == null) {
             return;
         }
@@ -868,9 +844,8 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         List<Tool.Rule> rules = new ArrayList<>();
         for (ItemEditorState.ToolRuleDraft draft : context.special().toolRules) {
             String label = ItemEditorText.str("special.advanced.combat.tool_rule_blocks");
-            HolderSetResult<Block> blocks = this.parseBlockHolderSet(blockRegistry, draft.blockIds, label, draft.allowTagExpansion, context.messages());
-            HolderSet<Block> blockSet = blocks.holderSet();
-            if (!blocks.valid() || blockSet == null) {
+            HolderSet<Block> blockSet = this.parseBlockHolderSet(blockRegistry, draft.blockIds, label, draft.allowTagExpansion, context.messages());
+            if (blockSet == null) {
                 return null;
             }
 
@@ -1223,15 +1198,12 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
             return;
         }
 
-        Registry<SoundEvent> soundRegistry = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT);
-        Optional<Holder<SoundEvent>> blockSound = this.resolveOptionalSoundHolder(soundRegistry, context.special().blocksAttacksBlockSoundId,
-                this.valueFromOriginal(original, value -> value.blockSound().orElse(null), null),
-                ItemEditorText.str("special.advanced.combat.blocks_attacks_block_sound"), context.messages());
-        Optional<Holder<SoundEvent>> disableSound = this.resolveOptionalSoundHolder(soundRegistry, context.special().blocksAttacksDisableSoundId,
-                this.valueFromOriginal(original, value -> value.disableSound().orElse(null), null),
-                ItemEditorText.str("special.advanced.combat.blocks_attacks_disable_sound"), context.messages());
-        if (this.hasInvalidOptionalInput(context.special().blocksAttacksBlockSoundId, blockSound.isPresent())
-                || this.hasInvalidOptionalInput(context.special().blocksAttacksDisableSoundId, disableSound.isPresent())) {
+        var blockSound = this.resolveOptionalSound(context, context.special().blocksAttacksBlockSoundId, context.baselineSpecial().blocksAttacksBlockSoundId,
+                this.optionalFromOriginal(original, BlocksAttacks::blockSound), BlankSound.KEEP_ORIGINAL, "special.advanced.combat.blocks_attacks_block_sound");
+        var disableSound = this.resolveOptionalSound(context, context.special().blocksAttacksDisableSoundId,
+                context.baselineSpecial().blocksAttacksDisableSoundId, this.optionalFromOriginal(original, BlocksAttacks::disableSound),
+                BlankSound.KEEP_ORIGINAL, "special.advanced.combat.blocks_attacks_disable_sound");
+        if (!blockSound.valid() || !disableSound.valid()) {
             return;
         }
 
@@ -1264,7 +1236,7 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         }
 
         context.previewStack().set(DataComponents.BLOCKS_ATTACKS,
-                new BlocksAttacks(blockDelay, disableCooldownScale, damageReductions, itemDamage, bypassedBy, blockSound, disableSound));
+                new BlocksAttacks(blockDelay, disableCooldownScale, damageReductions, itemDamage, bypassedBy, blockSound.value(), disableSound.value()));
     }
 
     private void applyPiercingWeapon(SpecialDataApplyContext context) {
@@ -1279,20 +1251,17 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         }
 
         PiercingWeapon original = context.originalStack().get(DataComponents.PIERCING_WEAPON);
-        Registry<SoundEvent> soundRegistry = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT);
-        Optional<Holder<SoundEvent>> sound = this.resolveOptionalSoundHolder(soundRegistry, context.special().piercingSoundId,
-                this.valueFromOriginal(original, value -> value.sound().orElse(null), null), ItemEditorText.str("special.advanced.combat.piercing_sound"),
-                context.messages());
-        Optional<Holder<SoundEvent>> hitSound = this.resolveOptionalSoundHolder(soundRegistry, context.special().piercingHitSoundId,
-                this.valueFromOriginal(original, value -> value.hitSound().orElse(null), null),
-                ItemEditorText.str("special.advanced.combat.piercing_hit_sound"), context.messages());
-        if (this.hasInvalidOptionalInput(context.special().piercingSoundId, sound.isPresent())
-                || this.hasInvalidOptionalInput(context.special().piercingHitSoundId, hitSound.isPresent())) {
+        var sound = this.resolveOptionalSound(context, context.special().piercingSoundId, context.baselineSpecial().piercingSoundId,
+                this.optionalFromOriginal(original, PiercingWeapon::sound), BlankSound.KEEP_ORIGINAL, "special.advanced.combat.piercing_sound");
+        var hitSound = this.resolveOptionalSound(context, context.special().piercingHitSoundId, context.baselineSpecial().piercingHitSoundId,
+                this.optionalFromOriginal(original, PiercingWeapon::hitSound), BlankSound.KEEP_ORIGINAL, "special.advanced.combat.piercing_hit_sound");
+        if (!sound.valid() || !hitSound.valid()) {
             return;
         }
 
-        context.previewStack().set(DataComponents.PIERCING_WEAPON, new PiercingWeapon(
-                this.parsePiercingDealsKnockback(context.special().piercingDealsKnockback, original), context.special().piercingDismounts, sound, hitSound));
+        context.previewStack().set(DataComponents.PIERCING_WEAPON,
+                new PiercingWeapon(this.parsePiercingDealsKnockback(context.special().piercingDealsKnockback, original), context.special().piercingDismounts,
+                        sound.value(), hitSound.value()));
     }
 
     private boolean parsePiercingDealsKnockback(String raw, PiercingWeapon original) {
@@ -1329,22 +1298,17 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
             return;
         }
 
-        Registry<SoundEvent> soundRegistry = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT);
-        Optional<Holder<SoundEvent>> sound = this.resolveOptionalSoundHolder(soundRegistry, context.special().kineticSoundId,
-                this.valueFromOriginal(original, value -> value.sound().orElse(null), null), ItemEditorText.str("special.advanced.combat.kinetic_sound"),
-                context.messages());
-        Optional<Holder<SoundEvent>> hitSound = this.resolveOptionalSoundHolder(soundRegistry, context.special().kineticHitSoundId,
-                this.valueFromOriginal(original, value -> value.hitSound().orElse(null), null), ItemEditorText.str("special.advanced.combat.kinetic_hit_sound"),
-                context.messages());
-        if (this.hasInvalidOptionalInput(context.special().kineticSoundId, sound.isPresent())
-                || this.hasInvalidOptionalInput(context.special().kineticHitSoundId, hitSound.isPresent())) {
+        var sound = this.resolveOptionalSound(context, context.special().kineticSoundId, context.baselineSpecial().kineticSoundId,
+                this.optionalFromOriginal(original, KineticWeapon::sound), BlankSound.KEEP_ORIGINAL, "special.advanced.combat.kinetic_sound");
+        var hitSound = this.resolveOptionalSound(context, context.special().kineticHitSoundId, context.baselineSpecial().kineticHitSoundId,
+                this.optionalFromOriginal(original, KineticWeapon::hitSound), BlankSound.KEEP_ORIGINAL, "special.advanced.combat.kinetic_hit_sound");
+        if (!sound.valid() || !hitSound.valid()) {
             return;
         }
 
-        context.previewStack().set(DataComponents.KINETIC_WEAPON,
-                new KineticWeapon(contactCooldownTicks, delayTicks, this.optionalFromOriginal(original, KineticWeapon::dismountConditions),
-                        this.optionalFromOriginal(original, KineticWeapon::knockbackConditions),
-                        this.optionalFromOriginal(original, KineticWeapon::damageConditions), forwardMovement, damageMultiplier, sound, hitSound));
+        context.previewStack().set(DataComponents.KINETIC_WEAPON, new KineticWeapon(contactCooldownTicks, delayTicks,
+                this.optionalFromOriginal(original, KineticWeapon::dismountConditions), this.optionalFromOriginal(original, KineticWeapon::knockbackConditions),
+                this.optionalFromOriginal(original, KineticWeapon::damageConditions), forwardMovement, damageMultiplier, sound.value(), hitSound.value()));
     }
 
     private void applySwingAnimation(SpecialDataApplyContext context) {
@@ -1375,13 +1339,26 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         return this.handleUnchangedOrCleared(context, componentType, Objects.equals(current, field.apply(context.baselineSpecial())), current.isBlank());
     }
 
-    private Optional<Holder<SoundEvent>> resolveOptionalSoundHolder(Registry<SoundEvent> registry, String rawId, Holder<SoundEvent> fallback, String label,
-            List<ValidationMessage> messages) {
-        if (rawId == null || rawId.isBlank()) {
-            return Optional.ofNullable(fallback);
+    private enum BlankSound {
+        SILENT_EVENT, KEEP_ORIGINAL
+    }
+
+    private record OptionalSoundResult(Optional<Holder<SoundEvent>> value, boolean valid) {}
+
+    private OptionalSoundResult resolveOptionalSound(SpecialDataApplyContext context, String rawId, String baselineId, Optional<Holder<SoundEvent>> original,
+            BlankSound blankSound, String labelKey) {
+        if (Objects.equals(rawId, baselineId)) {
+            return new OptionalSoundResult(original, true);
         }
-        Holder<SoundEvent> holder = this.resolveSoundHolder(registry, rawId, null, label, messages);
-        return Optional.ofNullable(holder);
+        if (rawId == null || rawId.isBlank()) {
+            return new OptionalSoundResult(blankSound == BlankSound.SILENT_EVENT ? Optional.of(this.vanillaSound(context, SoundEvents.EMPTY)) : original, true);
+        }
+        Optional<Holder<SoundEvent>> sound = context.registryAccess().lookup(Registries.SOUND_EVENT)
+                .map(registry -> RegistryUtil.resolveHolder(registry, rawId));
+        if (sound.isEmpty()) {
+            this.reportMissingRegistry(ItemEditorText.str(labelKey), rawId, context.messages());
+        }
+        return new OptionalSoundResult(sound, sound.isPresent());
     }
 
     private <T, R> R valueFromOriginal(T original, Function<T, R> extractor, R fallback) {
@@ -1471,6 +1448,15 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         }
     }
 
+    private Holder<SoundEvent> resolveRequiredEditableSound(SpecialDataApplyContext context, String rawId, String baselineId,
+            Holder<SoundEvent> originalOrDefault, String labelKey) {
+        return this.resolveOptionalSound(context, rawId, baselineId, Optional.of(originalOrDefault), BlankSound.SILENT_EVENT, labelKey).value().orElse(null);
+    }
+
+    private Holder<SoundEvent> vanillaSound(SpecialDataApplyContext context, SoundEvent sound) {
+        return context.registryAccess().lookup(Registries.SOUND_EVENT).orElse(BuiltInRegistries.SOUND_EVENT).wrapAsHolder(sound);
+    }
+
     private Holder<SoundEvent> resolveSoundHolder(Registry<SoundEvent> registry, String rawId, Holder<SoundEvent> fallback, String label,
             List<ValidationMessage> messages) {
         if (rawId == null || rawId.isBlank()) {
@@ -1483,14 +1469,14 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
     private OptionalDamageTypeHolderSetResult parseOptionalDamageTypeHolderSet(Registry<DamageType> registry, String raw, String label,
             boolean allowTagExpansion, List<ValidationMessage> messages) {
         if (raw == null || raw.isBlank()) {
-            return OptionalDamageTypeHolderSetResult.valid(null);
+            return OptionalDamageTypeHolderSetResult.EMPTY;
         }
         List<String> values = this.splitIdentifierList(raw);
         if (values.isEmpty()) {
-            return OptionalDamageTypeHolderSetResult.valid(null);
+            return OptionalDamageTypeHolderSetResult.EMPTY;
         }
-        HolderSetResult<DamageType> result = this.parseHolderSet(registry, Registries.DAMAGE_TYPE, values, label, allowTagExpansion, messages);
-        return new OptionalDamageTypeHolderSetResult(result.holderSet(), result.valid());
+        HolderSet<DamageType> result = this.parseHolderSet(registry, Registries.DAMAGE_TYPE, values, label, allowTagExpansion, messages);
+        return new OptionalDamageTypeHolderSetResult(result, result != null);
     }
 
     private Optional<TagKey<DamageType>> parseOptionalDamageTypeTagKey(String raw, String label, List<ValidationMessage> messages) {
@@ -1511,23 +1497,23 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
         return Optional.of(TagKey.create(Registries.DAMAGE_TYPE, tagId));
     }
 
-    private HolderSetResult<Block> parseBlockHolderSet(Registry<Block> registry, String raw, String label, boolean allowTagExpansion,
+    private @Nullable HolderSet<Block> parseBlockHolderSet(Registry<Block> registry, String raw, String label, boolean allowTagExpansion,
             List<ValidationMessage> messages) {
         List<String> values = this.splitIdentifierList(raw);
         if (values.isEmpty()) {
             messages.add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", label)));
-            return HolderSetResult.invalid();
+            return null;
         }
         return this.parseHolderSet(registry, Registries.BLOCK, values, label, allowTagExpansion, messages);
     }
 
-    private <T> HolderSetResult<T> parseHolderSet(Registry<T> registry, ResourceKey<? extends Registry<T>> registryKey, List<String> values, String label,
+    private <T> @Nullable HolderSet<T> parseHolderSet(Registry<T> registry, ResourceKey<? extends Registry<T>> registryKey, List<String> values, String label,
             boolean allowTagExpansion, List<ValidationMessage> messages) {
         if (!allowTagExpansion && values.size() > 1) {
             for (String value : values) {
                 if (this.isTagReference(registry, registryKey, value)) {
                     messages.add(ValidationMessage.error(ItemEditorText.str("special.advanced.component_tweaks.tag_expansion_required", label)));
-                    return HolderSetResult.invalid();
+                    return null;
                 }
             }
         }
@@ -1540,11 +1526,11 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
                 continue;
             }
             Optional<HolderSet.Named<T>> tag = this.resolveTag(registry, registryKey, explicitTag ? value.substring(1) : value, label, messages);
-            if (tag.isEmpty()) return HolderSetResult.invalid();
-            if (values.size() == 1) return HolderSetResult.valid(tag.get());
+            if (tag.isEmpty()) return null;
+            if (values.size() == 1) return tag.get();
             tag.get().stream().forEach(holders::add);
         }
-        return HolderSetResult.valid(HolderSet.direct(holders));
+        return HolderSet.direct(holders);
     }
 
     private <T> Optional<HolderSet.Named<T>> resolveTag(Registry<T> registry, ResourceKey<? extends Registry<T>> registryKey, String rawId, String label,
@@ -1563,7 +1549,7 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
     }
 
     private <T> boolean isTagReference(Registry<T> registry, ResourceKey<? extends Registry<T>> registryKey, String value) {
-        if (value == null || value.isBlank()) {
+        if (value.isBlank()) {
             return false;
         }
         if (value.startsWith("#")) {
@@ -1618,26 +1604,10 @@ final class AdvancedItemSpecialDataApplier extends AbstractPreviewApplierSupport
     }
 
     private record OptionalDamageTypeHolderSetResult(@Nullable HolderSet<DamageType> holderSet, boolean valid) {
+        private static final OptionalDamageTypeHolderSetResult EMPTY = new OptionalDamageTypeHolderSetResult(null, true);
+
         private Optional<HolderSet<DamageType>> value() {
             return Optional.ofNullable(this.holderSet);
-        }
-
-        private static OptionalDamageTypeHolderSetResult valid(@Nullable HolderSet<DamageType> value) {
-            return new OptionalDamageTypeHolderSetResult(value, true);
-        }
-
-        private static OptionalDamageTypeHolderSetResult invalid() {
-            return new OptionalDamageTypeHolderSetResult(null, false);
-        }
-    }
-
-    private record HolderSetResult<T>(@Nullable HolderSet<T> holderSet, boolean valid) {
-        private static <T> HolderSetResult<T> valid(HolderSet<T> value) {
-            return new HolderSetResult<>(value, true);
-        }
-
-        private static <T> HolderSetResult<T> invalid() {
-            return new HolderSetResult<>(null, false);
         }
     }
 

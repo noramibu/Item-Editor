@@ -63,10 +63,11 @@ public final class EntitySpawnDataUtil {
     }
 
     public static void replaceEntity(ItemEditorState.EntitySpawnDraft draft, CompoundTag tag, RegistryAccess registries) {
-        draft.entityTagEdits.clear();
-        draft.customName = "";
-        draft.health = "";
-        readEntity(tag, draft, registries);
+        var replacement = new ItemEditorState.EntitySpawnDraft();
+        readEntity(tag, replacement, registries);
+        draft.copyDataFrom(replacement);
+        draft.ui.effectsCollapsed = replacement.ui.effectsCollapsed;
+        draft.equipment.uiCollapsed = replacement.equipment.uiCollapsed;
     }
 
     static void readEntity(CompoundTag entityTag, ItemEditorState.EntitySpawnDraft draft, RegistryAccess registryAccess) {
@@ -82,7 +83,7 @@ public final class EntitySpawnDataUtil {
         entityTag.read("CustomName", ComponentSerialization.CODEC).ifPresent(component -> draft.customName = TextComponentUtil.toMarkup(component));
         entityTag.getFloat("Health").ifPresent(value -> draft.health = ValidationUtil.trimTrailingZeros(value));
         readEffects(entityTag, draft.effects);
-        draft.uiEffectsCollapsed = draft.effects.isEmpty();
+        draft.ui.effectsCollapsed = draft.effects.isEmpty();
         draft.displayValues.clear();
         draft.displayItemStack = ItemStack.EMPTY;
         if (isItemEntity(draft.entityId)) {
@@ -109,7 +110,6 @@ public final class EntitySpawnDataUtil {
     }
 
     private static CompoundTag applyKnownEntity(ItemEditorState.EntitySpawnDraft draft, SpecialDataApplyContext context, String fieldLabel) {
-        CompoundTag entityTag = draft.originalEntityTag.copy();
         String entityIdRaw = draft.entityId == null ? "" : draft.entityId.trim();
         if (entityIdRaw.isBlank()) {
             if (!isEntityDefault(draft)) {
@@ -119,12 +119,15 @@ public final class EntitySpawnDataUtil {
         }
 
         Identifier entityId = IdFieldNormalizer.parse(entityIdRaw);
-        if (entityId == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(entityId)) {
+        EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
+        if (entityType == null) {
             context.messages().add(ValidationMessage.error(ItemEditorText.str("validation.registry_missing", fieldLabel, entityIdRaw)));
             return null;
         }
 
-        entityTag.putString("id", entityId.toString());
+        String canonicalEntityId = entityId.toString();
+        CompoundTag entityTag = draft.originalEntityTag.copy();
+        entityTag.putString("id", canonicalEntityId);
         NbtTagUtil.setBooleanKey(entityTag, "NoAI", draft.noAi);
         NbtTagUtil.setBooleanKey(entityTag, "Silent", draft.silent);
         NbtTagUtil.setBooleanKey(entityTag, "NoGravity", draft.noGravity);
@@ -136,13 +139,13 @@ public final class EntitySpawnDataUtil {
         if (!applyEffects(entityTag, draft.effects, context, fieldLabel)) {
             return null;
         }
-        if (isItemEntity(entityId.toString())) {
+        if (isItemEntity(canonicalEntityId)) {
             return applyItemEntityData(entityTag, draft, context, fieldLabel) ? entityTag : null;
         }
-        if (isDisplayEntity(entityId.toString())) {
+        if (isDisplayEntity(canonicalEntityId)) {
             return applyDisplayEntityData(entityTag, draft, context, fieldLabel) ? entityTag : null;
         }
-        if (!supportsStatusEffects(entityId.toString())) {
+        if (!DefaultAttributes.hasSupplier(entityType)) {
             return entityTag;
         }
         if (failedToApplyAttributes(entityTag, draft.attributes, Set.of(), context, fieldLabel) || failedToApplyHealth(entityTag, draft.health, draft.entityId,
@@ -156,7 +159,7 @@ public final class EntitySpawnDataUtil {
     }
 
     public static boolean isItemEntity(String entityId) {
-        return "minecraft:item".equals(IdFieldNormalizer.normalize(entityId == null ? "" : entityId));
+        return "minecraft:item".equals(IdFieldNormalizer.normalize(entityId));
     }
 
     public static boolean isDisplayEntity(String entityId) {
@@ -164,13 +167,13 @@ public final class EntitySpawnDataUtil {
     }
 
     public static boolean supportsStatusEffects(String rawEntityId) {
-        Identifier entityId = IdFieldNormalizer.parse(rawEntityId == null ? "" : rawEntityId);
+        Identifier entityId = IdFieldNormalizer.parse(rawEntityId);
         EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         return entityType != null && DefaultAttributes.hasSupplier(entityType);
     }
 
     public static String displayType(String entityId) {
-        return switch (IdFieldNormalizer.normalize(entityId == null ? "" : entityId)) {
+        return switch (IdFieldNormalizer.normalize(entityId)) {
             case "minecraft:block_display" -> "block";
             case "minecraft:item_display" -> "item";
             case "minecraft:text_display" -> "text";
@@ -564,14 +567,7 @@ public final class EntitySpawnDataUtil {
     }
 
     private static void putDisplayValue(ItemEditorState.EntitySpawnDraft draft, String key, Object value) {
-        String serialized;
-        if (value instanceof Float number) {
-            serialized = ValidationUtil.trimTrailingZeros(number);
-        } else if (value instanceof Double number) {
-            serialized = ValidationUtil.trimTrailingZeros(number);
-        } else {
-            serialized = String.valueOf(value);
-        }
+        String serialized = value instanceof Float number ? ValidationUtil.trimTrailingZeros(number) : String.valueOf(value);
         draft.displayValues.put(key, serialized);
     }
 
@@ -603,14 +599,15 @@ public final class EntitySpawnDataUtil {
 
     static void readEquipment(CompoundTag entityTag, ItemEditorState.EntityEquipmentDraft draft, RegistryAccess registryAccess) {
         draft.reset();
-        CompoundTag equipmentTag = entityTag.getCompoundOrEmpty("equipment");
+        if (!(entityTag.get("equipment") instanceof CompoundTag equipmentTag) || equipmentTag.isEmpty()) {
+            draft.uiCollapsed = true;
+            return;
+        }
         var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
         for (EquipmentSlot slot : EquipmentSlot.VALUES) {
-            CompoundTag stackTag = equipmentTag.getCompoundOrEmpty(slot.getSerializedName());
-            if (stackTag.isEmpty()) {
-                continue;
+            if (equipmentTag.get(slot.getSerializedName()) instanceof CompoundTag stackTag && !stackTag.isEmpty()) {
+                ItemStack.CODEC.parse(ops, stackTag).result().ifPresent(stack -> draft.load(slot, stack));
             }
-            ItemStack.CODEC.parse(ops, stackTag).result().ifPresent(stack -> draft.load(slot, stack));
         }
         draft.uiCollapsed = draft.isEmpty();
     }
@@ -759,7 +756,7 @@ public final class EntitySpawnDataUtil {
     }
 
     public static Map<String, Double> defaultAttributeValues(RegistryAccess registryAccess, String rawEntityId) {
-        Identifier entityId = IdFieldNormalizer.parse(rawEntityId == null ? "" : rawEntityId);
+        Identifier entityId = IdFieldNormalizer.parse(rawEntityId);
         EntityType<?> entityType = entityId == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         if (entityType == null || !DefaultAttributes.hasSupplier(entityType)) {
             return Map.of();

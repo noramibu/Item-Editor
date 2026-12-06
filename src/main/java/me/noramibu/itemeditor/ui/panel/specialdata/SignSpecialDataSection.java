@@ -45,8 +45,9 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.storage.TagValueInput;
 
 public final class SignSpecialDataSection {
+    private static final SpecialDataSearch.Field WAXED = () -> "special.sign.waxed";
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
-        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.sign.title", "sign", () -> {}, Field.values()));
+        var result = new ArrayList<>(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.sign.title", "sign", () -> {}, WAXED));
         var sign = context.special().sign;
         for (var side : List.of(sign.front, sign.back)) {
             String title = side == sign.front ? "special.sign.front" : "special.sign.back";
@@ -85,7 +86,7 @@ public final class SignSpecialDataSection {
         ItemEditorState.SignData signData = context.special().sign;
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.sign.title"), Component.empty());
         section.id("sign");
-        section.child(UiFactory.checkbox(Field.WAXED.text(), signData.waxed, context.bindToggle(value -> signData.waxed = value)));
+        section.child(UiFactory.checkbox(WAXED.text(), signData.waxed, context.bindToggle(value -> signData.waxed = value)));
 
         section.child(buildSignSideSection(context, ItemEditorText.tr("special.sign.front"), signData.front));
         section.child(buildSignSideSection(context, ItemEditorText.tr("special.sign.back"), signData.back));
@@ -100,7 +101,7 @@ public final class SignSpecialDataSection {
         card.id(SpecialDataSearch.scope("sign-side", sideDraft));
         card.child(UiFactory.title(title).shadow(false));
         card.child(DyeColorSelectorSection.build(context, SideField.COLOR.text(), Component.empty(), SideField.COLOR.text(), sideDraft.color,
-                compactLayout ? -1 : SIGN_COLOR_PICKER_WIDTH, null, color -> sideDraft.color = color.name()));
+                compactLayout ? -1 : SIGN_COLOR_PICKER_WIDTH, color -> sideDraft.color = color.name()));
         card.child(UiFactory.checkbox(SideField.GLOWING.text(), sideDraft.glowing, value -> context.mutateRefresh(() -> sideDraft.glowing = value)));
 
         SignPreviewWidgets preview = buildPreviewWidgets(context, sideDraft);
@@ -108,7 +109,7 @@ public final class SignSpecialDataSection {
         AtomicReference<StyledTextFieldSection.BoundEditor> editorRef = new AtomicReference<>();
         StyledTextFieldSection.BoundEditor editorSection = StyledTextFieldSection.create(context.screen(), documentFromSideDraft(sideDraft), Sizing.fill(100),
                 Sizing.fixed(signEditorHeight()), ItemEditorText.str("special.sign.placeholder"), StyledTextFieldSection.StylePreset.signContent(),
-                ItemEditorText.str("special.sign.color_dialog"), ItemEditorText.str("special.sign.gradient_dialog"), "", "", null,
+                ItemEditorText.str("special.sign.color_dialog"), ItemEditorText.str("special.sign.gradient_dialog"),
                 SignSpecialDataSection::validateSignDocument, document -> {
                     if (normalizingDocument.get()) {
                         return;
@@ -118,7 +119,7 @@ public final class SignSpecialDataSection {
                         StyledTextFieldSection.BoundEditor editor = editorRef.get();
                         if (editor != null) {
                             normalizingDocument.set(true);
-                            editor.editor().document(normalized);
+                            editor.editor().setDocument(normalized);
                             normalizingDocument.set(false);
                         }
                     }
@@ -183,7 +184,7 @@ public final class SignSpecialDataSection {
         List<Component> lines = document.toLineComponents();
         for (int index = SIGN_LINE_COUNT; index < lines.size(); index++) {
             Component overflow = lines.get(index);
-            if (overflow != null && !overflow.getString().isBlank()) {
+            if (!overflow.getString().isBlank()) {
                 return ItemEditorText.str("special.sign.lines_limit", SIGN_LINE_COUNT);
             }
         }
@@ -192,14 +193,15 @@ public final class SignSpecialDataSection {
     }
 
     private static RichTextDocument normalizeSignDocument(RichTextDocument document) {
-        List<Component> lines = new ArrayList<>(document.toLineComponents());
-        if (lines.size() > SIGN_LINE_COUNT) {
-            lines = new ArrayList<>(lines.subList(0, SIGN_LINE_COUNT));
+        List<Component> lines = document.toLineComponents();
+        if (lines.size() >= SIGN_LINE_COUNT) {
+            return RichTextDocument.fromLines(lines.subList(0, SIGN_LINE_COUNT));
         }
-        while (lines.size() < SIGN_LINE_COUNT) {
-            lines.add(Component.empty());
+        List<Component> padded = new ArrayList<>(lines);
+        while (padded.size() < SIGN_LINE_COUNT) {
+            padded.add(Component.empty());
         }
-        return RichTextDocument.fromLines(lines);
+        return RichTextDocument.fromLines(padded);
     }
 
     private static RichTextDocument documentFromSideDraft(ItemEditorState.SignSideDraft sideDraft) {
@@ -350,20 +352,6 @@ public final class SignSpecialDataSection {
     }
 
     private record SignPreviewWidgets(FlowLayout card, SignBlockEntity entity) {}
-
-    private enum Field implements SpecialDataSearch.Field {
-        WAXED("special.sign.waxed");
-
-        private final String key;
-
-        Field(String key) {
-            this.key = key;
-        }
-
-        public String key() {
-            return key;
-        }
-    }
 
     private enum SideField implements SpecialDataSearch.Field {
         COLOR("special.sign.color"), GLOWING("special.sign.glowing"), RENDER_OBJECTS("common.render_objects");

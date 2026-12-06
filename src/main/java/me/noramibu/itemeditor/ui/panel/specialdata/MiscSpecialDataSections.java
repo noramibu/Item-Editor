@@ -2,7 +2,6 @@ package me.noramibu.itemeditor.ui.panel.specialdata;
 
 import static me.noramibu.itemeditor.ui.panel.specialdata.AdvancedItemSpecialDataSection.withCurrentId;
 
-import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.Sizing;
 import java.util.ArrayList;
@@ -14,14 +13,11 @@ import java.util.function.Supplier;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
-import me.noramibu.itemeditor.ui.component.DyeColorSelectorSection;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.PickerFieldFactory;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.UiFactory;
-import me.noramibu.itemeditor.ui.util.UiColors;
 import me.noramibu.itemeditor.util.InstrumentDetails;
-import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RegistryUtil;
 import me.noramibu.itemeditor.util.TextComponentUtil;
@@ -30,55 +26,36 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Instrument;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.MapPostProcessing;
 
 public final class MiscSpecialDataSections {
+    private static final SpecialDataSearch.Field MAP_POST = () -> "special.misc.map.post";
     private static final SpecialDataSearch.Field DYED_HEX_COLOR = () -> "special.misc.dyed.hex_color";
 
-    public static List<EditorSearchDialog.Target> searchDyedColorTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsDyed(context.originalStack())) return List.of();
-        return SpecialDataSearch.targets(context, category, "special.misc.dyed.title", "misc-dyedcolor", () -> {}, DYED_HEX_COLOR);
+    public static List<EditorSearchDialog.Target> searchDyedColorTargets(SpecialDataPanelContext context) {
+        return SpecialDataSearch.targets(context, EditorCategory.DISPLAY, "special.misc.dyed.title", "misc-dyedcolor", () -> {}, DYED_HEX_COLOR);
     }
 
-    public static List<EditorSearchDialog.Target> searchDyeTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsDye(context.originalStack())) return List.of();
-        return SpecialDataSearch.targets(context, category, "special.dye.title", "misc-dye", () -> context.special().uiDyeCollapsed = false, DyeField.values());
-    }
-
-    public static List<EditorSearchDialog.Target> searchTrimTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsTrim(context.originalStack())) return List.of();
-        return SpecialDataSearch.targets(context, category, "special.misc.trim.title", "misc-trim", () -> {}, TrimField.values());
-    }
-
-    public static List<EditorSearchDialog.Target> searchProfileTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsProfile(context.originalStack())) return List.of();
-        return SpecialDataSearch.targets(context, category, "special.misc.profile.title", "misc-profile", () -> {}, ProfileField.values());
+    public static List<EditorSearchDialog.Target> searchTrimTargets(SpecialDataPanelContext context) {
+        return SpecialDataSearch.targets(context, EditorCategory.DISPLAY, "special.misc.trim.title", "misc-trim", () -> {}, TrimField.values());
     }
 
     public static List<EditorSearchDialog.Target> searchProfileTargets(SpecialDataPanelContext context) {
-        return searchProfileTargets(context, EditorCategory.SPECIAL_DATA);
-    }
-
-    public static List<EditorSearchDialog.Target> searchInstrumentTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsInstrument(context.originalStack())) return List.of();
-        return new ArrayList<>(
-                SpecialDataSearch.targets(context, category, "special.misc.instrument.title", "misc-instrument", () -> {}, InstrumentField.values()));
+        return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.misc.profile.title", "misc-profile", () -> {}, ProfileField.values());
     }
 
     public static List<EditorSearchDialog.Target> searchInstrumentTargets(SpecialDataPanelContext context) {
-        return searchInstrumentTargets(context, EditorCategory.SPECIAL_DATA);
+        return SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, "special.misc.instrument.title", "misc-instrument", () -> {},
+                InstrumentField.values());
     }
 
-    public static List<EditorSearchDialog.Target> searchMapTargets(SpecialDataPanelContext context, EditorCategory category) {
-        if (!supportsMap(context.originalStack())) return List.of();
-        return SpecialDataSearch.targets(context, category, "special.misc.map.title", "misc-map", () -> context.special().uiMapBasicCollapsed = false,
-                MapField.values());
+    public static List<EditorSearchDialog.Target> searchMapTargets(SpecialDataPanelContext context) {
+        return SpecialDataSearch.targets(context, EditorCategory.COMPONENTS, "special.misc.map.title", "misc-map",
+                () -> context.special().uiMapBasicCollapsed = false, MAP_POST);
     }
 
     private static final int COMPACT_LAYOUT_WIDTH_THRESHOLD = 560;
@@ -98,10 +75,6 @@ public final class MiscSpecialDataSections {
     public static boolean supportsDyed(ItemStack stack) {
         return stack.has(DataComponents.DYED_COLOR) || stack.is(Items.LEATHER_HELMET) || stack.is(Items.LEATHER_CHESTPLATE) || stack.is(Items.LEATHER_LEGGINGS)
                 || stack.is(Items.LEATHER_BOOTS) || stack.is(Items.LEATHER_HORSE_ARMOR) || stack.is(Items.WOLF_ARMOR);
-    }
-
-    public static boolean supportsDye(ItemStack stack) {
-        return ItemEditorCapabilities.supportsDyeData(stack);
     }
 
     public static boolean supportsTrim(ItemStack stack) {
@@ -128,25 +101,6 @@ public final class MiscSpecialDataSections {
                 UiFactory.field(DYED_HEX_COLOR.text(), Component.empty(), context.colorInputWithPicker(special.dyedColor, value -> special.dyedColor = value,
                         () -> special.dyedColor, ItemEditorText.str("special.misc.dyed.title"), 0xA06540).horizontalSizing(Sizing.fill(100))));
         return section;
-    }
-
-    public static FlowLayout buildDye(SpecialDataPanelContext context) {
-        ItemEditorState.SpecialData special = context.special();
-        var dyeType = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(Identifier.parse("minecraft:dye")).orElse(null);
-        String defaultColor = dyeType != null && context.originalStack().getPrototype().get(dyeType) instanceof DyeColor color ? color.name() : "";
-        return collapsibleCard(context, ItemEditorText.tr("special.dye.title"), special.uiDyeCollapsed, value -> special.uiDyeCollapsed = value, () -> {
-            FlowLayout content = UiFactory.column();
-            content.child(DyeColorSelectorSection.build(context, DyeField.COLOR.text(), Component.empty(),
-                    ItemEditorText.tr("common.unset").copy().withColor(UiColors.PICKER), special.dyeColor, Math.clamp(context.panelWidthHint() / 2, 120, 240),
-                    DyeField.QUICK_PICK.text(), color -> special.dyeColor = color.name()));
-            if (!special.dyeColor.isBlank() && !special.dyeColor.trim().equalsIgnoreCase(defaultColor)) {
-                ButtonComponent clear = UiFactory.negativeButton(DyeField.RESET.text(), UiFactory.ButtonTextPreset.STANDARD,
-                        button -> context.mutateRefresh(() -> special.dyeColor = defaultColor));
-                clear.horizontalSizing(Sizing.fill(100));
-                content.child(clear);
-            }
-            return content;
-        });
     }
 
     public static FlowLayout buildTrim(SpecialDataPanelContext context) {
@@ -249,7 +203,7 @@ public final class MiscSpecialDataSections {
         section.id("misc-instrument");
 
         section.child(PickerFieldFactory.searchableTextField(context, InstrumentField.ID.text(), special.instrumentId, value -> special.instrumentId = value,
-                INSTRUMENT_PICK_BUTTON_WIDTH, InstrumentField.ID.text().getString(), "", instrumentIds(instrumentRegistry, special.instrumentId), id -> id,
+                INSTRUMENT_PICK_BUTTON_WIDTH, InstrumentField.ID.text().getString(), instrumentIds(instrumentRegistry, special.instrumentId),
                 id -> context.mutateRefresh(() -> {
                     special.instrumentId = id;
                     var holder = instrumentRegistry == null ? null : RegistryUtil.resolveHolder(instrumentRegistry, id);
@@ -258,9 +212,8 @@ public final class MiscSpecialDataSections {
                     }
                 })));
         section.child(PickerFieldFactory.searchableTextField(context, InstrumentField.SOUND_EVENT.text(), special.instrumentSoundEventId,
-                value -> special.instrumentSoundEventId = value, INSTRUMENT_PICK_BUTTON_WIDTH, InstrumentField.SOUND_EVENT.text().getString(), "",
-                goatHornSoundEventIds(context, special.instrumentSoundEventId), id -> id,
-                id -> context.mutateRefresh(() -> special.instrumentSoundEventId = id)));
+                value -> special.instrumentSoundEventId = value, INSTRUMENT_PICK_BUTTON_WIDTH, InstrumentField.SOUND_EVENT.text().getString(),
+                goatHornSoundEventIds(context, special.instrumentSoundEventId), id -> context.mutateRefresh(() -> special.instrumentSoundEventId = id)));
         section.child(instrumentDescriptionEditor(context, special));
 
         FlowLayout values = compactLayout ? UiFactory.column() : UiFactory.row();
@@ -280,7 +233,7 @@ public final class MiscSpecialDataSections {
         StyledTextFieldSection.BoundEditor editor = StyledTextFieldSection.create(context.screen(), RichTextDocument.fromMarkup(special.instrumentDescription),
                 Sizing.fill(100), UiFactory.fixed(INSTRUMENT_DESCRIPTION_EDITOR_HEIGHT), InstrumentField.DESCRIPTION.text().getString(),
                 StyledTextFieldSection.StylePreset.name(), ItemEditorText.str("special.misc.instrument.description_color"),
-                ItemEditorText.str("special.misc.instrument.description_gradient"), "", "", null,
+                ItemEditorText.str("special.misc.instrument.description_gradient"),
                 document -> document.logicalLineCount() > 1 ? ItemEditorText.str("special.misc.instrument.description_single_line") : null,
                 document -> context.mutate(() -> special.instrumentDescription = TextComponentUtil.serializeEditorDocument(document)), true,
                 context.panelWidthHint());
@@ -316,7 +269,7 @@ public final class MiscSpecialDataSections {
                 () -> {
                     FlowLayout content = UiFactory.column();
                     FlowLayout row = isCompactLayout(context) ? UiFactory.column() : UiFactory.row();
-                    row.child(PickerFieldFactory.dropdownField(context, MapField.POST.text(), Component.empty(),
+                    row.child(PickerFieldFactory.dropdownField(context, MAP_POST.text(), Component.empty(),
                             PickerFieldFactory.selectedOrFallback(special.mapPostProcessing, ItemEditorText.tr("special.misc.map.post.none")),
                             isCompactLayout(context) ? -1 : MAP_POST_PICKER_WIDTH, Arrays.asList(MapPostProcessing.values()), MapPostProcessing::name,
                             mode -> context.mutate(() -> special.mapPostProcessing = mode.name())));
@@ -328,7 +281,7 @@ public final class MiscSpecialDataSections {
     private static FlowLayout collapsibleCard(SpecialDataPanelContext context, Component title, boolean collapsed, Consumer<Boolean> setter,
             Supplier<FlowLayout> contentBuilder) {
         FlowLayout card = UiFactory.subCard();
-        card.id(title.equals(ItemEditorText.tr("special.dye.title")) ? "misc-dye" : "misc-map");
+        card.id("misc-map");
         card.child(UiFactory.collapsibleHeader(UiFactory.title(title).shadow(false), collapsed, () -> {
             setter.accept(!collapsed);
             context.screen().refreshCurrentPanel();
@@ -347,20 +300,6 @@ public final class MiscSpecialDataSections {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String path = id.getPath();
         return path.endsWith("_head");
-    }
-
-    private enum DyeField implements SpecialDataSearch.Field {
-        COLOR("special.dye.color"), QUICK_PICK("special.dye.quick_pick"), RESET("common.reset");
-
-        private final String key;
-
-        DyeField(String key) {
-            this.key = key;
-        }
-
-        public String key() {
-            return key;
-        }
     }
 
     private enum TrimField implements SpecialDataSearch.Field {
@@ -400,20 +339,6 @@ public final class MiscSpecialDataSections {
         private final String key;
 
         InstrumentField(String key) {
-            this.key = key;
-        }
-
-        public String key() {
-            return key;
-        }
-    }
-
-    private enum MapField implements SpecialDataSearch.Field {
-        COLOR("special.misc.map.color"), POST("special.misc.map.post");
-
-        private final String key;
-
-        MapField(String key) {
             this.key = key;
         }
 

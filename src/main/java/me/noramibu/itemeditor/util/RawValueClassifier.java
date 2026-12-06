@@ -15,20 +15,15 @@ final class RawValueClassifier {
         }
 
         String normalized = value.trim();
+        if (normalized.startsWith("{") || normalized.startsWith("[")) {
+            return RawValueMode.NONE;
+        }
         String lower = normalized.toLowerCase(Locale.ROOT);
         return switch (lower) {
             case "true", "false" -> RawValueMode.BOOLEAN;
             case "null" -> RawValueMode.LITERAL;
             case "infinityf", "infinityd", "nanf", "nand", "nan" -> RawValueMode.NUMBER;
-            default -> {
-                if (NUMBER_TOKEN_PATTERN.matcher(normalized).matches()) {
-                    yield RawValueMode.NUMBER;
-                }
-                if (normalized.startsWith("{") || normalized.startsWith("[")) {
-                    yield RawValueMode.NONE;
-                }
-                yield RawValueMode.STRING;
-            }
+            default -> NUMBER_TOKEN_PATTERN.matcher(normalized).matches() ? RawValueMode.NUMBER : RawValueMode.STRING;
         };
     }
 }

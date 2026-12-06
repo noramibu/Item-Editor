@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.function.ToDoubleFunction;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.editor.text.RichTextLayoutUtil;
+import me.noramibu.itemeditor.util.TextEventAction;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -28,16 +29,14 @@ final class RichTextRenderer {
     private static final int EVENT_OVERLAY_COLOR_HOVER_ENTITY = 0x33D68BFF;
 
     private final Font font;
-    private final int lineHeight;
     private final Map<RichTextLayoutUtil.LineLayout, List<TextRun>> cachedLines = new IdentityHashMap<>();
 
     void invalidate() {
         this.cachedLines.clear();
     }
 
-    RichTextRenderer(Font font, int lineHeight) {
+    RichTextRenderer(Font font) {
         this.font = font;
-        this.lineHeight = lineHeight;
     }
 
     void renderChrome(GuiGraphics context, int baseX, int baseY, int innerWidth, int visibleHeight, int backgroundColor, int borderColor) {
@@ -70,11 +69,6 @@ final class RichTextRenderer {
                 context.pose().popMatrix();
             }
         }
-    }
-
-    static List<TextRun> buildRuns(RichTextDocument document, RichTextLayoutUtil.LineLayout line, boolean renderStructuredEvents,
-            boolean renderStructuredObjects, ToDoubleFunction<Component> measure) {
-        return buildRuns(document, line, renderStructuredEvents, renderStructuredObjects, false, measure);
     }
 
     static List<TextRun> buildRuns(RichTextDocument document, RichTextLayoutUtil.LineLayout line, boolean renderStructuredEvents,
@@ -144,14 +138,14 @@ final class RichTextRenderer {
             if (right <= left) {
                 right = left + 1;
             }
-            context.fill(left, lineY, right, lineY + this.lineHeight, selectionColor);
+            context.fill(left, lineY, right, lineY + RichTextAreaComponent.LINE_HEIGHT, selectionColor);
         }
     }
 
     void renderCaret(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int cursor, int caretColor, String sourceText,
             boolean renderStructuredEvents, boolean renderStructuredObjects) {
         int caretX = baseX + Math.round(RichTextLayoutUtil.caretVisualX(sourceText, line, cursor, renderStructuredEvents, renderStructuredObjects));
-        context.fill(caretX, lineY - 1, caretX + 1, lineY + this.lineHeight + 1, caretColor);
+        context.fill(caretX, lineY - 1, caretX + 1, lineY + RichTextAreaComponent.LINE_HEIGHT + 1, caretColor);
     }
 
     boolean shouldRenderCaret(boolean focused) {
@@ -160,7 +154,7 @@ final class RichTextRenderer {
 
     private void renderEventAttachmentOverlay(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY,
             List<RichTextLayoutUtil.EventOverlayRange> eventOverlayRanges) {
-        if (eventOverlayRanges == null || eventOverlayRanges.isEmpty()) {
+        if (eventOverlayRanges.isEmpty()) {
             return;
         }
         int lineStart = line.start();
@@ -180,16 +174,13 @@ final class RichTextRenderer {
 
     private void renderEventOverlayRange(GuiGraphics context, RichTextLayoutUtil.LineLayout line, int baseX, int lineY, int absoluteStart, int absoluteEnd,
             int color) {
-        if (absoluteEnd <= absoluteStart) {
-            return;
-        }
         int left = baseX + Math.round(line.xForPosition(absoluteStart));
         int right = baseX + Math.round(line.xForPosition(absoluteEnd));
         if (right <= left) {
             right = left + 1;
         }
         int top = lineY + 1;
-        int bottom = lineY + Math.max(2, this.lineHeight - 1);
+        int bottom = lineY + RichTextAreaComponent.LINE_HEIGHT - 1;
         context.fill(left, top, right, bottom, color);
     }
 
@@ -216,23 +207,23 @@ final class RichTextRenderer {
     }
 
     private int clickActionColor(String action) {
-        return switch (action) {
-            case "run_command" -> EVENT_OVERLAY_COLOR_CLICK_RUN;
-            case "suggest_command" -> EVENT_OVERLAY_COLOR_CLICK_SUGGEST;
-            case "copy_to_clipboard" -> EVENT_OVERLAY_COLOR_CLICK_COPY;
-            case "open_url" -> EVENT_OVERLAY_COLOR_CLICK_OPEN_URL;
-            case "change_page" -> EVENT_OVERLAY_COLOR_CLICK_CHANGE_PAGE;
-            case "custom" -> EVENT_OVERLAY_COLOR_CLICK_CUSTOM;
-            default -> EVENT_OVERLAY_COLOR_FALLBACK;
+        return switch (TextEventAction.byId(action)) {
+            case RUN_COMMAND -> EVENT_OVERLAY_COLOR_CLICK_RUN;
+            case SUGGEST_COMMAND -> EVENT_OVERLAY_COLOR_CLICK_SUGGEST;
+            case COPY_TO_CLIPBOARD -> EVENT_OVERLAY_COLOR_CLICK_COPY;
+            case OPEN_URL -> EVENT_OVERLAY_COLOR_CLICK_OPEN_URL;
+            case CHANGE_PAGE -> EVENT_OVERLAY_COLOR_CLICK_CHANGE_PAGE;
+            case CUSTOM -> EVENT_OVERLAY_COLOR_CLICK_CUSTOM;
+            case null, default -> EVENT_OVERLAY_COLOR_FALLBACK;
         };
     }
 
     private int hoverActionColor(String action) {
-        return switch (action) {
-            case "show_text" -> EVENT_OVERLAY_COLOR_HOVER_TEXT;
-            case "show_item" -> EVENT_OVERLAY_COLOR_HOVER_ITEM;
-            case "show_entity" -> EVENT_OVERLAY_COLOR_HOVER_ENTITY;
-            default -> EVENT_OVERLAY_COLOR_FALLBACK;
+        return switch (TextEventAction.byId(action)) {
+            case SHOW_TEXT -> EVENT_OVERLAY_COLOR_HOVER_TEXT;
+            case SHOW_ITEM -> EVENT_OVERLAY_COLOR_HOVER_ITEM;
+            case SHOW_ENTITY -> EVENT_OVERLAY_COLOR_HOVER_ENTITY;
+            case null, default -> EVENT_OVERLAY_COLOR_FALLBACK;
         };
     }
 }

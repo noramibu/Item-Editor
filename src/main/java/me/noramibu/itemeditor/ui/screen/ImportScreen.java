@@ -152,7 +152,7 @@ public final class ImportScreen extends BaseOwoScreen<StackLayout> {
         if (this.importBusy() || this.pickerOpen) return;
         this.pickerOpen = true;
         this.startFileImport(NativeFileDialog.open(ItemEditorText.str("import.file_dialog_title"), this.minecraft.gameDirectory.toPath(),
-                ItemEditorText.str("import.file_dialog_filter"), "nbt;snbt;json;txt"));
+                ItemEditorText.str("import.file_dialog_filter")));
     }
 
     private void startFileImport(CompletableFuture<Path> selection) {

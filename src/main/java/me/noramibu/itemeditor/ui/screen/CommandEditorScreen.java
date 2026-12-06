@@ -62,7 +62,7 @@ public final class CommandEditorScreen extends BaseOwoScreen<StackLayout> {
         this.parent = parent;
         this.original = command;
         this.onApply = onApply;
-        this.editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.expand(100), command).commandMode(true);
+        this.editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.expand(100), command).commandMode();
         this.editor.onChanged().subscribe((text, delta) -> {
             this.revision++;
             if (this.applyButton != null) this.applyButton.active(!this.editor.commandValue().equals(this.original));
@@ -226,7 +226,7 @@ public final class CommandEditorScreen extends BaseOwoScreen<StackLayout> {
                 this.setStatus(ItemEditorText.tr("command_editor.no_commands"));
                 return;
             }
-            this.showModal(SearchablePickerDialog.create(ItemEditorText.str("command_editor.assembly"),
+            this.showModal(SearchablePickerDialog.createTruncated(ItemEditorText.str("command_editor.assembly"),
                     ItemEditorText.str("command_editor.assembly_hint", commands.size()),
                     IntStream.range(0, commands.size()).mapToObj(Integer::toString).toList(),
                     index -> (Integer.parseInt(index) + 1) + ": " + commands.get(Integer.parseInt(index)).value(), index -> {
@@ -235,7 +235,7 @@ public final class CommandEditorScreen extends BaseOwoScreen<StackLayout> {
                         this.editor.selectSearchMatch(slice.start(), slice.end());
                         Minecraft.getInstance().setScreen(new CommandEditorScreen(this, CommandTextTools.displayQuotedNewlines(slice.value()),
                                 value -> this.editor.replaceRange(slice.start(), slice.end(), slice.encoded(value))));
-                    }, this::closeModal, true));
+                    }, this::closeModal));
         });
     }
 

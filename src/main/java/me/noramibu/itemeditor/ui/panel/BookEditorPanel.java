@@ -51,9 +51,7 @@ public final class BookEditorPanel implements EditorPanel {
     private static final int PAGE_TOOLTIP_MAX_LINES = 4;
     private static final int BOOK_METADATA_WIDE_THRESHOLD = 1380;
     private static final int PAGE_LINE_NUMBER_WIDTH = 26;
-    private static final int PAGE_LINE_NUMBER_TOP_OFFSET = 0;
     private static final int PAGE_LINE_NUMBER_RIGHT_PADDING = 2;
-    private static final int PAGE_EDITOR_WRAP_PADDING = 0;
 
     private static final List<GenerationOption> GENERATION_OPTIONS = List.of(new GenerationOption(0, "book.generation.original"),
             new GenerationOption(1, "book.generation.copy_of_original"), new GenerationOption(2, "book.generation.copy_of_copy"),
@@ -214,34 +212,27 @@ public final class BookEditorPanel implements EditorPanel {
         WorkspaceLayout workspaceLayout = this.resolveWorkspaceLayout(availableWidth);
 
         RichTextDocument initialDocument = this.documentForPage(book);
-        LabelComponent stats = UiFactory.muted("");
-        final RichTextAreaComponent[] editorHolder = new RichTextAreaComponent[1];
-        final List<LabelComponent> lineNumberLabels = new ArrayList<>();
-        Runnable refreshStats = () -> {
-            RichTextDocument currentDocument = editorHolder[0].document();
-            BookPageLayoutUtil.PageMetrics metrics = this.measureVisiblePageMetrics(currentDocument);
-            stats.text(Component.literal(this.pageStats(metrics, book.writtenBook)));
-            this.updateBookPageLineNumbers(editorHolder[0], lineNumberLabels);
-        };
+        LabelComponent stats = UiFactory.muted(this.pageStats(initialDocument, book.writtenBook));
+        List<LabelComponent> lineNumberLabels = new ArrayList<>();
 
         StyledTextFieldSection.BoundEditor pageSection = StyledTextFieldSection.create(this.screen, initialDocument, Sizing.fill(100),
                 Sizing.fixed(PAGE_EDITOR_HEIGHT), ItemEditorText.str("book.pages.blank"), pagePreset(book), Field.PAGE_COLOR.label().getString(),
-                Field.PAGE_GRADIENT.label().getString(), "", "", null, document -> this.validatePage(document, book.writtenBook),
+                Field.PAGE_GRADIENT.label().getString(), document -> this.validatePage(document, book.writtenBook),
                 document -> PanelBindings.mutate(this.screen, () -> {
                     this.storePageDocument(book, document);
-                    refreshStats.run();
+                    stats.text(Component.literal(this.pageStats(document, book.writtenBook)));
                 }), false, workspaceLayout.editorWidthHint());
-        editorHolder[0] = pageSection.editor();
+        RichTextAreaComponent pageEditor = pageSection.editor();
         if (book.uiFiltered) {
             int page = book.selectedPage;
             int origin = book.pageOrigins.get(page);
             String original = this.screen.session().originalValue(
                     stateBefore -> origin >= 0 && origin < stateBefore.book.filteredPages.size() ? stateBefore.book.filteredPages.get(origin) : null);
-            FilteredTextControls.bind(this.screen, pageSection.editor(), Field.EDITOR.label(), () -> book.filteredPages.get(page), original,
+            FilteredTextControls.bind(this.screen, pageEditor, Field.EDITOR.label(), () -> book.filteredPages.get(page), original,
                     value -> book.filteredPages.set(page, value));
         }
-        pageSection.editor().onViewportChanged().subscribe(() -> this.updateBookPageLineNumbers(pageSection.editor(), lineNumberLabels));
-        this.applyBookEditorRenderMode(editorHolder[0], state.uiRenderObjectsInBook);
+        pageEditor.onViewportChanged().subscribe(() -> this.updateBookPageLineNumbers(pageEditor, lineNumberLabels));
+        this.applyBookEditorRenderMode(pageEditor, state.uiRenderObjectsInBook);
 
         FlowLayout pageFrame = UiFactory.subCard();
         pageFrame.horizontalSizing(Sizing.fill(100));
@@ -252,11 +243,11 @@ public final class BookEditorPanel implements EditorPanel {
         FlowLayout editorRow = UiFactory.row();
         editorRow.horizontalSizing(Sizing.fill(100));
         editorRow.verticalAlignment(VerticalAlignment.TOP);
-        editorRow.child(this.buildPageLineNumberGutter(pageSection.editor(), lineNumberLabels));
-        editorRow.child(pageSection.editor().horizontalSizing(Sizing.expand(100)));
+        editorRow.child(this.buildPageLineNumberGutter(pageEditor, lineNumberLabels));
+        editorRow.child(pageEditor.horizontalSizing(Sizing.expand(100)));
         pageFrame.child(editorRow);
-        pageFrame.child(UiFactory.horizontalScrollbarRow(pageSection.editor(), PAGE_LINE_NUMBER_WIDTH));
-        refreshStats.run();
+        pageFrame.child(UiFactory.horizontalScrollbarRow(pageEditor, PAGE_LINE_NUMBER_WIDTH));
+        this.updateBookPageLineNumbers(pageEditor, lineNumberLabels);
 
         FlowLayout pageShell = UiFactory.column();
         pageShell.id(Field.EDITOR.descriptor.fullKey());
@@ -265,10 +256,7 @@ public final class BookEditorPanel implements EditorPanel {
         pageShell.child(pageSection.toolbar().horizontalSizing(Sizing.fill(100)));
         pageShell.child(FilteredTextControls.mode(UiFactory.checkbox(Field.RENDER.label(), state.uiRenderObjectsInBook, value -> {
             state.uiRenderObjectsInBook = value;
-            if (editorHolder[0] != null) {
-                this.applyBookEditorRenderMode(editorHolder[0], value);
-                refreshStats.run();
-            }
+            this.applyBookEditorRenderMode(pageEditor, value);
         }), book.uiFiltered, value -> {
             book.uiFiltered = value;
             this.screen.refreshCurrentPanel();
@@ -442,7 +430,7 @@ public final class BookEditorPanel implements EditorPanel {
 
         StyledTextFieldSection.BoundEditor metadataSection = StyledTextFieldSection.create(this.screen, RichTextDocument.fromMarkup(initialValue),
                 Sizing.fill(100), Sizing.fixed(42), label, StyledTextFieldSection.StylePreset.bookMetadata(paletteOnly), Field.META_COLOR.text(label),
-                Field.META_GRADIENT.text(label), "", "", null, document -> TextStylingController.validateSingleLineLegacy(document, label, maxLength),
+                Field.META_GRADIENT.text(label), document -> TextStylingController.validateSingleLineLegacy(document, label, maxLength),
                 document -> onChanged.accept(TextComponentUtil.toLegacyPaletteString(document.toComponent())));
         metadataSection.editor().lineWrap(false);
         var book = this.screen.session().state().book;
@@ -467,8 +455,8 @@ public final class BookEditorPanel implements EditorPanel {
             return ItemEditorText.str("book.pages.max_chars", WritableBookContent.PAGE_EDIT_LENGTH);
         }
 
-        BookPageLayoutUtil.PageMetrics metrics = BookPageLayoutUtil.measure(document, Minecraft.getInstance().font, true);
-        if (metrics.overflow()) {
+        int lines = BookPageLayoutUtil.countLines(document, Minecraft.getInstance().font);
+        if (lines > BookPageLayoutUtil.MAX_VISIBLE_LINES) {
             return writtenBook ? ItemEditorText.str("book.pages.full_written") : ItemEditorText.str("book.pages.full_writable");
         }
 
@@ -486,20 +474,10 @@ public final class BookEditorPanel implements EditorPanel {
 
     private void applyBookEditorRenderMode(RichTextAreaComponent editor, boolean renderStructured) {
         double previousScroll = editor.scrollAmount();
-        editor.lineWrap(true).lineWrapPadding(PAGE_EDITOR_WRAP_PADDING).showSoftWrapMarkers(true);
-        editor.bookMode(true);
-        editor.structuredRenderMode(renderStructured).lineWrapWidthOverride(renderStructured ? BookPageLayoutUtil.TEXT_WIDTH : -1)
-                .renderStructuredObjects(renderStructured);
+        editor.enableBookMode();
+        editor.structuredRenderMode(renderStructured);
+        editor.lineWrapWidthOverride(renderStructured ? BookPageLayoutUtil.TEXT_WIDTH : -1);
         editor.setScrollAmount(previousScroll);
-    }
-
-    private BookPageLayoutUtil.PageMetrics measureVisiblePageMetrics(RichTextDocument document) {
-        List<RichTextLayoutUtil.LineLayout> logicalLines = RichTextLayoutUtil.layoutBookDocument(document, Minecraft.getInstance().font,
-                BookPageLayoutUtil.TEXT_WIDTH);
-        int totalLines = logicalLines.size();
-        boolean overflow = totalLines > BookPageLayoutUtil.MAX_VISIBLE_LINES;
-        int visibleCharCount = this.visibleBookCharacterCount(document.plainText());
-        return new BookPageLayoutUtil.PageMetrics(visibleCharCount, totalLines, overflow);
     }
 
     private FlowLayout buildPageLineNumberGutter(RichTextAreaComponent editor, List<LabelComponent> labels) {
@@ -521,12 +499,12 @@ public final class BookEditorPanel implements EditorPanel {
             lineSlot.child(number);
             gutter.child(lineSlot);
         }
-        gutter.margins(Insets.top(topInset + UiFactory.scaledPixels(PAGE_LINE_NUMBER_TOP_OFFSET)));
+        gutter.margins(Insets.top(topInset));
         return gutter;
     }
 
     private void updateBookPageLineNumbers(RichTextAreaComponent editor, List<LabelComponent> labels) {
-        if (editor == null || labels.isEmpty()) {
+        if (labels.isEmpty()) {
             return;
         }
 
@@ -536,10 +514,6 @@ public final class BookEditorPanel implements EditorPanel {
             int pageLineNumber = firstVisibleDisplayLine + slot + 1;
             labels.get(slot).text(Component.literal(Integer.toString(pageLineNumber)));
         }
-    }
-
-    private int visibleBookCharacterCount(String rawText) {
-        return RichTextLayoutUtil.logicalMetricsForEventPayload(rawText).charCount();
     }
 
     private WorkspaceLayout resolveWorkspaceLayout(int availableContentWidth) {
@@ -560,10 +534,12 @@ public final class BookEditorPanel implements EditorPanel {
         return new WorkspaceLayout(stackWorkspace, controlsWidth, toolbarWidthHint);
     }
 
-    private String pageStats(BookPageLayoutUtil.PageMetrics metrics, boolean writtenBook) {
+    private String pageStats(RichTextDocument document, boolean writtenBook) {
+        int characters = RichTextLayoutUtil.logicalCharacterCount(document.plainText());
+        int lines = Math.max(1, BookPageLayoutUtil.countLines(document, Minecraft.getInstance().font));
         return writtenBook
-                ? ItemEditorText.str("book.pages.stats.written", metrics.rawLength(), Math.max(metrics.totalLines(), 1), BookPageLayoutUtil.MAX_VISIBLE_LINES)
-                : ItemEditorText.str("book.pages.stats.writable", metrics.rawLength(), WritableBookContent.PAGE_EDIT_LENGTH, Math.max(metrics.totalLines(), 1),
+                ? ItemEditorText.str("book.pages.stats.written", characters, lines, BookPageLayoutUtil.MAX_VISIBLE_LINES)
+                : ItemEditorText.str("book.pages.stats.writable", characters, WritableBookContent.PAGE_EDIT_LENGTH, lines,
                         BookPageLayoutUtil.MAX_VISIBLE_LINES);
     }
 

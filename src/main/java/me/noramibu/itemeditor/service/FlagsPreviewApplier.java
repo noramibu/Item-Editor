@@ -1,8 +1,9 @@
 package me.noramibu.itemeditor.service;
 
-import java.util.LinkedHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -18,7 +19,7 @@ final class FlagsPreviewApplier extends AbstractPreviewApplierSupport implements
             return;
         }
 
-        TooltipDisplay tooltipDisplay = new TooltipDisplay(context.state().hideTooltip, new LinkedHashSet<>());
+        var hiddenComponents = new ReferenceLinkedOpenHashSet<DataComponentType<?>>();
         for (String hiddenId : context.state().hiddenTooltipComponents) {
             Identifier identifier = Identifier.tryParse(hiddenId);
             if (identifier == null) {
@@ -31,8 +32,9 @@ final class FlagsPreviewApplier extends AbstractPreviewApplierSupport implements
                 context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.hidden_component_unknown", hiddenId)));
                 continue;
             }
-            tooltipDisplay = tooltipDisplay.withHidden(componentType, true);
+            hiddenComponents.add(componentType);
         }
+        TooltipDisplay tooltipDisplay = new TooltipDisplay(context.state().hideTooltip, hiddenComponents);
 
         if (TooltipDisplay.DEFAULT.equals(tooltipDisplay)) {
             this.clearToPrototype(context.previewStack(), DataComponents.TOOLTIP_DISPLAY);

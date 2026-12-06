@@ -1,8 +1,9 @@
 package me.noramibu.itemeditor.util;
 
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,12 +20,13 @@ public final class ItemComponentDiffUtil {
     private ItemComponentDiffUtil() {}
 
     public static Result diff(ItemStack original, ItemStack preview, RegistryAccess registryAccess) {
-        Snapshot originalSnapshot = snapshot(original, registryAccess);
+        var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
+        Snapshot originalSnapshot = snapshot(original, ops);
         if (originalSnapshot.error() != null) {
             return new Result(List.of(), originalSnapshot.error());
         }
 
-        Snapshot previewSnapshot = snapshot(preview, registryAccess);
+        Snapshot previewSnapshot = snapshot(preview, ops);
         if (previewSnapshot.error() != null) {
             return new Result(List.of(), previewSnapshot.error());
         }
@@ -62,12 +64,12 @@ public final class ItemComponentDiffUtil {
         return new Result(List.copyOf(entries), null);
     }
 
-    private static Snapshot snapshot(ItemStack stack, RegistryAccess registryAccess) {
-        DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(registryAccess.createSerializationContext(NbtOps.INSTANCE), stack);
+    private static Snapshot snapshot(ItemStack stack, DynamicOps<Tag> ops) {
+        DataResult<Tag> encoded = ItemStack.CODEC.encodeStart(ops, stack);
 
         Tag root = encoded.result().orElse(null);
         if (!(root instanceof CompoundTag compound)) {
-            String error = encoded.error().map(DataResult.Error::message).orElse(ItemEditorText.str("raw.unknown_error"));
+            String error = encoded.error().map(DataResult.Error::message).orElseGet(() -> ItemEditorText.str("raw.unknown_error"));
             return new Snapshot("", 0, Map.of(), ItemEditorText.str("raw.serialize_failed", error));
         }
 
@@ -75,13 +77,12 @@ public final class ItemComponentDiffUtil {
         int count = compound.getIntOr("count", 0);
         CompoundTag components = compound.getCompoundOrEmpty("components");
 
-        Map<String, String> componentMap = new LinkedHashMap<>();
-        for (String key : new TreeSet<>(components.keySet())) {
-            Tag value = components.get(key);
+        Map<String, String> componentMap = new HashMap<>();
+        components.forEach((key, value) -> {
             if (value != null) {
                 componentMap.put(key, new SnbtPrinterTagVisitor().visit(value));
             }
-        }
+        });
 
         return new Snapshot(itemId, count, componentMap, null);
     }

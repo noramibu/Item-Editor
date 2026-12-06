@@ -54,8 +54,7 @@ final class StorageMemoryCache<K, V> extends AbstractMap<K, V> {
         long bytes = Math.max(1L, estimatedBytes);
         if (bytes > this.maxBytes) return;
         while (!this.entries.isEmpty() && (this.entries.size() >= this.maxEntries || bytes > this.maxBytes - this.retainedBytes)) {
-            K eldest = this.entries.firstEntry().getKey();
-            this.remove(eldest);
+            this.retainedBytes -= this.entries.pollFirstEntry().getValue().bytes();
         }
         this.entries.put(key, new Entry<>(value, bytes));
         this.retainedBytes += bytes;

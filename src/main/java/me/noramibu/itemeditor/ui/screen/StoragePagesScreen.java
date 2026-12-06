@@ -9,7 +9,6 @@ import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.container.ScrollContainer;
 import io.wispforest.owo.ui.container.StackLayout;
 import io.wispforest.owo.ui.container.UIContainers;
-import io.wispforest.owo.ui.core.Color;
 import io.wispforest.owo.ui.core.Insets;
 import io.wispforest.owo.ui.core.OwoUIAdapter;
 import io.wispforest.owo.ui.core.Sizing;
@@ -178,19 +177,17 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         scroll.scrollStep(UiFactory.scaledScrollStep(10));
         shell.child(scroll);
 
-        this.statusLabel = UiFactory.message(Component.literal(" "), UiColors.MUTED).maxWidth(Math.max(100, this.width - 60));
+        this.statusLabel = UiFactory.statusMessage(Math.max(100, this.width - 60));
         shell.child(this.statusLabel);
 
         UiFactory.centerInRoot(root, shell, dense ? 3 : 8);
-        if (this.activeDialog != null) {
-            root.child(this.activeDialog);
-        }
+        UiFactory.attachDialog(root, this.activeDialog);
     }
 
     @Override
     public void resize(int width, int height) {
         double scrollOffset = ScrollStateUtil.offset(this.pageScroll);
-        this.activeDialog = null;
+        this.clearDialog();
         if (this.uiAdapter != null) {
             this.uiAdapter.dispose();
             this.uiAdapter = null;
@@ -224,8 +221,8 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
                 this.totalPages = loaded.totalPages();
                 this.loadedPageLimit = includePage;
                 this.pageListGeneration = loaded.generation();
+                this.renderPageList();
             });
-            if (snapshot.isPresent()) this.renderPageList();
         }));
     }
 
@@ -234,8 +231,13 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         double scrollOffset = ScrollStateUtil.offset(this.pageScroll);
         this.pageList.clearChildren();
         this.updateSummary(this.cachedPages);
-        for (SavedItemStorageService.PageInfo page : this.filteredPages(this.cachedPages))
-            this.pageList.child(this.buildPageRow(page));
+        String normalized = this.filter.trim().toLowerCase(Locale.ROOT);
+        String[] tokens = normalized.isBlank() ? new String[0] : normalized.split("\\s+");
+        for (SavedItemStorageService.PageInfo page : this.cachedPages) {
+            if ((this.displayEmptyPages || page.itemCount() != 0) && (tokens.length == 0 || this.matchesPageSearch(page, tokens))) {
+                this.pageList.child(this.buildPageRow(page));
+            }
+        }
         this.restorePageScroll(scrollOffset);
     }
 
@@ -354,28 +356,10 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
         return tools;
     }
 
-    private List<SavedItemStorageService.PageInfo> filteredPages(List<SavedItemStorageService.PageInfo> pages) {
-        String normalized = this.filter.trim().toLowerCase(Locale.ROOT);
-        List<SavedItemStorageService.PageInfo> filtered = new ArrayList<>();
-        for (SavedItemStorageService.PageInfo page : pages) {
-            if (!this.displayEmptyPages && page.itemCount() == 0) {
-                continue;
-            }
-            if (normalized.isBlank()) {
-                filtered.add(page);
-                continue;
-            }
-            if (this.matchesPageSearch(page, normalized)) {
-                filtered.add(page);
-            }
-        }
-        return filtered;
-    }
-
-    private boolean matchesPageSearch(SavedItemStorageService.PageInfo page, String normalized) {
+    private boolean matchesPageSearch(SavedItemStorageService.PageInfo page, String[] tokens) {
         String title = pageTitle(page).toLowerCase(Locale.ROOT);
         String name = page.namePlain() == null ? "" : page.namePlain().toLowerCase(Locale.ROOT);
-        for (String token : normalized.split("\\s+")) {
+        for (String token : tokens) {
             if (token.isBlank()) {
                 continue;
             }
@@ -437,7 +421,7 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private static boolean failsNumberFilter(int value, String expression, boolean byteSize) {
-        String filter = expression == null ? "" : expression.trim().toLowerCase(Locale.ROOT);
+        String filter = expression.trim();
         if (filter.isBlank()) {
             return false;
         }
@@ -475,16 +459,19 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private static long parseFilterNumber(String raw, boolean byteSize) {
-        String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        String value = raw.trim();
         long multiplier = 1L;
-        if (byteSize && (value.endsWith("kb") || value.endsWith("k"))) {
-            multiplier = 1024L;
-            value = value.replaceAll("kb?$", "");
-        } else if (byteSize && (value.endsWith("mb") || value.endsWith("m"))) {
-            multiplier = 1024L * 1024L;
-            value = value.replaceAll("mb?$", "");
-        } else if (byteSize && value.endsWith("b")) {
-            value = value.substring(0, value.length() - 1);
+        if (byteSize) {
+            if (value.endsWith("b")) {
+                value = value.substring(0, value.length() - 1);
+            }
+            if (value.endsWith("k")) {
+                multiplier = 1024L;
+                value = value.substring(0, value.length() - 1);
+            } else if (value.endsWith("m")) {
+                multiplier = 1024L * 1024L;
+                value = value.substring(0, value.length() - 1);
+            }
         }
         try {
             return Math.max(0L, Math.round(Double.parseDouble(value) * multiplier));
@@ -522,10 +509,9 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void openColorDialog(RichTextAreaComponent editor) {
-        var dialog = UnifiedColorPickerDialog.create(ItemEditorText.str("storage.pages.color_title"),
-                new UnifiedColorPickerDialog.Options(UnifiedColorPickerDialog.PaintMode.COLOR, false,
-                        List.of(0xFFFFFF, TextColorPresets.gradientEndFor(0xFFFFFF)), true, true, true, true, true, true, 0xFFFFFF, editor.selectedTextOr(""),
-                        false),
+        var dialog = UnifiedColorPickerDialog.create(
+                ItemEditorText.str("storage.pages.color_title"), new UnifiedColorPickerDialog.Options(UnifiedColorPickerDialog.PaintMode.COLOR,
+                        List.of(0xFFFFFF, TextColorPresets.gradientEndFor(0xFFFFFF)), true, true, true, true, true, 0xFFFFFF, editor.selectedTextOr(""), false),
                 result -> {
                     this.clearDialog();
                     if (result.shadow()) {
@@ -564,9 +550,7 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     private void attachDialog(FlowLayout dialog) {
         this.clearDialog();
         this.activeDialog = dialog;
-        if (this.rootLayout != null) {
-            this.rootLayout.child(dialog);
-        }
+        UiFactory.attachDialog(this.rootLayout, dialog);
     }
 
     private void clearDialog() {
@@ -815,10 +799,7 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void setStatus(Component message, int color) {
-        if (this.statusLabel != null) {
-            this.statusLabel.text(message == null ? Component.literal(" ") : message);
-            this.statusLabel.color(Color.ofRgb(color));
-        }
+        UiFactory.updateStatusMessage(this.statusLabel, message, color);
     }
 
     private RegistryAccess registryAccess() {

@@ -6,6 +6,7 @@ import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.editor.ItemEditorState;
@@ -18,6 +19,7 @@ import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.ui.component.raw.CommandSuggestions;
 import me.noramibu.itemeditor.ui.screen.CommandEditorScreen;
+import me.noramibu.itemeditor.util.CommandBlockVariant;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.TextComponentUtil;
@@ -42,9 +44,6 @@ public final class CommandBlockSpecialDataSection {
     private static final int NUMBER_FIELD_WIDTH = 150;
     private static final int HINT_WIDTH = 360;
     private static final int HINT_WIDTH_RESERVE = 28;
-    private static final String COMMAND_BLOCK_NORMAL_ID = "minecraft:command_block";
-    private static final String COMMAND_BLOCK_CHAIN_ID = "minecraft:chain_command_block";
-    private static final String COMMAND_BLOCK_REPEATING_ID = "minecraft:repeating_command_block";
 
     private CommandBlockSpecialDataSection() {}
 
@@ -58,8 +57,9 @@ public final class CommandBlockSpecialDataSection {
 
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.command_block.title"), Component.empty());
         section.id("command-block");
-        section.child(commandBlockTypeRow(context, special));
-        section.child(UiFactory.muted(commandBlockMode(special.commandBlockItemId), HINT_WIDTH));
+        CommandBlockVariant selected = Objects.requireNonNullElse(CommandBlockVariant.fromItemId(special.commandBlockItemId), CommandBlockVariant.IMPULSE);
+        section.child(commandBlockTypeRow(context, special, selected));
+        section.child(UiFactory.muted(ItemEditorText.tr(selected.modeKey()), HINT_WIDTH));
         section.child(commandField(context, special));
         section.child(
                 richTextField(context, Field.CUSTOM_NAME, special.commandBlockCustomName, NAME_EDITOR_HEIGHT, "special.command_block.custom_name.placeholder",
@@ -70,20 +70,19 @@ public final class CommandBlockSpecialDataSection {
         return section;
     }
 
-    private static FlowLayout commandBlockTypeRow(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
-        ButtonComponent normal = commandBlockTypeButton(context, special, Field.NORMAL.text(), COMMAND_BLOCK_NORMAL_ID);
-        ButtonComponent chain = commandBlockTypeButton(context, special, Field.CHAIN.text(), COMMAND_BLOCK_CHAIN_ID);
-        ButtonComponent repeating = commandBlockTypeButton(context, special, Field.REPEATING.text(), COMMAND_BLOCK_REPEATING_ID);
-        return UiFactory.actionButtonRow(normal, chain, repeating);
-    }
-
-    private static ButtonComponent commandBlockTypeButton(SpecialDataPanelContext context, ItemEditorState.SpecialData special, Component label,
-            String itemId) {
-        boolean selected = itemId.equals(commandBlockItemId(special.commandBlockItemId));
-        ButtonComponent button = UiFactory.button(selected ? label.copy().withColor(0x6DFF8D) : label, UiFactory.ButtonTextPreset.COMPACT,
-                ignored -> context.mutateRefresh(() -> special.commandBlockItemId = itemId));
-        button.active(!selected);
-        return button;
+    private static FlowLayout commandBlockTypeRow(SpecialDataPanelContext context, ItemEditorState.SpecialData special, CommandBlockVariant selected) {
+        CommandBlockVariant[] variants = CommandBlockVariant.values();
+        ButtonComponent[] buttons = new ButtonComponent[variants.length];
+        for (int index = 0; index < variants.length; index++) {
+            CommandBlockVariant variant = variants[index];
+            boolean active = variant != selected;
+            var label = ItemEditorText.tr(variant.labelKey());
+            ButtonComponent button = UiFactory.button(active ? label : label.copy().withColor(0x6DFF8D), UiFactory.ButtonTextPreset.COMPACT,
+                    ignored -> context.mutateRefresh(() -> special.commandBlockItemId = variant.itemId()));
+            button.active(active);
+            buttons[index] = button;
+        }
+        return UiFactory.actionButtonRow(buttons);
     }
 
     private static FlowLayout activationCard(SpecialDataPanelContext context, ItemEditorState.SpecialData special) {
@@ -106,7 +105,7 @@ public final class CommandBlockSpecialDataSection {
         field.child(UiFactory.muted(ItemEditorText.tr("special.command_block.command_hint"),
                 Math.max(1, context.panelWidthHint() - UiFactory.scaledPixels(HINT_WIDTH_RESERVE))));
         int height = Math.clamp(context.screen().height / 2, UiFactory.scaledPixels(96), UiFactory.scaledPixels(COMMAND_EDITOR_HEIGHT));
-        RawTextAreaComponent editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.fixed(height), special.commandBlockCommand).commandMode(true)
+        RawTextAreaComponent editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.fixed(height), special.commandBlockCommand).commandMode()
                 .wordWrap(true);
         editor.onChanged().subscribe((value, delta) -> context.mutate(() -> special.commandBlockCommand = editor.commandValue()));
         var status = new CommandValidationLabel(editor);
@@ -164,32 +163,13 @@ public final class CommandBlockSpecialDataSection {
             String colorTitleKey, String gradientTitleKey, Consumer<RichTextDocument> setter) {
         StyledTextFieldSection.BoundEditor editor = StyledTextFieldSection.create(context.screen(), RichTextDocument.fromMarkup(markup), Sizing.fill(100),
                 UiFactory.fixed(height), ItemEditorText.str(placeholderKey), StyledTextFieldSection.StylePreset.name(), ItemEditorText.str(colorTitleKey),
-                ItemEditorText.str(gradientTitleKey), "", "", null, document -> null, document -> context.mutate(() -> setter.accept(document)));
+                ItemEditorText.str(gradientTitleKey), document -> null, document -> context.mutate(() -> setter.accept(document)));
 
         FlowLayout frame = UiFactory.framedEditorCard();
         frame.child(editor.toolbar());
         frame.child(editor.editor());
         frame.child(editor.validation());
         return UiFactory.field(label.text(), Component.empty(), frame);
-    }
-
-    private static String commandBlockMode(String itemId) {
-        String normalized = commandBlockItemId(itemId);
-        if (COMMAND_BLOCK_REPEATING_ID.equals(normalized)) {
-            return ItemEditorText.str("special.command_block.mode.repeating");
-        }
-        if (COMMAND_BLOCK_CHAIN_ID.equals(normalized)) {
-            return ItemEditorText.str("special.command_block.mode.chain");
-        }
-        return ItemEditorText.str("special.command_block.mode.impulse");
-    }
-
-    private static String commandBlockItemId(String itemId) {
-        return switch (itemId == null ? "" : itemId) {
-            case COMMAND_BLOCK_CHAIN_ID -> COMMAND_BLOCK_CHAIN_ID;
-            case COMMAND_BLOCK_REPEATING_ID -> COMMAND_BLOCK_REPEATING_ID;
-            default -> COMMAND_BLOCK_NORMAL_ID;
-        };
     }
 
     private static String runtimeSummary(ItemEditorState.SpecialData special) {
@@ -203,8 +183,8 @@ public final class CommandBlockSpecialDataSection {
     }
 
     private enum Field implements SpecialDataSearch.Field {
-        CUSTOM_NAME("common.custom_name"), NORMAL("special.command_block.type.normal"), CHAIN("special.command_block.type.chain"), REPEATING(
-                "special.command_block.type.repeating"), AUTO("special.command_block.auto"), COMMAND("special.command_block.command");
+        CUSTOM_NAME("common.custom_name"), NORMAL(CommandBlockVariant.IMPULSE.labelKey()), CHAIN(CommandBlockVariant.CHAIN.labelKey()), REPEATING(
+                CommandBlockVariant.REPEATING.labelKey()), AUTO("special.command_block.auto"), COMMAND("special.command_block.command");
 
         private final String key;
 

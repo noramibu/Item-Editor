@@ -6,21 +6,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.ToIntFunction;
 import me.noramibu.itemeditor.storage.StorageSortMode;
-import me.noramibu.itemeditor.storage.model.SavedIndexEntryUtil;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
 import me.noramibu.itemeditor.storage.search.StorageSearchQuery.NumericFilter;
 
 public final class StorageSearchEngine {
 
     private StorageSearchEngine() {}
-
-    public static List<SavedIndexItemEntry> filterAndSort(List<SavedIndexItemEntry> source, StorageSearchQuery query, StorageSortMode sortMode,
-            boolean reverseSort, long now) {
-        List<SavedIndexItemEntry> copies = new ArrayList<>();
-        for (var entry : filterAndSortReferences(source, query, sortMode, reverseSort, now))
-            copies.add(SavedIndexEntryUtil.copy(entry));
-        return copies;
-    }
 
     public static List<SavedIndexItemEntry> filterAndSortReferences(List<SavedIndexItemEntry> source, StorageSearchQuery query, StorageSortMode sortMode,
             boolean reverseSort, long now) {
@@ -45,29 +36,10 @@ public final class StorageSearchEngine {
             case SAVED_AT_DESC ->
                 Comparator.comparingLong((SavedIndexItemEntry entry) -> -entry.savedAt).thenComparing(entry -> safeLower(entry.customNamePlain));
         };
-        return reverseSort && sortMode != StorageSortMode.REGULAR ? comparator.reversed() : comparator;
+        return reverseSort && sortMode.supportsReverse() ? comparator.reversed() : comparator;
     }
 
     public static boolean matchesQuery(SavedIndexItemEntry entry, StorageSearchQuery query, long now) {
-        String itemKey = query.itemTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(entry.itemRegistryKey);
-        String name = query.nameTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(entry.customNamePlain);
-        String loreJoined = query.loreTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(String.join("\n", entry.lorePlain));
-
-        for (String itemToken : query.itemTokens) {
-            if (!matchesItemToken(itemKey, itemToken)) {
-                return false;
-            }
-        }
-        for (String nameToken : query.nameTokens) {
-            if (!name.contains(nameToken)) {
-                return false;
-            }
-        }
-        for (String loreToken : query.loreTokens) {
-            if (!loreJoined.contains(loreToken)) {
-                return false;
-            }
-        }
         for (long duration : query.beforeDurationsMs) {
             if (entry.savedAt < now - duration) {
                 return false;
@@ -90,36 +62,62 @@ public final class StorageSearchEngine {
                 return false;
             }
         }
+        String itemKey = query.itemTokens.isEmpty() && query.freeTokens.isEmpty() ? "" : safeLower(entry.itemRegistryKey);
+        int separator = itemKey.indexOf(':');
+        int pathStart = separator == itemKey.length() - 1 ? 0 : separator + 1;
+        for (String itemToken : query.itemTokens) {
+            if (!matchesItemToken(itemKey, pathStart, itemToken)) {
+                return false;
+            }
+        }
+        String name = query.nameTokens.isEmpty() ? null : safeLower(entry.customNamePlain);
+        for (String nameToken : query.nameTokens) {
+            if (!name.contains(nameToken)) {
+                return false;
+            }
+        }
+        String lore = query.loreTokens.isEmpty() ? null : lowerLore(entry);
+        for (String loreToken : query.loreTokens) {
+            if (!lore.contains(loreToken)) {
+                return false;
+            }
+        }
         for (String free : query.freeTokens) {
-            boolean matched = matchesItemToken(itemKey, free) || name.contains(free) || loreJoined.contains(free);
-            if (!matched) {
+            if (matchesItemToken(itemKey, pathStart, free)) {
+                continue;
+            }
+            if (name == null) {
+                name = safeLower(entry.customNamePlain);
+            }
+            if (name.contains(free)) {
+                continue;
+            }
+            if (lore == null) {
+                lore = lowerLore(entry);
+            }
+            if (!lore.contains(free)) {
                 return false;
             }
         }
         return true;
     }
 
-    public static boolean matchesItemToken(String itemKey, String token) {
+    private static String lowerLore(SavedIndexItemEntry entry) {
+        return String.join("\n", entry.lorePlain).toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean matchesItemToken(String itemKey, int pathStart, String token) {
         if (token == null || token.isBlank()) {
             return true;
         }
-        String itemPath = itemPath(itemKey);
         if (token.indexOf('*') >= 0) {
-            return wildcardMatch(itemKey, token) || wildcardMatch(itemPath, token);
+            return wildcardMatch(itemKey, 0, token) || (pathStart != 0 && wildcardMatch(itemKey, pathStart, token));
         }
-        return itemKey.startsWith(token) || itemPath.startsWith(token);
+        return itemKey.startsWith(token) || (pathStart != 0 && itemKey.startsWith(token, pathStart));
     }
 
-    private static String itemPath(String itemKey) {
-        if (itemKey == null) {
-            return "";
-        }
-        int separator = itemKey.indexOf(':');
-        return separator < 0 || separator == itemKey.length() - 1 ? itemKey : itemKey.substring(separator + 1);
-    }
-
-    private static boolean wildcardMatch(String value, String pattern) {
-        int valueIndex = 0;
+    private static boolean wildcardMatch(String value, int start, String pattern) {
+        int valueIndex = start;
         int patternIndex = 0;
         int starIndex = -1;
         int resumeValueIndex = -1;

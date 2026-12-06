@@ -120,8 +120,8 @@ public final class CompactFieldLayout extends FlowLayout {
 
     static SelectorWidths selectorWidths(int available, int labelPreferred, int buttonPreferred, int gap) {
         int usable = Math.max(2, available - Math.max(0, gap));
-        int label = Math.clamp(labelPreferred, 1, Math.max(1, usable / 2));
-        int button = Math.clamp(buttonPreferred, 1, Math.max(1, usable - label));
+        int label = Math.clamp(labelPreferred, 1, usable / 2);
+        int button = Math.clamp(buttonPreferred, 1, usable - label);
         return new SelectorWidths(label, button);
     }
 
@@ -149,16 +149,13 @@ public final class CompactFieldLayout extends FlowLayout {
         return prefersStackedCompactRows() ? UiFactory.column() : UiFactory.row();
     }
 
-    public static FlowLayout denseEquipmentRow() {
-        return guiWidth() <= 620 ? UiFactory.column() : UiFactory.row();
-    }
-
     public static FlowLayout denseEquipmentRow(UIComponent... children) {
-        FlowLayout row = denseEquipmentRow();
+        boolean narrow = guiWidth() <= 620;
+        FlowLayout row = narrow ? UiFactory.column() : UiFactory.row();
         if (children.length == 0) {
             return row;
         }
-        Sizing childWidth = guiWidth() <= 620 ? Sizing.fill(100) : Sizing.expand(100 / children.length);
+        Sizing childWidth = narrow ? Sizing.fill(100) : Sizing.expand(100 / children.length);
         for (UIComponent child : children) {
             child.horizontalSizing(childWidth);
             row.child(child);

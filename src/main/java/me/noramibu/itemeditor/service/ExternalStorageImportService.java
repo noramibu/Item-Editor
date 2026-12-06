@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -22,9 +21,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import me.noramibu.itemeditor.storage.SavedItemStorageService.ExternalItemImport;
@@ -35,6 +37,7 @@ import me.noramibu.itemeditor.storage.StorageMetadataUtil;
 import me.noramibu.itemeditor.storage.StorageNbtSizeUtil.ImportBudget;
 import me.noramibu.itemeditor.storage.StorageNbtSizeUtil.ImportLimitException;
 import me.noramibu.itemeditor.util.AsyncDispatchUtil;
+import me.noramibu.itemeditor.util.ItemStackMigration;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.inventory.Hotbar;
@@ -42,10 +45,10 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
-import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
@@ -54,14 +57,12 @@ import org.slf4j.LoggerFactory;
 public final class ExternalStorageImportService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ExternalStorageImportService.class);
-    private static final Pattern NBT_EDITOR_PAGE = Pattern.compile("page(\\d+)\\.nbt");
-    private static final Pattern LIBRARIAN_PAGE = Pattern.compile("hotbar\\.(-?\\d+)\\.nbt");
     private static final ExecutorService IMPORT_EXECUTOR = AsyncDispatchUtil.newSingleThreadExecutor("itemeditor-external-storage-import");
 
     public CompletableFuture<ScanResult> scan(Minecraft minecraft) {
         Path gameDirectory = minecraft.gameDirectory.toPath();
-        return CompletableFuture.supplyAsync(() -> new ScanResult(matchingFiles(nbtEditorClientChestPath(gameDirectory), NBT_EDITOR_PAGE).size(),
-                matchingFiles(gameDirectory.resolve("hotbars"), LIBRARIAN_PAGE).size()), IMPORT_EXECUTOR);
+        return CompletableFuture.supplyAsync(() -> new ScanResult(matchingFiles(nbtEditorClientChestPath(gameDirectory), PageSource.NBT_EDITOR.pattern).size(),
+                matchingFiles(gameDirectory.resolve("hotbars"), PageSource.LIBRARIAN.pattern).size()), IMPORT_EXECUTOR);
     }
 
     public CompletableFuture<ImportReadResult> readImports(Minecraft minecraft, RegistryAccess registryAccess, boolean nbtEditor, boolean librarian,
@@ -69,205 +70,207 @@ public final class ExternalStorageImportService {
         Path gameDirectory = minecraft.gameDirectory.toPath();
         DataFixer fixer = minecraft.getFixerUpper();
         RegistryAccess access = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
-        return CompletableFuture.supplyAsync(() -> {
-            ImportBudget budget = new ImportBudget();
+        var result = new CompletableFuture<ImportReadResult>();
+        return result.completeAsync(() -> {
             List<ExternalPageImport> pages = new ArrayList<>();
             List<String> warnings = new ArrayList<>();
-            StorageItemBackupService backupService = new StorageItemBackupService(gameDirectory.resolve("itemeditor").resolve("backups").resolve("storage"));
+            var backupService = new StorageItemBackupService(gameDirectory.resolve("itemeditor").resolve("backups").resolve("storage"));
+            var request = new ImportRequest(access, fixer, backupService, warnings, progress, new ImportBudget(), result::isCancelled);
             LOGGER.info("[Item Editor] External storage import started [nbtEditor={}] [librarian={}] [gameDir={}]", nbtEditor, librarian, gameDirectory);
             if (nbtEditor) {
-                pages.addAll(this.readNbtEditorPages(nbtEditorClientChestPath(gameDirectory), access, fixer, backupService, warnings, progress, budget));
+                pages.addAll(this.readPages(nbtEditorClientChestPath(gameDirectory), PageSource.NBT_EDITOR, request));
             }
             if (librarian) {
-                pages.addAll(this.readLibrarianPages(gameDirectory.resolve("hotbars"), access, fixer, backupService, warnings, progress, budget));
+                pages.addAll(this.readPages(gameDirectory.resolve("hotbars"), PageSource.LIBRARIAN, request));
             }
+            request.checkCancelled();
             emitProgress(progress, "read_done", "", pages.size(), pages.size(), 0);
             logImportResult(pages, warnings);
             return new ImportReadResult(pages, warnings);
         }, IMPORT_EXECUTOR);
     }
 
-    private List<ExternalPageImport> readNbtEditorPages(Path directory, RegistryAccess registryAccess, DataFixer fixer, StorageItemBackupService backupService,
-            List<String> warnings, Consumer<ProgressUpdate> progress) {
-        return this.readNbtEditorPages(directory, registryAccess, fixer, backupService, warnings, progress, new ImportBudget());
-    }
+    List<ExternalPageImport> readPages(Path directory, PageSource source, ImportRequest request) {
+        request.checkCancelled();
+        List<NumberedPath> files = matchingFiles(directory, source.pattern);
+        if (files.isEmpty()) return List.of();
 
-    private List<ExternalPageImport> readNbtEditorPages(Path directory, RegistryAccess registryAccess, DataFixer fixer, StorageItemBackupService backupService,
-            List<String> warnings, Consumer<ProgressUpdate> progress, ImportBudget budget) {
-        List<NumberedPath> files = matchingFiles(directory, NBT_EDITOR_PAGE);
-        if (files.isEmpty()) {
-            return List.of();
-        }
-        Map<Integer, String> namesByPage = readNbtEditorPageNames(directory.resolve("page_names.json"), budget);
+        Map<Integer, String> names = source == PageSource.NBT_EDITOR
+                ? readNbtEditorPageNames(directory.resolve("page_names.json"), request.budget())
+                : Map.of();
         List<ExternalPageImport> pages = new ArrayList<>();
         for (int fileIndex = 0; fileIndex < files.size(); fileIndex++) {
+            request.checkCancelled();
             NumberedPath file = files.get(fileIndex);
-            emitProgress(progress, "read_page", "NBT Editor", fileIndex + 1, files.size(), 0);
+            int current = fileIndex + 1;
+            emitProgress(request.progress(), "read_page", source.label, current, files.size(), 0);
             try {
-                budget.addFile();
-                CompoundTag root = readNbt(file.path());
-                budget.addNbt(root);
-                int dataVersion = root.getIntOr("DataVersion", 0);
-                if (dataVersion <= 0) {
-                    warnings.add(ImportWarningContext.nbtEditor(file, -1).withStage("source_version")
-                            .withError("page skipped: a known source Minecraft DataVersion is required; the original source file is unchanged"));
-                    continue;
+                request.checkCancelled();
+                request.budget().addFile();
+                CompoundTag root = StoragePageImportService.readTag(file.path());
+                request.checkCancelled();
+                request.budget().addNbt(root);
+                IntConsumer reportItems = count -> {
+                    emitProgress(request.progress(), "read_items", source.label, current, files.size(), count);
+                    request.checkCancelled();
+                };
+                switch (source) {
+                    case NBT_EDITOR -> this.readNbtEditorPage(file, root, names.get(file.number()), request, reportItems, pages);
+                    case LIBRARIAN -> this.readLibrarianPage(file, root, request, reportItems, pages);
                 }
-                ListTag items = root.getList("items").orElseGet(ListTag::new);
-                List<ExternalItemImport> importedItems = new ArrayList<>();
-                int itemsToRead = Math.min(items.size(), StorageConstants.PAGE_SIZE);
-                for (int index = 0; index < itemsToRead; index++) {
-                    if (index % 9 == 0) {
-                        emitProgress(progress, "read_items", "NBT Editor", fileIndex + 1, files.size(), index);
-                    }
-                    Tag rawItem = items.get(index);
-                    if (!(rawItem instanceof CompoundTag itemTag)) {
-                        continue;
-                    }
-                    budget.addItem();
-                    ImportedItem imported = this.decodeItem(itemTag.copy(), dataVersion, registryAccess, fixer, backupService, warnings,
-                            ImportWarningContext.nbtEditor(file, index + 1));
-                    if (imported != null) {
-                        budget.addNbt(imported.itemTag());
-                        importedItems.add(new ExternalItemImport(index, imported.stack(), imported.itemTag(), imported.dataVersion()));
-                    }
-                }
-                if (!importedItems.isEmpty()) {
-                    budget.addPage();
-                    pages.add(new ExternalPageImport(importedName(namesByPage.get(file.number()), "NBT Editor"), importedItems));
-                }
+            } catch (CancellationException cancelled) {
+                throw cancelled;
             } catch (ImportLimitException limit) {
                 LOGGER.warn("[Item Editor] External import stopped before saving: {}", limit.getMessage());
                 throw limit;
             } catch (IOException | RuntimeException exception) {
-                warnings.add(ImportWarningContext.nbtEditor(file, -1).withStage("read_page").withError(errorMessage(exception)));
+                request.warnings().add(
+                        new ImportWarningContext(source.label, file.number(), -1, -1, file.fileName(), source.failureStage).withError(errorMessage(exception)));
             }
         }
+        request.checkCancelled();
         return pages;
     }
 
-    private List<ExternalPageImport> readLibrarianPages(Path directory, RegistryAccess registryAccess, DataFixer fixer, StorageItemBackupService backupService,
-            List<String> warnings, Consumer<ProgressUpdate> progress) {
-        return this.readLibrarianPages(directory, registryAccess, fixer, backupService, warnings, progress, new ImportBudget());
-    }
-
-    private List<ExternalPageImport> readLibrarianPages(Path directory, RegistryAccess registryAccess, DataFixer fixer, StorageItemBackupService backupService,
-            List<String> warnings, Consumer<ProgressUpdate> progress, ImportBudget budget) {
-        List<NumberedPath> files = matchingFiles(directory, LIBRARIAN_PAGE);
-        if (files.isEmpty()) {
-            return List.of();
+    private void readNbtEditorPage(NumberedPath file, CompoundTag root, String name, ImportRequest request, IntConsumer reportItems,
+            List<ExternalPageImport> pages) {
+        int dataVersion = root.getIntOr("DataVersion", 0);
+        if (dataVersion <= 0) {
+            request.warnings().add(ImportWarningContext.nbtEditor(file, -1).withStage("source_version")
+                    .withError("page skipped: a known source Minecraft DataVersion is required; the original source file is unchanged"));
+            return;
         }
-        List<ExternalPageImport> pages = new ArrayList<>();
-        for (int fileIndex = 0; fileIndex < files.size(); fileIndex++) {
-            NumberedPath file = files.get(fileIndex);
-            emitProgress(progress, "read_page", "Librarian", fileIndex + 1, files.size(), 0);
-            try {
-                budget.addFile();
-                CompoundTag root = readNbt(file.path());
-                budget.addNbt(root);
-                int sourceDataVersion = ItemImportService.hotbarDataVersion(root);
-                Map<Integer, List<ExternalItemImport>> itemsByPart = new TreeMap<>();
-                int baseSlot = 0;
-                for (int row : numericRowKeys(root)) {
-                    for (int slot = 0; slot < 9; slot++)
-                        budget.addItem();
-                    emitProgress(progress, "read_items", "Librarian", fileIndex + 1, files.size(), baseSlot);
-                    Tag rowTag = root.get(Integer.toString(row));
-                    if (rowTag == null) {
-                        continue;
-                    }
-                    if (!(rowTag instanceof ListTag items) || items.stream().anyMatch(item -> !(item instanceof CompoundTag))
-                            || Hotbar.CODEC.parse(NbtOps.INSTANCE, rowTag).result().isEmpty()) {
-                        CompoundTag rowBackup = new CompoundTag();
-                        rowBackup.put("row", rowTag.copy());
-                        String backup = backupExternalItem(backupService, "external_import_failed", rowBackup, ImportWarningContext.librarian(file, row),
-                                sourceDataVersion, "failed to decode Librarian hotbar row");
-                        warnings.add(ImportWarningContext.librarian(file, row).withStage("decode_row").withError("failed to decode row" + backup));
-                        baseSlot += 9;
-                        continue;
-                    }
-                    for (Tag rawItem : items) {
-                        budget.addItem();
-                        ImportedItem imported = this.decodeItem(((CompoundTag) rawItem).copy(), sourceDataVersion, registryAccess, fixer, backupService,
-                                warnings, ImportWarningContext.librarian(file, row));
-                        if (imported != null) {
-                            budget.addNbt(imported.itemTag());
-                            int part = baseSlot / StorageConstants.PAGE_SIZE;
-                            itemsByPart.computeIfAbsent(part, ignored -> new ArrayList<>()).add(new ExternalItemImport(baseSlot % StorageConstants.PAGE_SIZE,
-                                    imported.stack(), imported.itemTag(), imported.dataVersion()));
-                        }
-                        baseSlot++;
-                    }
-                }
-                if (!itemsByPart.isEmpty()) {
-                    String name = readLibrarianName(root);
-                    boolean split = itemsByPart.size() > 1;
-                    for (var part : itemsByPart.entrySet()) {
-                        budget.addPage();
-                        pages.add(new ExternalPageImport(split ? importedLibrarianPartName(name, part.getKey() + 1) : importedName(name, "Librarian"),
-                                part.getValue()));
-                    }
-                }
-            } catch (ImportLimitException limit) {
-                LOGGER.warn("[Item Editor] External import stopped before saving: {}", limit.getMessage());
-                throw limit;
-            } catch (IOException | RuntimeException exception) {
-                warnings.add(ImportWarningContext.librarian(file, -1).withStage("read_hotbar").withError(errorMessage(exception)));
+        ListTag items = root.getList("items").orElseGet(ListTag::new);
+        List<ExternalItemImport> importedItems = new ArrayList<>();
+        int itemsToRead = Math.min(items.size(), StorageConstants.PAGE_SIZE);
+        for (int index = 0; index < itemsToRead; index++) {
+            request.checkCancelled();
+            if (index % 9 == 0) reportItems.accept(index);
+            if (!(items.get(index) instanceof CompoundTag itemTag)) continue;
+            request.budget().addItem();
+            int itemVersion = NbtUtils.getDataVersion(itemTag, dataVersion);
+            ImportedItem imported = this.decodeItem(itemTag, itemVersion > 0 ? itemVersion : dataVersion, request,
+                    ImportWarningContext.nbtEditor(file, index + 1));
+            if (imported != null) {
+                request.budget().addNbt(imported.itemTag());
+                importedItems.add(new ExternalItemImport(index, imported.stack(), imported.itemTag(), imported.dataVersion()));
             }
         }
-        return pages;
+        if (!importedItems.isEmpty()) {
+            request.budget().addPage();
+            pages.add(new ExternalPageImport(importedName(name, PageSource.NBT_EDITOR.label), importedItems));
+        }
+    }
+
+    private void readLibrarianPage(NumberedPath file, CompoundTag root, ImportRequest request, IntConsumer reportItems, List<ExternalPageImport> pages) {
+        int fileVersion = NbtUtils.getDataVersion(root, 0);
+        int currentVersion = StorageMetadataUtil.currentDataVersion();
+        Map<Integer, List<ExternalItemImport>> itemsByPart = new TreeMap<>();
+        int baseSlot = 0;
+        for (NumberedRow row : numericRows(root)) {
+            request.checkCancelled();
+            for (int slot = 0; slot < 9; slot++)
+                request.budget().addItem();
+            reportItems.accept(baseSlot);
+            Tag rowTag = root.get(row.key());
+            var context = ImportWarningContext.librarian(file, row.number());
+            if (!(rowTag instanceof ListTag items) || items.stream().anyMatch(item -> !(item instanceof CompoundTag))
+                    || Hotbar.CODEC.parse(NbtOps.INSTANCE, rowTag).result().isEmpty()) {
+                CompoundTag rowBackup = new CompoundTag();
+                rowBackup.put("row", rowTag.copy());
+                String backup = backupExternalItem(request.backupService(), "external_import_failed", rowBackup, context,
+                        fileVersion > 0 ? fileVersion : currentVersion, "failed to decode Librarian hotbar row");
+                request.warnings().add(context.withStage("decode_row").withError("failed to decode row" + backup));
+                baseSlot += 9;
+                continue;
+            }
+            for (Tag rawItem : items) {
+                request.checkCancelled();
+                var item = (CompoundTag) rawItem;
+                int itemVersion = ItemImportService.hotbarItemDataVersion(item, fileVersion, currentVersion);
+                ImportedItem imported = this.decodeItem(item, itemVersion, request, context);
+                if (imported != null) {
+                    request.budget().addNbt(imported.itemTag());
+                    int part = baseSlot / StorageConstants.PAGE_SIZE;
+                    itemsByPart.computeIfAbsent(part, ignored -> new ArrayList<>())
+                            .add(new ExternalItemImport(baseSlot % StorageConstants.PAGE_SIZE, imported.stack(), imported.itemTag(), imported.dataVersion()));
+                }
+                baseSlot++;
+            }
+        }
+        if (!itemsByPart.isEmpty()) {
+            String name = readLibrarianName(root);
+            boolean split = itemsByPart.size() > 1;
+            for (var part : itemsByPart.entrySet()) {
+                request.budget().addPage();
+                pages.add(new ExternalPageImport(split ? importedLibrarianPartName(name, part.getKey() + 1) : importedName(name, PageSource.LIBRARIAN.label),
+                        part.getValue()));
+            }
+        }
+    }
+
+    enum PageSource {
+        NBT_EDITOR("NBT Editor", Pattern.compile("page(\\d+)\\.nbt"), "read_page"), LIBRARIAN("Librarian", Pattern.compile("hotbar\\.(-?\\d+)\\.nbt"),
+                "read_hotbar");
+
+        private final String label;
+        private final Pattern pattern;
+        private final String failureStage;
+
+        PageSource(String label, Pattern pattern, String failureStage) {
+            this.label = label;
+            this.pattern = pattern;
+            this.failureStage = failureStage;
+        }
+    }
+
+    record ImportRequest(RegistryAccess registryAccess, DataFixer fixer, StorageItemBackupService backupService, List<String> warnings,
+            Consumer<ProgressUpdate> progress, ImportBudget budget, BooleanSupplier cancelled) {
+        private void checkCancelled() {
+            if (this.cancelled.getAsBoolean()) throw new CancellationException();
+        }
     }
 
     private static String importedLibrarianPartName(String rawName, int part) {
-        String base = rawName == null ? "" : rawName.trim();
-        String suffix = "(part " + Math.max(1, part) + ") - imported from Librarian.";
+        String base = rawName.trim();
+        String suffix = "(part " + part + ") - imported from Librarian.";
         return base.isBlank() ? suffix : base + " " + suffix;
     }
 
-    private ImportedItem decodeItem(CompoundTag originalTag, int rawDataVersion, RegistryAccess registryAccess, DataFixer fixer,
-            StorageItemBackupService backupService, List<String> warnings, ImportWarningContext context) {
+    private ImportedItem decodeItem(CompoundTag originalTag, int sourceDataVersion, ImportRequest request, ImportWarningContext context) {
         String originalId = originalTag.getStringOr("id", "");
         int count = originalTag.getInt("count").orElseGet(() -> originalTag.getIntOr("Count", 1));
         if (originalTag.isEmpty() || originalId.equals("minecraft:air") || originalId.equals("air") || count <= 0) return null;
         CompoundTag decodeTag = originalTag.copy();
         if (decodeTag.getByte("dynamic").map(value -> value != 0).orElse(false)) decodeTag.remove("dynamic");
-        int sourceDataVersion = rawDataVersion > 0 ? rawDataVersion : StorageMetadataUtil.currentDataVersion();
-        int storedDataVersion = sourceDataVersion;
+        int current = StorageMetadataUtil.currentDataVersion();
+        var migration = ItemStackMigration.migrate(request.fixer(), decodeTag, sourceDataVersion, current);
+        if (migration.upgraded() != null) decodeTag = migration.upgraded();
         String backup = "";
-        String dfuStatus = "dfu=not_applicable";
-        if (fixer == null) {
-            dfuStatus = "dfu=unavailable";
-        } else if (sourceDataVersion > 0 && sourceDataVersion < StorageMetadataUtil.currentDataVersion()) {
-            dfuStatus = "dfu=attempted";
-            try {
-                Tag fixed = fixer.update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, decodeTag.copy()), sourceDataVersion,
-                        StorageMetadataUtil.currentDataVersion()).getValue();
-                if (fixed instanceof CompoundTag fixedCompound) {
-                    decodeTag = fixedCompound;
-                    storedDataVersion = StorageMetadataUtil.currentDataVersion();
-                    dfuStatus = "dfu=applied";
-                }
-            } catch (RuntimeException exception) {
-                dfuStatus = "dfu=failed";
-                backup = backupExternalItem(backupService, "external_import_warning", originalTag, context, sourceDataVersion, errorMessage(exception));
-                warnings.add(itemWarningContext(context, originalTag, sourceDataVersion, "dfu_item") + " error=\"" + errorMessage(exception) + backup + "\"");
-            }
+        String dfuStatus = switch (migration.status()) {
+            case UPGRADED -> "dfu=applied";
+            case FAILED -> "dfu=failed";
+            case INVALID -> "dfu=attempted";
+            default -> request.fixer() == null ? "dfu=unavailable" : "dfu=not_applicable";
+        };
+        if (migration.failure() != null) {
+            String error = errorMessage(migration.failure());
+            backup = backupExternalItem(request.backupService(), "external_import_warning", originalTag, context, sourceDataVersion, error);
+            request.warnings().add(itemWarningContext(context, originalTag, sourceDataVersion, "dfu_item") + " error=\"" + error + backup + "\"");
         }
-        ItemStack stack = storedDataVersion != StorageMetadataUtil.currentDataVersion()
-                ? ItemStack.EMPTY
-                : ItemImportService.parseItemStack(decodeTag, registryAccess);
+        ItemStack stack = migration.effectiveVersion() != current ? ItemStack.EMPTY : ItemImportService.parseItemStack(decodeTag, request.registryAccess());
         if (stack.isEmpty()) {
             if (backup.isBlank()) {
-                backup = backupExternalItem(backupService, "external_import_failed", originalTag, context, sourceDataVersion,
+                backup = backupExternalItem(request.backupService(), "external_import_failed", originalTag, context, sourceDataVersion,
                         "kept as unavailable because the item could not be decoded; " + dfuStatus);
             }
-            warnings.add(itemWarningContext(context, originalTag, sourceDataVersion, "decode_item")
+            request.warnings().add(itemWarningContext(context, originalTag, sourceDataVersion, "decode_item")
                     + " error=\"kept as unavailable because the item could not be decoded" + "; " + dfuStatus + backup + "\"");
             return new ExternalItemImport(0, ItemStack.EMPTY, originalTag, sourceDataVersion).isPresent()
                     ? new ImportedItem(ItemStack.EMPTY, originalTag.copy(), sourceDataVersion)
                     : null;
         }
-        return new ImportedItem(stack.copy(), decodeTag.copy(), storedDataVersion);
+        return new ImportedItem(stack.copy(), decodeTag.copy(), migration.effectiveVersion());
     }
 
     private static String itemWarningContext(ImportWarningContext context, CompoundTag itemTag, int dataVersion, String stage) {
@@ -276,20 +279,16 @@ public final class ExternalStorageImportService {
 
     private static String backupExternalItem(StorageItemBackupService backupService, String reason, CompoundTag itemTag, ImportWarningContext context,
             int sourceDataVersion, String message) {
-        if (backupService == null || itemTag == null) {
+        if (backupService == null) {
             return "";
         }
-        Path backup = backupService.backup(new StorageItemBackupService.BackupEvent("import", reason, context == null ? "" : context.source(),
-                context == null ? -1 : context.page(), context == null ? -1 : context.slot(), "", -1, "", sourceDataVersion,
-                StorageMetadataUtil.currentDataVersion(), Integer.toHexString(itemTag.hashCode()) + "|dv=" + sourceDataVersion,
-                context == null ? "" : context.file(), context == null ? -1 : context.row(), context == null ? -1 : context.slot(), message), itemTag);
-        return backup == null || backup.getFileName() == null ? "" : "; backup=" + backup.getFileName();
+        Path backup = backupService.backup(new StorageItemBackupService.BackupEvent("import", reason, context.source(), context.page(), context.slot(), "", -1,
+                "", sourceDataVersion, StorageMetadataUtil.currentDataVersion(), Integer.toHexString(itemTag.hashCode()) + "|dv=" + sourceDataVersion,
+                context.file(), context.row(), context.slot(), message), itemTag);
+        return backup == null ? "" : "; backup=" + backup.getFileName();
     }
 
     private static String itemId(CompoundTag itemTag) {
-        if (itemTag == null) {
-            return "<unknown>";
-        }
         return itemTag.getString("id").filter(id -> !id.isBlank()).orElse("<unknown>");
     }
 
@@ -305,15 +304,15 @@ public final class ExternalStorageImportService {
         }
     }
 
-    private static List<Integer> numericRowKeys(CompoundTag tag) {
-        List<Integer> rows = new ArrayList<>();
+    private static List<NumberedRow> numericRows(CompoundTag tag) {
+        List<NumberedRow> rows = new ArrayList<>();
         for (String key : tag.keySet()) {
             try {
-                rows.add(Integer.parseInt(key));
+                rows.add(new NumberedRow(Integer.parseInt(key), key));
             } catch (NumberFormatException ignored) {
             }
         }
-        rows.sort(Comparator.naturalOrder());
+        rows.sort(Comparator.comparingInt(NumberedRow::number).thenComparing(NumberedRow::key));
         return rows;
     }
 
@@ -349,7 +348,7 @@ public final class ExternalStorageImportService {
     }
 
     private static String componentJsonToMarkup(String rawJson) {
-        if (rawJson == null || rawJson.isBlank()) {
+        if (rawJson.isBlank()) {
             return "";
         }
         try {
@@ -364,10 +363,6 @@ public final class ExternalStorageImportService {
         String base = rawName == null ? "" : rawName.trim();
         String suffix = " (imported from " + source + ")";
         return base.isBlank() ? suffix.trim() : base + suffix;
-    }
-
-    private static CompoundTag readNbt(Path path) throws IOException {
-        return StoragePageImportService.readTag(path);
     }
 
     private static Path nbtEditorClientChestPath(Path gameDirectory) {
@@ -392,7 +387,7 @@ public final class ExternalStorageImportService {
     }
 
     private static NumberedPath numberedPath(Path path, Pattern pattern) {
-        String name = path.getFileName() == null ? "" : path.getFileName().toString().toLowerCase(Locale.ROOT);
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
         Matcher matcher = pattern.matcher(name);
         if (!matcher.matches()) {
             return null;
@@ -405,9 +400,6 @@ public final class ExternalStorageImportService {
     }
 
     private static String errorMessage(Throwable throwable) {
-        if (throwable == null) {
-            return "unknown error";
-        }
         return throwable.getMessage() == null ? throwable.getClass().getSimpleName() : throwable.getMessage();
     }
 
@@ -431,11 +423,11 @@ public final class ExternalStorageImportService {
 
     private record ImportWarningContext(String source, int page, int slot, int row, String file, String stage) {
         private static ImportWarningContext nbtEditor(NumberedPath file, int slot) {
-            return new ImportWarningContext("NBT Editor", file == null ? -1 : file.number(), slot, -1, fileName(file), "");
+            return new ImportWarningContext("NBT Editor", file.number(), slot, -1, file.fileName(), "");
         }
 
         private static ImportWarningContext librarian(NumberedPath file, int row) {
-            return new ImportWarningContext("Librarian", file == null ? -1 : file.number(), -1, row, fileName(file), "");
+            return new ImportWarningContext("Librarian", file.number(), -1, row, file.fileName(), "");
         }
 
         private ImportWarningContext withStage(String stage) {
@@ -453,17 +445,10 @@ public final class ExternalStorageImportService {
             appendNumber(builder, "slot", this.slot);
             appendNumber(builder, "row", this.row);
             builder.append(" file=\"").append(safeText(this.file)).append("\"");
-            if (this.stage != null && !this.stage.isBlank()) {
+            if (!this.stage.isBlank()) {
                 builder.append(" stage=\"").append(this.stage).append("\"");
             }
             return builder.toString();
-        }
-
-        private static String fileName(NumberedPath file) {
-            if (file == null || file.path() == null || file.path().getFileName() == null) {
-                return "";
-            }
-            return file.path().getFileName().toString();
         }
 
         private static void appendNumber(StringBuilder builder, String name, int value) {
@@ -473,5 +458,11 @@ public final class ExternalStorageImportService {
         }
     }
 
-    private record NumberedPath(int number, Path path) {}
+    private record NumberedRow(int number, String key) {}
+
+    private record NumberedPath(int number, Path path) {
+        String fileName() {
+            return this.path.getFileName().toString();
+        }
+    }
 }

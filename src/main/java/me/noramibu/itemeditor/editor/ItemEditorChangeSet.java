@@ -63,9 +63,10 @@ public final class ItemEditorChangeSet {
                 continue;
             }
             ChangeKind kind = classify(type, before, after);
-            changes.add(
-                    new Change(id.toString(), categoryFor(id.toString()), includeValues && !semanticallyAbsent(type, before) ? encode(type, before, ops) : "",
-                            includeValues && !semanticallyAbsent(type, after) ? encode(type, after, ops) : "", kind));
+            String componentId = id.toString();
+            String beforeValue = includeValues && kind != ChangeKind.ADDED ? encode(type, before, ops) : "";
+            String afterValue = includeValues && kind != ChangeKind.REMOVED ? encode(type, after, ops) : "";
+            changes.add(new Change(componentId, categoryFor(componentId), beforeValue, afterValue, kind));
         }
         changes.sort(Comparator.comparing(Change::category).thenComparing(Change::id));
         return new ItemEditorChangeSet(List.copyOf(changes));
@@ -79,11 +80,9 @@ public final class ItemEditorChangeSet {
     }
 
     public int count(EditorCategory category) {
-        return this.forCategory(category).size();
-    }
-
-    public int size() {
-        return this.changes.size();
+        return category == EditorCategory.RAW_EDITOR
+                ? this.changes.size()
+                : (int) this.changes.stream().filter(change -> change.category() == category).count();
     }
 
     static boolean equivalent(DataComponentType<?> type, Object before, Object after) {
@@ -109,13 +108,6 @@ public final class ItemEditorChangeSet {
     }
 
     private static String encode(DataComponentType<?> type, Object value, DynamicOps<Tag> ops) {
-        if (value == null) {
-            return "";
-        }
-        return encodeUnchecked(type, value, ops);
-    }
-
-    private static <T> String encodeUnchecked(DataComponentType<T> type, Object value, DynamicOps<Tag> ops) {
         return TypedDataComponent.createUnchecked(type, value).encodeValue(ops).result().map(Tag::toString).orElseGet(() -> String.valueOf(value));
     }
 

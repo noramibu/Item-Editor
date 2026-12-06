@@ -22,15 +22,11 @@ public final class DyeColorSelectorSection {
     private DyeColorSelectorSection() {}
 
     public static FlowLayout build(SpecialDataPanelContext context, Component label, Component helpText, Component fallbackButtonText, String selectedColor,
-            int buttonWidth, Component quickPaletteLabel, Consumer<DyeColor> onSelected) {
+            int buttonWidth, Consumer<DyeColor> onSelected) {
         FlowLayout wrapper = UiFactory.column().gap(3);
 
         wrapper.child(PickerFieldFactory.dropdownField(context, label, helpText, buttonLabel(selectedColor, fallbackButtonText), buttonWidth, DYE_COLORS,
                 DyeColorSelectorSection::optionText, color -> context.mutateRefresh(() -> onSelected.accept(color))));
-
-        if (quickPaletteLabel != null) {
-            wrapper.child(UiFactory.field(quickPaletteLabel, Component.empty(), colorPalette(context, selectedColor, onSelected)));
-        }
 
         return wrapper;
     }
@@ -89,7 +85,7 @@ public final class DyeColorSelectorSection {
                 ButtonComponent chip = UiFactory.button(shortLabel(color), UiFactory.ButtonTextPreset.COMPACT,
                         button -> context.mutateRefresh(() -> onSelected.accept(color)));
                 chip.horizontalSizing(Sizing.fixed(chipButtonWidth));
-                if (selected != null && selected == color) {
+                if (selected == color) {
                     chip.active(false);
                 }
                 chip.tooltip(List.of(optionLabel(color)));
@@ -104,7 +100,7 @@ public final class DyeColorSelectorSection {
         int minWidth = Math.max(CHIP_BUTTON_WIDTH_MIN, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MIN));
         int spacing = Math.max(1, UiFactory.scaleProfile().spacing());
         int available = Math.max(1, context.panelWidthHint() - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET));
-        int columns = Math.max(1, (available + spacing) / (minWidth + spacing));
+        int columns = (available + spacing) / (minWidth + spacing);
         return Math.clamp(columns, COLORS_PER_ROW_MIN, COLORS_PER_ROW_MAX);
     }
 
@@ -113,8 +109,7 @@ public final class DyeColorSelectorSection {
         int maxWidth = Math.max(minWidth, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MAX));
         int spacing = Math.max(1, UiFactory.scaleProfile().spacing());
         int available = Math.max(minWidth, context.panelWidthHint() - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET) - ((colorsPerRow - 1) * spacing));
-        int perChip = Math.max(minWidth, available / colorsPerRow);
-        return Math.clamp(perChip, minWidth, maxWidth);
+        return Math.clamp(available / colorsPerRow, minWidth, maxWidth);
     }
 
     public static String toTitleCase(String raw) {

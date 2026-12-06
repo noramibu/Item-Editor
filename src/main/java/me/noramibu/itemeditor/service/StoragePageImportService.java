@@ -2,7 +2,6 @@ package me.noramibu.itemeditor.service;
 
 import com.google.common.io.ByteStreams;
 import com.mojang.datafixers.DataFixer;
-import com.mojang.serialization.Dynamic;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
@@ -17,24 +16,21 @@ import me.noramibu.itemeditor.storage.SavedItemStorageService.ExternalItemImport
 import me.noramibu.itemeditor.storage.SavedItemStorageService.ExternalPageImport;
 import me.noramibu.itemeditor.storage.StorageConstants;
 import me.noramibu.itemeditor.storage.StorageMetadataUtil;
+import me.noramibu.itemeditor.util.ItemStackMigration;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public final class StoragePageImportService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(StoragePageImportService.class);
     static final int MAX_IMPORT_BYTES = 64 * 1024 * 1024;
 
     private StoragePageImportService() {}
-
-    public static ExternalPageImport read(Path path, RegistryAccess registries, DataFixer fixer) throws IOException {
-        return decode(readTag(path), registries, fixer);
-    }
 
     static CompoundTag readTag(Path path) throws IOException {
         checkSourceSize(path);
@@ -51,10 +47,6 @@ public final class StoragePageImportService {
         if (Files.size(path) > MAX_IMPORT_BYTES) throw new IOException("Import file is too large (maximum 64 MiB).");
     }
 
-    static ExternalPageImport decode(CompoundTag root, RegistryAccess registries, DataFixer fixer) throws IOException {
-        return decode(root, registries, fixer, () -> false, ignored -> {});
-    }
-
     static ExternalPageImport decode(CompoundTag root, RegistryAccess registries, DataFixer fixer, BooleanSupplier cancelled, IntConsumer progress)
             throws IOException {
         if (root == null || !root.getStringOr("backupType", "").equals("storage_page") || root.getIntOr("schemaVersion", 0) != 1) {
@@ -68,6 +60,7 @@ public final class StoragePageImportService {
         if (sourceVersion <= 0 || sourceVersion > current) {
             throw new IOException("Unsupported backup data version: " + sourceVersion);
         }
+        RegistryAccess access = registries == null ? RegistryAccess.EMPTY : registries;
         var slots = new HashSet<Integer>();
         var items = new ArrayList<ExternalItemImport>();
         for (var tag : entries) {
@@ -78,32 +71,52 @@ public final class StoragePageImportService {
                 throw new IOException("Invalid or duplicate page slot: " + slot);
             }
             int version = entry.getIntOr("dataVersion", sourceVersion);
-            if (version <= 0 || version > current) throw new IOException("Unsupported data version in slot " + (slot + 1));
+            if (version <= 0) throw new IOException("Unsupported data version in slot " + (slot + 1));
             CompoundTag item = entry.getCompound("item").orElseThrow(() -> new IOException("Missing item in slot " + (slot + 1)));
             ExternalItemImport original = new ExternalItemImport(slot, ItemStack.EMPTY, item.copy(), version);
             if (!original.isPresent()) throw new IOException("Invalid item in slot " + (slot + 1));
-            if (version < current && fixer == null) {
-                items.add(original);
-                progress.accept(items.size());
-                continue;
-            }
-            if (version < current) {
-                var fixed = fixer.update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, item.copy()), version, current).getValue();
-                if (!(fixed instanceof CompoundTag compound)) throw new IOException("Data conversion failed in slot " + (slot + 1));
-                item = compound;
-            }
-            if (RawItemDataUtil.isLegacyItem(item)) throw new IOException("Legacy item data requires conversion in slot " + (slot + 1));
-            RegistryAccess access = registries == null ? RegistryAccess.EMPTY : registries;
-            var decoded = ItemStack.CODEC.parse(access.createSerializationContext(NbtOps.INSTANCE), item);
-            decoded.error().ifPresent(error -> {
-                String message = error.message();
-                LoggerFactory.getLogger(StoragePageImportService.class).warn("Storage page import kept unavailable item at slot {}: {}", slot + 1,
-                        message.substring(0, Math.min(message.length(), 16000)));
-            });
-            ItemStack stack = decoded.result().orElse(ItemStack.EMPTY);
-            items.add(stack.isEmpty() ? original : new ExternalItemImport(slot, stack, item.copy(), current));
+            items.add(restoreItem(original, current, fixer, access));
             progress.accept(items.size());
         }
         return new ExternalPageImport(page.getStringOr("name", ""), items);
+    }
+
+    private static ExternalItemImport restoreItem(ExternalItemImport original, int current, DataFixer fixer, RegistryAccess access) throws IOException {
+        int slot = original.slotInPage();
+        var migration = ItemStackMigration.migrate(fixer, original.itemTag(), original.dataVersion(), current);
+        CompoundTag item;
+        switch (migration.status()) {
+            case FUTURE, NO_FIXER -> {
+                return original;
+            }
+            case INVALID -> {
+                reportUnavailable(slot, "Data conversion did not return an item compound");
+                return original;
+            }
+            case FAILED -> {
+                if (migration.failure() instanceof CancellationException cancelled) throw cancelled;
+                reportUnavailable(slot, migration.failure().toString());
+                return original;
+            }
+            case UNCHANGED -> item = migration.original().copy();
+            case UPGRADED -> item = migration.upgraded();
+            default -> throw new IllegalStateException("Unexpected item migration result: " + migration.status());
+        }
+        if (RawItemDataUtil.isLegacyItem(item)) throw new IOException("Legacy item data requires conversion in slot " + (slot + 1));
+        try {
+            var decoded = RawItemDataUtil.decodeItemTag(item, access);
+            decoded.error().ifPresent(error -> reportUnavailable(slot, error.message()));
+            ItemStack stack = decoded.result().orElse(ItemStack.EMPTY);
+            return stack.isEmpty() ? original : new ExternalItemImport(slot, stack, item, migration.effectiveVersion());
+        } catch (CancellationException cancelled) {
+            throw cancelled;
+        } catch (RuntimeException failure) {
+            reportUnavailable(slot, failure.toString());
+            return original;
+        }
+    }
+
+    private static void reportUnavailable(int slot, String message) {
+        LOGGER.warn("Storage page import kept unavailable item at slot {}: {}", slot + 1, message.substring(0, Math.min(message.length(), 16000)));
     }
 }

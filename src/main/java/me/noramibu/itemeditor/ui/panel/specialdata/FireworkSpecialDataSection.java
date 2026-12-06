@@ -188,15 +188,15 @@ public final class FireworkSpecialDataSection {
 
     private static FlowLayout colorTokenField(SpecialDataPanelContext context, ItemEditorState.FireworkExplosionDraft draft, String labelKey,
             Supplier<String> currentValueSupplier, Consumer<String> setter, int fallbackColor) {
-        FlowLayout field = ColorTokenListEditor.buildField(ItemEditorText.tr(labelKey), Component.empty(), colorScope(draft, labelKey), currentValueSupplier,
-                setter, fallbackColor, context.panelWidthHint(), context::mutateRefresh,
-                (initialColor, onApply) -> context.screen().openUnifiedColorPickerDialog(ItemEditorText.str(labelKey),
-                        UnifiedColorPickerDialog.Options.plainColor(initialColor), result -> onApply.accept(result.colors().getFirst())),
-                index -> ItemEditorText.tr("special.firework.color_pick_existing", index + 1));
-        field.id(colorScope(draft, labelKey));
+        String scope = colorScope(draft, labelKey);
+        var colorField = ColorTokenListEditor.buildField(ItemEditorText.tr(labelKey), scope, currentValueSupplier, setter, fallbackColor,
+                context::mutateRefresh, (initialColor, onApply) -> context.screen().openUnifiedColorPickerDialog(ItemEditorText.str(labelKey),
+                        UnifiedColorPickerDialog.Options.plainColor(initialColor), result -> onApply.accept(result.colors().getFirst())));
+        FlowLayout field = colorField.layout();
+        field.id(scope);
         FlowLayout content = (FlowLayout) field.children().getLast();
         SpecialDataSearch.bindControls(content.children().getFirst(), colorHeaderControls());
-        var tokens = ColorTokenListEditor.splitColorTokens(currentValueSupplier.get());
+        var tokens = colorField.tokens();
         if (!tokens.isEmpty()) {
             FlowLayout chips = (FlowLayout) content.children().getLast();
             for (int index = 0; index < tokens.size(); index++) {

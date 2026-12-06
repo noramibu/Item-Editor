@@ -46,6 +46,7 @@ public final class StorageDataFoundation {
     private static final Logger LOGGER = LoggerFactory.getLogger(StorageDataFoundation.class);
     private static final String DEFAULT_PAGE_NAME = "";
     private static final Pattern CHUNK_ID = Pattern.compile("[A-Za-z0-9_-]+");
+    private static final Pattern CHUNK_FILE_NAME = Pattern.compile("(" + CHUNK_ID.pattern() + ")\\.nbt(?:\\.bak)?");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private final StoragePaths paths;
@@ -90,7 +91,9 @@ public final class StorageDataFoundation {
     }
 
     public ColorsFileModel loadColors() {
-        return sanitizeColors(AtomicFileUtil.readJson(this.paths.colorsFile(), this.colorsCodec, ColorsFileModel::new));
+        var model = sanitizeColors(AtomicFileUtil.readJson(this.paths.colorsFile(), this.colorsCodec, ColorsFileModel::new));
+        LegacyColorPresets.restore(model, GSON);
+        return model;
     }
 
     public void saveColors(ColorsFileModel model) {
@@ -252,30 +255,37 @@ public final class StorageDataFoundation {
     }
 
     <T> T transaction(Supplier<T> action) {
+        return this.withTransactionCache(() -> this.transactions.execute(() -> {
+            long revision = this.transactions.revision();
+            long epoch = this.transactions.observationEpoch();
+            if (this.loadedRevision != revision || this.loadedObservationEpoch != epoch) {
+                this.clearCachedIndex();
+            }
+            this.loadedRevision = revision;
+            this.loadedObservationEpoch = epoch;
+            return action.get();
+        }));
+    }
+
+    private <T> T withTransactionCache(Supplier<T> transaction) {
         synchronized (this.transactions) {
             try {
-                T result = this.transactions.execute(() -> {
-                    long revision = this.transactions.revision();
-                    long epoch = this.transactions.observationEpoch();
-                    if (this.loadedRevision != revision || this.loadedObservationEpoch != epoch) {
-                        this.pageIndex = null;
-                        this.manifests.clear();
-                    }
-                    this.loadedRevision = revision;
-                    this.loadedObservationEpoch = epoch;
-                    return action.get();
-                });
+                T result = transaction.get();
                 this.loadedRevision = this.transactions.currentRevision();
                 this.loadedObservationEpoch = this.transactions.observationEpoch();
                 return result;
             } catch (RuntimeException | Error failure) {
                 this.loadedRevision = -1L;
-                this.pageIndex = null;
-                this.manifests.clear();
+                this.clearCachedIndex();
                 this.transactions.resetChunkObservations();
                 throw failure;
             }
         }
+    }
+
+    private void clearCachedIndex() {
+        this.pageIndex = null;
+        this.manifests.clear();
     }
 
     public long savedObservationEpoch() {
@@ -290,12 +300,11 @@ public final class StorageDataFoundation {
         return this.transactions.resultRevision();
     }
 
-    public Path backupSavedStorage(String reason) {
-        return this.transaction(() -> this.backupSavedStorage(reason, false));
+    Path backupBeforeUpgrade() {
+        return this.transaction(() -> this.backupSavedStorage("before-upgrade", false));
     }
 
-    private Path backupSavedStorage(String reason, boolean reuseUnchanged) {
-        String name = reason == null ? "snapshot" : reason.replaceAll("[^A-Za-z0-9_-]", "-");
+    private Path backupSavedStorage(String name, boolean reuseUnchanged) {
         Path destination = this.paths.storageBackupsDirectory().resolve(name + "-" + System.currentTimeMillis() + "-" + UUID.randomUUID());
         try {
             for (Path parent = destination.getParent(); parent != null; parent = parent.getParent()) {
@@ -380,61 +389,50 @@ public final class StorageDataFoundation {
     }
 
     public SavedIndexFileModel rebuildSavedIndex() {
-        synchronized (this.transactions) {
-            try {
-                SavedIndexFileModel result = this.transactions.executeRecovery(() -> this.transaction(() -> {
-                    this.transactions.resetChunkObservations();
-                    SavedIndexFileModel recovered = new SavedIndexFileModel();
-                    Map<String, CompoundTag> chunks = new LinkedHashMap<>();
-                    try {
-                        if (Files.exists(this.paths.savedIndexFile())) {
-                            CompoundTag existing = null;
-                            try {
-                                existing = AtomicFileUtil.readNbtStrict(this.paths.savedIndexFile());
-                            } catch (IOException ignored) {
-                            }
-                            if (existing != null && existing.getIntOr("schemaVersion", 0) > StorageConstants.SAVED_INDEX_SCHEMA_VERSION) {
-                                throw new IllegalStateException("The index was written by a newer storage version; use that version to recover it");
-                            }
-                        }
-                        if (Files.exists(this.paths.savedDataDirectory())) {
-                            Set<String> ids = new java.util.TreeSet<>();
-                            try (var files = Files.list(this.paths.savedDataDirectory())) {
-                                for (Path file : files.toList()) {
-                                    String name = file.getFileName().toString();
-                                    if (name.matches("[A-Za-z0-9_-]+\\.nbt(?:\\.bak)?")) ids.add(name.replaceFirst("\\.nbt(?:\\.bak)?$", ""));
-                                }
-                            }
-                            for (String id : ids) {
-                                CompoundTag chunk = this.readSavedChunk(id);
-                                if (chunk.getIntOr("schemaVersion", 1) == 1 && SavedChunkCodec.fromTag(chunk, id).entries().isEmpty()) continue;
-                                CompoundTag manifest = manifestFromChunk(chunk, id);
-                                recovered.pages.add(savedPageEntryFromTag(manifest.getCompoundOrEmpty("page")));
-                                appendManifestItems(recovered, manifest);
-                                chunks.put(id, chunk);
-                            }
-                        }
-                    } catch (IOException exception) {
-                        throw new UncheckedIOException("Cannot inspect saved chunks for index recovery", exception);
-                    }
-                    sanitizeSavedIndex(recovered);
-                    this.pageIndex = null;
-                    this.manifests.clear();
-                    chunks.forEach((id, chunk) -> this.transactions.writeChecked(this.paths.chunkFile(id), chunk));
-                    this.saveSavedIndex(recovered);
-                    return recovered;
-                }), () -> this.lastRebuildBackup = this.backupSavedStorage("before-index-rebuild", false));
-                this.loadedRevision = this.transactions.currentRevision();
-                this.loadedObservationEpoch = this.transactions.observationEpoch();
-                return result;
-            } catch (RuntimeException | Error failure) {
-                this.loadedRevision = -1L;
-                this.pageIndex = null;
-                this.manifests.clear();
-                this.transactions.resetChunkObservations();
-                throw failure;
+        return this.withTransactionCache(() -> this.transactions.executeRecovery(() -> this.transaction(this::rebuildIndexFromChunks),
+                () -> this.lastRebuildBackup = this.backupSavedStorage("before-index-rebuild", false)));
+    }
+
+    private SavedIndexFileModel rebuildIndexFromChunks() {
+        this.transactions.resetChunkObservations();
+        SavedIndexFileModel recovered = new SavedIndexFileModel();
+        Map<String, CompoundTag> chunks = new LinkedHashMap<>();
+        try {
+            if (Files.exists(this.paths.savedIndexFile())) {
+                CompoundTag existing = null;
+                try {
+                    existing = AtomicFileUtil.readNbtStrict(this.paths.savedIndexFile());
+                } catch (IOException ignored) {
+                }
+                if (existing != null && existing.getIntOr("schemaVersion", 0) > StorageConstants.SAVED_INDEX_SCHEMA_VERSION) {
+                    throw new IllegalStateException("The index was written by a newer storage version; use that version to recover it");
+                }
             }
+            if (Files.exists(this.paths.savedDataDirectory())) {
+                Set<String> ids = new java.util.TreeSet<>();
+                try (var files = Files.list(this.paths.savedDataDirectory())) {
+                    for (Path file : files.toList()) {
+                        var matcher = CHUNK_FILE_NAME.matcher(file.getFileName().toString());
+                        if (matcher.matches()) ids.add(matcher.group(1));
+                    }
+                }
+                for (String id : ids) {
+                    CompoundTag chunk = this.readSavedChunk(id);
+                    if (chunk.getIntOr("schemaVersion", 1) == 1 && SavedChunkCodec.fromTag(chunk, id).entries().isEmpty()) continue;
+                    CompoundTag manifest = manifestFromChunk(chunk, id);
+                    recovered.pages.add(savedPageEntryFromTag(manifest.getCompoundOrEmpty("page")));
+                    appendManifestItems(recovered, manifest);
+                    chunks.put(id, chunk);
+                }
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot inspect saved chunks for index recovery", exception);
         }
+        sanitizeSavedIndex(recovered);
+        this.clearCachedIndex();
+        chunks.forEach((id, chunk) -> this.transactions.writeChecked(this.paths.chunkFile(id), chunk));
+        this.saveSavedIndex(recovered);
+        return recovered;
     }
 
     public Path lastRebuildBackup() {
@@ -719,10 +717,10 @@ public final class StorageDataFoundation {
             if (!ids.add(page.id) || !chunkIds.add(page.chunkId) || !orders.add(order)) {
                 throw new IllegalStateException("Duplicate saved index page location");
             }
-            if (StorageMetadataUtil.isGeneratedDefaultName(page.name, order)) {
+            if (StorageMetadataUtil.isGeneratedDefaultName(page.name)) {
                 page.name = DEFAULT_PAGE_NAME;
             }
-            if (page.namePlain == null || StorageMetadataUtil.isGeneratedDefaultName(page.namePlain, order)) {
+            if (StorageMetadataUtil.isGeneratedDefaultName(page.namePlain)) {
                 page.namePlain = page.name;
             }
             normalized.add(page);

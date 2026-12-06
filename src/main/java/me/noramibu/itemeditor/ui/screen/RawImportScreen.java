@@ -5,7 +5,6 @@ import io.wispforest.owo.ui.component.LabelComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.container.StackLayout;
 import io.wispforest.owo.ui.container.UIContainers;
-import io.wispforest.owo.ui.core.Color;
 import io.wispforest.owo.ui.core.OwoUIAdapter;
 import io.wispforest.owo.ui.core.Sizing;
 import me.noramibu.itemeditor.editor.ItemEditorSession;
@@ -62,7 +61,7 @@ public final class RawImportScreen extends BaseOwoScreen<StackLayout> {
         this.editor = new RawTextAreaComponent(Sizing.fill(100), Sizing.expand(100), "");
         shell.child(this.editor);
 
-        this.statusLabel = UiFactory.message(Component.literal(" "), UiColors.MUTED).maxWidth(Math.max(100, this.width - 60));
+        this.statusLabel = UiFactory.statusMessage(Math.max(100, this.width - 60));
         shell.child(this.statusLabel);
 
         FlowLayout actions = UiFactory.row();
@@ -111,11 +110,7 @@ public final class RawImportScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void setStatus(Component message, int color) {
-        if (this.statusLabel == null) {
-            return;
-        }
-        this.statusLabel.text(message == null ? Component.literal(" ") : message);
-        this.statusLabel.color(Color.ofRgb(color));
+        UiFactory.updateStatusMessage(this.statusLabel, message, color);
     }
 
     private RegistryAccess registryAccess() {

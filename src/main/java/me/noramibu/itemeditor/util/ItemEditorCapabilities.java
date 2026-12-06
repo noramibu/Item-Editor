@@ -2,6 +2,7 @@ package me.noramibu.itemeditor.util;
 
 import java.util.List;
 import java.util.Locale;
+import me.noramibu.itemeditor.editor.EntityVariantFields;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -11,7 +12,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.BannerItem;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SignItem;
@@ -35,7 +35,7 @@ public final class ItemEditorCapabilities {
     }
 
     public static boolean supportsDurability(ItemStack stack) {
-        return stack.isDamageableItem() || stack.has(DataComponents.MAX_DAMAGE);
+        return stack.has(DataComponents.MAX_DAMAGE);
     }
 
     public static boolean supportsRepairCost(ItemStack stack) {
@@ -54,10 +54,6 @@ public final class ItemEditorCapabilities {
         return stack.has(DataComponents.DEBUG_STICK_STATE) || stack.is(Items.DEBUG_STICK);
     }
 
-    public static boolean supportsDyeData(ItemStack stack) {
-        return stack.getItem() instanceof DyeItem;
-    }
-
     public static boolean supportsSignData(ItemStack stack) {
         return stack.getItem() instanceof SignItem || hasSignBlockEntityData(stack);
     }
@@ -68,9 +64,7 @@ public final class ItemEditorCapabilities {
     }
 
     public static boolean supportsCommandBlockData(ItemStack stack) {
-        TypedEntityData<BlockEntityType<?>> blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        return stack.is(Items.COMMAND_BLOCK) || stack.is(Items.REPEATING_COMMAND_BLOCK) || stack.is(Items.CHAIN_COMMAND_BLOCK)
-                || (blockEntityData != null && blockEntityData.type() == BlockEntityType.COMMAND_BLOCK);
+        return CommandBlockVariant.forEditor(stack) != null;
     }
 
     public static boolean supportsArmorStandData(ItemStack stack) {
@@ -112,15 +106,9 @@ public final class ItemEditorCapabilities {
 
     public static boolean supportsEntityVariantData(ItemStack stack) {
         return stack.getItem() instanceof SpawnEggItem || stack.is(Items.EGG) || stack.is(Items.PAINTING) || stack.has(DataComponents.AXOLOTL_VARIANT)
-                || stack.has(DataComponents.CAT_COLLAR) || stack.has(DataComponents.CAT_VARIANT) || stack.has(DataComponents.CHICKEN_VARIANT)
-                || stack.has(DataComponents.COW_VARIANT) || stack.has(DataComponents.FOX_VARIANT) || stack.has(DataComponents.FROG_VARIANT)
-                || stack.has(DataComponents.HORSE_VARIANT) || stack.has(DataComponents.LLAMA_VARIANT) || stack.has(DataComponents.MOOSHROOM_VARIANT)
-                || stack.has(DataComponents.PAINTING_VARIANT) || stack.has(DataComponents.PARROT_VARIANT) || stack.has(DataComponents.PIG_VARIANT)
-                || stack.has(DataComponents.RABBIT_VARIANT) || stack.has(DataComponents.SALMON_SIZE) || stack.has(DataComponents.SHEEP_COLOR)
-                || stack.has(DataComponents.SHULKER_COLOR) || stack.has(DataComponents.TROPICAL_FISH_PATTERN)
+                || stack.has(DataComponents.PAINTING_VARIANT) || stack.has(DataComponents.SALMON_SIZE) || stack.has(DataComponents.TROPICAL_FISH_PATTERN)
                 || stack.has(DataComponents.TROPICAL_FISH_BASE_COLOR) || stack.has(DataComponents.TROPICAL_FISH_PATTERN_COLOR)
-                || stack.has(DataComponents.VILLAGER_VARIANT) || stack.has(DataComponents.WOLF_COLLAR) || stack.has(DataComponents.WOLF_SOUND_VARIANT)
-                || stack.has(DataComponents.WOLF_VARIANT) || stack.has(DataComponents.ZOMBIE_NAUTILUS_VARIANT);
+                || EntityVariantFields.ALL.stream().anyMatch(field -> stack.has(field.component()));
     }
 
     public static boolean supportsBucketCreature(ItemStack stack) {
@@ -196,15 +184,7 @@ public final class ItemEditorCapabilities {
         }
 
         List<String> allowed = allowedComponents(registryAccess);
-        if (allowed.isEmpty()) {
-            return true;
-        }
-        for (String allowedComponentId : allowed) {
-            if (normalizeComponentId(allowedComponentId).equals(normalizedComponentId)) {
-                return true;
-            }
-        }
-        return false;
+        return allowed.isEmpty() || allowed.contains(normalizedComponentId);
     }
 
     private static boolean isContainerBlockItem(ItemStack stack) {
@@ -286,7 +266,7 @@ public final class ItemEditorCapabilities {
     }
 
     private static boolean isBannerRelated(ItemStack stack) {
-        return stack.has(DataComponents.BANNER_PATTERNS) || stack.getItem() instanceof BannerItem || stack.is(Items.SHIELD) || stack.is(Items.WHITE_BANNER);
+        return stack.has(DataComponents.BANNER_PATTERNS) || stack.getItem() instanceof BannerItem || stack.is(Items.SHIELD);
     }
 
     private static boolean isInstrumentRelated(ItemStack stack) {

@@ -56,11 +56,15 @@ public final class RawEditorRenderer {
         boolean markLineEnd = errorStart >= line.length();
         List<RenderRect> rectangles = new ArrayList<>();
 
-        int firstVisibleRow = layout.firstVisibleRow(renderedScroll, lineHeight);
+        int lineStart = document.lineStart(lineIndex);
+        int firstVisibleRow = Math.max(layout.firstVisibleRow(renderedScroll, lineHeight), layout.firstRowForLine(lineIndex));
         int lastVisibleRow = layout.lastVisibleRowExclusive(renderedScroll, visibleHeight, lineHeight);
         for (int rowIndex = firstVisibleRow; rowIndex < lastVisibleRow; rowIndex++) {
             RawEditorLayout.VisualRow row = layout.row(rowIndex);
-            if (row.lineIndex() != lineIndex) {
+            if (row.lineIndex() > lineIndex) {
+                break;
+            }
+            if (row.lineIndex() < lineIndex) {
                 continue;
             }
             int lineY = top + rowIndex * lineHeight - renderedScroll;
@@ -71,8 +75,8 @@ public final class RawEditorRenderer {
             int to = Math.min(errorEnd, row.localEnd());
             int underlineY = lineY + textLineHeight + 1;
             if (from < to) {
-                int startOffset = document.lineStart(lineIndex) + from;
-                int endOffset = document.lineStart(lineIndex) + to;
+                int startOffset = lineStart + from;
+                int endOffset = lineStart + to;
                 int startX = contentLeft - horizontalOffset + layout.localVisualX(rowIndex, startOffset, measurer);
                 int endX = contentLeft - horizontalOffset + layout.localVisualX(rowIndex, endOffset, measurer);
                 startX = Math.max(contentLeft, startX);
@@ -85,7 +89,7 @@ public final class RawEditorRenderer {
             }
 
             if (markLineEnd && row.localEnd() == line.length()) {
-                int caretOffset = document.lineStart(lineIndex) + row.localEnd();
+                int caretOffset = lineStart + row.localEnd();
                 int caretX = contentLeft - horizontalOffset + layout.localVisualX(rowIndex, caretOffset, measurer);
                 int startX = Math.clamp(caretX, contentLeft, contentLeft + contentWidth);
                 int endX = Math.min(contentLeft + contentWidth, startX + Math.max(2, underlineHeight * 2));

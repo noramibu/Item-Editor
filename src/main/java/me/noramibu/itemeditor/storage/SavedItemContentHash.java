@@ -17,31 +17,26 @@ public final class SavedItemContentHash {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(dataVersion).array());
-            CompoundTag value = item;
-            if (!includeCount) {
-                value = item.copy();
-                value.remove("count");
-                value.remove("Count");
-            }
-            append(digest, value);
+            append(digest, item, !includeCount);
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }
     }
 
-    private static void append(MessageDigest digest, Tag tag) {
+    private static void append(MessageDigest digest, Tag tag, boolean ignoreCount) {
         digest.update(tag.getId());
         if (tag instanceof CompoundTag compound) {
             for (String key : compound.keySet().stream().sorted().toList()) {
+                if (ignoreCount && (key.equals("count") || key.equals("Count"))) continue;
                 appendText(digest, key);
-                append(digest, compound.get(key));
+                append(digest, compound.get(key), false);
             }
             digest.update((byte) 0);
         } else if (tag instanceof ListTag list) {
             digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(list.size()).array());
             for (Tag child : list)
-                append(digest, child);
+                append(digest, child, false);
         } else {
             appendText(digest, tag.toString());
         }

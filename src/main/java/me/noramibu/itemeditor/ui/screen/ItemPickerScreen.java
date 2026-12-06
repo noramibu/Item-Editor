@@ -53,8 +53,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         super(ItemEditorText.tr("item_picker.title"));
         this.minecraft = minecraft;
         this.returnScreen = returnScreen;
-        List<PickableItem> vanilla = new ArrayList<>();
-        List<PickableItem> modded = new ArrayList<>();
+        List<PickableItem> all = new ArrayList<>();
         for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.AIR) {
                 continue;
@@ -62,23 +61,13 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
             Identifier id = BuiltInRegistries.ITEM.getKey(item);
             ItemStack stack = new ItemStack(item);
             Component displayName = stack.getHoverName();
-            PickableItem pickable = new PickableItem(id, item, stack, displayName, buildSearchIndex(id, displayName));
-            if ("minecraft".equals(id.getNamespace())) {
-                vanilla.add(pickable);
-            } else {
-                modded.add(pickable);
-            }
+            all.add(new PickableItem(id, item, stack, displayName, buildSearchIndex(id, displayName)));
         }
         Comparator<PickableItem> comparator = Comparator.comparing((PickableItem item) -> item.displayName().getString().toLowerCase(Locale.ROOT))
                 .thenComparing(item -> item.id().toString());
-        vanilla.sort(comparator);
-        modded.sort(comparator);
-        List<PickableItem> all = new ArrayList<>(vanilla.size() + modded.size());
-        all.addAll(vanilla);
-        all.addAll(modded);
         all.sort(comparator);
-        this.vanillaItems = List.copyOf(vanilla);
         this.allItems = List.copyOf(all);
+        this.vanillaItems = this.allItems.stream().filter(item -> "minecraft".equals(item.id().getNamespace())).toList();
     }
 
     @Override
@@ -158,7 +147,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
 
     private List<PickableItem> filteredItems() {
         List<PickableItem> source = this.includeModded ? this.allItems : this.vanillaItems;
-        List<String> terms = searchTerms(this.searchBox == null ? this.currentQuery : this.searchBox.getValue());
+        List<String> terms = searchTerms(this.searchBox.getValue());
         if (terms.isEmpty()) {
             return source;
         }
@@ -173,7 +162,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
 
     private static List<String> searchTerms(String rawQuery) {
         String normalized = normalizeSearch(rawQuery);
-        if (normalized.isBlank()) {
+        if (normalized.isEmpty()) {
             return List.of();
         }
         return List.of(normalized.split(" "));
@@ -230,7 +219,7 @@ public final class ItemPickerScreen extends BaseOwoScreen<StackLayout> {
         }
 
         private void items(List<PickableItem> items) {
-            this.items = items == null ? List.of() : List.copyOf(items);
+            this.items = items;
             this.scrollAmount = 0d;
         }
 

@@ -247,7 +247,7 @@ public final class RawTextSearchDialog {
         FlowLayout content = tab == 4 ? this.infoContent : tab == 3 ? this.settings : tab == 2 ? this.goToContent : this.searchContent;
         content.padding(Insets.right(6 + UiFactory.scaledPixels(4)));
         this.settingsScroll = InputSafeScrollContainer.vertical(Sizing.fill(100), Sizing.expand(100), content);
-        this.settingsScroll.consumeScrollWhenHovered(true);
+        this.settingsScroll.consumeScrollWhenHovered();
         this.settingsScroll.scrollbarThiccness(6);
         this.settingsScroll.scrollbar((context, x, y, width, height, trackX, trackY, trackWidth, trackHeight, time, direction, active) -> {
             if (!active) return;
@@ -317,7 +317,8 @@ public final class RawTextSearchDialog {
         Runnable go = () -> {
             int offset = -1;
             try {
-                offset = RawSearchEdits.position(this.editor.getValue(), Integer.parseInt(line.getValue()), Integer.parseInt(column.getValue()));
+                offset = RawSearchEdits.position(this.editor.getValue(), this.editor.lineStarts(), Integer.parseInt(line.getValue()),
+                        Integer.parseInt(column.getValue()));
             } catch (NumberFormatException ignored) {
             }
             if (offset < 0) {
@@ -585,6 +586,7 @@ public final class RawTextSearchDialog {
         this.pending = true;
         this.searchAfter = System.nanoTime() + 120_000_000L;
         this.lastText = this.editor.getValue();
+        this.lineStarts = this.editor.lineStarts();
         this.matches = new int[0];
         this.busy = false;
         this.results.clearChildren();
@@ -622,8 +624,8 @@ public final class RawTextSearchDialog {
         CompletableFuture.supplyAsync(() -> {
             var result = RawTextSearchMatcher.searchRange(text, query, matchCase, wholeWord, regex, dotAll, () -> this.generation.get() != request, scopeStart,
                     scopeEnd);
-            return new SearchResults(result.starts(), result.ends(), RawTextSearchMatcher.highlightRanges(result.starts(), result.ends()),
-                    RawSearchEdits.lineStarts(text), RawSearchEdits.replacementCount(result.starts(), result.ends()));
+            int replacements = regex ? result.starts().length : RawSearchEdits.replacementCount(result.starts(), result.ends());
+            return new SearchResults(result.starts(), result.ends(), RawTextSearchMatcher.highlightRanges(result.starts(), result.ends()), replacements);
         }).whenComplete((found, error) -> Minecraft.getInstance().execute(() -> {
             if (this.generation.get() != request || !this.isOpen() || !text.equals(this.editor.getValue())) return;
             if (error != null) {
@@ -636,7 +638,6 @@ public final class RawTextSearchDialog {
             this.navigationButtons.forEach(button -> button.active(this.matches.length > 0));
             this.ranges = found.ranges();
             this.ends = found.ends();
-            this.lineStarts = found.lines();
             this.resultPage = 0;
             this.replaceButtons.forEach(button -> button.active(this.matches.length > 0));
             this.replaceButtons.get(1)
@@ -708,5 +709,5 @@ public final class RawTextSearchDialog {
         this.saveFailed = !this.saved;
     }
 
-    private record SearchResults(int[] offsets, int[] ends, int[] ranges, int[] lines, int replacements) {}
+    private record SearchResults(int[] offsets, int[] ends, int[] ranges, int replacements) {}
 }

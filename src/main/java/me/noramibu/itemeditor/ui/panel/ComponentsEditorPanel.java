@@ -1,10 +1,9 @@
 package me.noramibu.itemeditor.ui.panel;
 
 import io.wispforest.owo.ui.core.UIComponent;
-import java.util.ArrayList;
 import java.util.List;
-import me.noramibu.itemeditor.editor.EditorCategory;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
+import me.noramibu.itemeditor.ui.panel.SectionedEditorPanel.Section;
 import me.noramibu.itemeditor.ui.panel.specialdata.AdvancedItemSpecialDataSection;
 import me.noramibu.itemeditor.ui.panel.specialdata.EquippableSpecialDataSection;
 import me.noramibu.itemeditor.ui.panel.specialdata.MiscSpecialDataSections;
@@ -14,42 +13,42 @@ import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
 import me.noramibu.itemeditor.util.ItemEditorText;
 
 public final class ComponentsEditorPanel implements EditorPanel {
-    private final ItemEditorScreen screen;
+    private static final Section NAMING = Section.always(AdvancedItemSpecialDataSection::buildComponentTweakNamingSection,
+            AdvancedItemSpecialDataSection::searchNamingTargets);
+    private static final Section REGISTRY = Section.always(RegistrySpecialDataSection::build, RegistrySpecialDataSection::searchTargets);
+    private static final Section EQUIPPABLE = Section.always(EquippableSpecialDataSection::build, EquippableSpecialDataSection::searchTargets);
+    private static final Section FOOD = Section.always(AdvancedItemSpecialDataSection::buildFoodConsumable, AdvancedItemSpecialDataSection::searchFoodTargets);
+    private static final Section BLOCK_STATE = new Section(AdvancedItemSpecialDataSection::supportsBlockState, AdvancedItemSpecialDataSection::buildBlockState,
+            AdvancedItemSpecialDataSection::searchBlockStateTargets);
+    private static final Section CROSSBOW = new Section(AdvancedItemSpecialDataSection::supportsCrossbow, AdvancedItemSpecialDataSection::buildCrossbow,
+            AdvancedItemSpecialDataSection::searchCrossbowTargets);
+    private static final Section MAP = new Section(MiscSpecialDataSections::supportsMap, MiscSpecialDataSections::buildMap,
+            MiscSpecialDataSections::searchMapTargets);
+    private static final Section MAP_ADVANCED = new Section(AdvancedItemSpecialDataSection::supportsMapAdvanced,
+            AdvancedItemSpecialDataSection::buildMapAdvanced, AdvancedItemSpecialDataSection::searchMapAdvancedTargets);
+    private static final Section CONTAINER_METADATA = new Section(AdvancedItemSpecialDataSection::supportsContainerMetadata,
+            AdvancedItemSpecialDataSection::buildContainerMetadata, AdvancedItemSpecialDataSection::searchContainerMetadataTargets);
+    private static final Section CUSTOM_DATA = Section.always(AdvancedItemSpecialDataSection::buildCustomData,
+            AdvancedItemSpecialDataSection::searchCustomDataTargets);
+
+    private static final List<Section> PANEL_ORDER = List.of(NAMING, REGISTRY, EQUIPPABLE, FOOD, BLOCK_STATE, CROSSBOW, MAP, MAP_ADVANCED, CONTAINER_METADATA,
+            CUSTOM_DATA);
+    private static final List<Section> SEARCH_ORDER = List.of(NAMING, FOOD, CUSTOM_DATA, BLOCK_STATE, CONTAINER_METADATA, CROSSBOW, MAP_ADVANCED, REGISTRY,
+            EQUIPPABLE, MAP);
+
     private final SpecialDataPanelContext context;
 
     public ComponentsEditorPanel(ItemEditorScreen screen) {
-        this.screen = screen;
         this.context = new SpecialDataPanelContext(screen);
     }
 
     @Override
     public List<EditorSearchDialog.Target> searchTargets() {
-        List<EditorSearchDialog.Target> targets = new ArrayList<>();
-        targets.addAll(AdvancedItemSpecialDataSection.searchTargets(this.context));
-        targets.addAll(RegistrySpecialDataSection.searchTargets(this.context));
-        targets.addAll(EquippableSpecialDataSection.searchTargets(this.context));
-        targets.addAll(MiscSpecialDataSections.searchMapTargets(this.context, EditorCategory.COMPONENTS));
-        return List.copyOf(targets);
+        return SectionedEditorPanel.searchTargets(SEARCH_ORDER, context);
     }
 
     @Override
     public UIComponent build() {
-        var stack = this.screen.session().originalStack();
-        List<SectionedEditorPanel.Section> sections = List.of(
-                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildComponentTweakNamingSection(this.context)),
-                SectionedEditorPanel.Section.always(() -> RegistrySpecialDataSection.build(this.context)),
-                SectionedEditorPanel.Section.always(() -> EquippableSpecialDataSection.build(this.context)),
-                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildFoodConsumable(this.context)),
-                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsBlockState(stack),
-                        () -> AdvancedItemSpecialDataSection.buildBlockState(this.context)),
-                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsCrossbow(stack),
-                        () -> AdvancedItemSpecialDataSection.buildCrossbow(this.context)),
-                new SectionedEditorPanel.Section(() -> MiscSpecialDataSections.supportsMap(stack), () -> MiscSpecialDataSections.buildMap(this.context)),
-                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsMapAdvanced(stack),
-                        () -> AdvancedItemSpecialDataSection.buildMapAdvanced(this.context)),
-                new SectionedEditorPanel.Section(() -> AdvancedItemSpecialDataSection.supportsContainerMetadata(stack),
-                        () -> AdvancedItemSpecialDataSection.buildContainerMetadata(this.context)),
-                SectionedEditorPanel.Section.always(() -> AdvancedItemSpecialDataSection.buildCustomData(this.context)));
-        return SectionedEditorPanel.build(sections, ItemEditorText.tr("category.components.empty"), this.screen.editorContentWidthHint());
+        return SectionedEditorPanel.build(PANEL_ORDER, context, ItemEditorText.tr("category.components.empty"));
     }
 }
