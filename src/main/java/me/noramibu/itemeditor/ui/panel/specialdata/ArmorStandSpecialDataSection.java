@@ -167,7 +167,7 @@ public final class ArmorStandSpecialDataSection {
         ItemEditorState.SpecialData special = context.special();
         FlowLayout section = UiFactory.section(ItemEditorText.tr("special.armor_stand.title"), Component.empty());
         section.id("armor-stand");
-        int panelWidth = effectivePanelWidth(context);
+        int panelWidth = context.panelWidthHint();
         boolean stackedWorkbench = panelWidth < POSE_COLUMN_WIDTH_MIN + PREVIEW_COLUMN_WIDTH_MIN + UiFactory.scaledPixels(WORKBENCH_GAP);
         int previewColumnWidth = stackedWorkbench ? panelWidth : previewColumnWidth(context);
         int poseColumnWidth = stackedWorkbench ? panelWidth : poseColumnWidth(context, previewColumnWidth);
@@ -507,9 +507,8 @@ public final class ArmorStandSpecialDataSection {
         for (PosePreset posePreset : POSE_PRESETS) {
             widestLabelWidth = Math.max(widestLabelWidth, textPixelWidth(ItemEditorText.tr(posePreset.key())));
         }
-        int desiredButtonWidth = clampWidth(widestLabelWidth + UiFactory.scaledPixels(PRESET_LABEL_PADDING_BASE),
-                Math.min(PRESET_BUTTON_WIDTH_MIN, availableWidth), Math.min(PRESET_BUTTON_WIDTH_MAX, availableWidth));
-        int rowButtonWidth = Math.min(availableWidth, desiredButtonWidth);
+        int rowButtonWidth = clampWidth(widestLabelWidth + UiFactory.scaledPixels(PRESET_LABEL_PADDING_BASE), Math.min(PRESET_BUTTON_WIDTH_MIN, availableWidth),
+                Math.min(PRESET_BUTTON_WIDTH_MAX, availableWidth));
         List<ButtonComponent> buttons = new ArrayList<>();
         for (int presetIndex = 0; presetIndex < POSE_PRESETS.size(); presetIndex++) {
             final int selectedIndex = presetIndex;
@@ -586,7 +585,7 @@ public final class ArmorStandSpecialDataSection {
     }
 
     private static int previewColumnWidth(SpecialDataPanelContext context) {
-        int panelWidth = effectivePanelWidth(context);
+        int panelWidth = context.panelWidthHint();
         int gap = UiFactory.scaledPixels(WORKBENCH_GAP);
         int available = Math.max(1, panelWidth - gap);
         int maxByPoseColumn = Math.max(1, available - POSE_COLUMN_WIDTH_MIN);
@@ -597,7 +596,7 @@ public final class ArmorStandSpecialDataSection {
     }
 
     private static int poseColumnWidth(SpecialDataPanelContext context, int previewColumnWidth) {
-        int panelWidth = effectivePanelWidth(context);
+        int panelWidth = context.panelWidthHint();
         return Math.max(1, panelWidth - previewColumnWidth - UiFactory.scaledPixels(WORKBENCH_GAP));
     }
 
@@ -607,10 +606,6 @@ public final class ArmorStandSpecialDataSection {
 
     private static boolean useCompactPoseRows(int poseColumnWidth) {
         return poseColumnWidth < POSE_ROW_COMPACT_WIDTH_THRESHOLD;
-    }
-
-    private static int effectivePanelWidth(SpecialDataPanelContext context) {
-        return Math.max(1, context.panelWidthHint());
     }
 
     private static FlowLayout axisBox(SpecialDataPanelContext context, OrbitingArmorStandComponent preview, int poseColumnWidth, SpecialDataSearch.Control axis,
@@ -671,9 +666,6 @@ public final class ArmorStandSpecialDataSection {
     }
 
     private static void updatePreviewPose(OrbitingArmorStandComponent preview, ItemEditorState.SpecialData special) {
-        if (preview == null) {
-            return;
-        }
         preview.entity().setHeadPose(rotations(special.armorStandPose.head, DEFAULT_PRESET.head));
         preview.entity().setBodyPose(rotations(special.armorStandPose.body, DEFAULT_PRESET.body));
         preview.entity().setLeftArmPose(rotations(special.armorStandPose.leftArm, DEFAULT_PRESET.leftArm));
@@ -690,18 +682,16 @@ public final class ArmorStandSpecialDataSection {
 
     private static void updatePreviewName(OrbitingArmorStandComponent preview, LabelComponent previewNameLabel, ItemEditorState.SpecialData special) {
         boolean visibleName = special.armorStandCustomNameVisible && !special.armorStandCustomName.isBlank();
-        if (preview != null) {
-            preview.showNametag(visibleName);
-            preview.entity().setCustomName(visibleName ? displayPreviewName(special.armorStandCustomName) : null);
-            preview.entity().setCustomNameVisible(visibleName);
-        }
+        preview.showNametag(visibleName);
+        preview.entity().setCustomName(visibleName ? displayPreviewName(special.armorStandCustomName) : null);
+        preview.entity().setCustomNameVisible(visibleName);
         if (previewNameLabel != null) {
             previewNameLabel.text(previewNameComponent(special));
         }
     }
 
     private static Component previewNameComponent(ItemEditorState.SpecialData special) {
-        if (special == null || special.armorStandCustomName.isBlank()) {
+        if (special.armorStandCustomName.isBlank()) {
             return Component.literal(" ");
         }
         return displayPreviewName(special.armorStandCustomName);
@@ -733,8 +723,7 @@ public final class ArmorStandSpecialDataSection {
         return ValidationUtil.trimTrailingZeros(value);
     }
 
-    private static int resolvePoseResetButtonWidth(int panelWidthHint) {
-        int contentWidth = Math.max(1, panelWidthHint);
+    private static int resolvePoseResetButtonWidth(int contentWidth) {
         int preferred = Math.clamp((contentWidth - UiFactory.scaledPixels(POSE_RESET_BUTTON_ROW_RESERVE)) / 5, POSE_RESET_BUTTON_WIDTH_MIN,
                 POSE_RESET_BUTTON_WIDTH_MAX);
         return Math.min(contentWidth, preferred);
@@ -746,9 +735,6 @@ public final class ArmorStandSpecialDataSection {
     }
 
     private static int textPixelWidth(Component text) {
-        if (text == null) {
-            return 0;
-        }
         return Math.max(0, Minecraft.getInstance().font.width(text.getString()));
     }
 

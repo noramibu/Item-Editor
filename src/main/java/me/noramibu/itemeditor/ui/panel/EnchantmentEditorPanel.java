@@ -12,7 +12,6 @@ import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.FieldActionLayout;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
-import me.noramibu.itemeditor.ui.util.LayoutModeUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RegistryUtil;
 import net.minecraft.core.Registry;
@@ -21,7 +20,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.enchantment.Enchantment;
 
 public final class EnchantmentEditorPanel implements EditorPanel {
-    private static final int COMPACT_LAYOUT_CONTENT_WIDTH_THRESHOLD = 520;
     private static final int SUMMARY_WIDTH_MIN = 200;
     private static final int SUMMARY_WIDTH_RESERVE = 280;
     private static final int LEVEL_FIELD_WIDTH_MIN = 96;
@@ -126,7 +124,6 @@ public final class EnchantmentEditorPanel implements EditorPanel {
 
     private FlowLayout buildListSection(EnchantmentList list, List<ItemEditorState.EnchantmentDraft> drafts, List<String> enchantmentIds) {
         int contentWidth = Math.max(1, this.screen.editorContentWidthHint());
-        boolean compactLayout = LayoutModeUtil.isCompactWidth(contentWidth, COMPACT_LAYOUT_CONTENT_WIDTH_THRESHOLD);
         FlowLayout section = UiFactory.section(list.label(), Component.empty());
 
         section.id(list.scope());

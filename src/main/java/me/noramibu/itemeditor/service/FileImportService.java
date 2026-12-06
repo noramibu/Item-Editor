@@ -30,7 +30,6 @@ public final class FileImportService {
         if (!name.endsWith(".nbt") && !name.endsWith(".snbt") && !name.endsWith(".json") && !name.endsWith(".txt")) {
             throw new IOException("Choose an NBT, SNBT, JSON, or TXT file.");
         }
-        StoragePageImportService.checkSourceSize(path);
         CompoundTag root = readRoot(path, name.endsWith(".nbt"), cancelled);
         checkCancelled(cancelled);
         if (root.getStringOr("backupType", "").equals("storage_page")) {

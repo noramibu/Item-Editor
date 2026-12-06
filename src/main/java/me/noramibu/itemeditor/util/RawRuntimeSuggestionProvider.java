@@ -1,6 +1,5 @@
 package me.noramibu.itemeditor.util;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,7 +17,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.properties.Property;
 
 public final class RawRuntimeSuggestionProvider {
     private static final List<String> ALL_ITEMS_PROFILE = List.of("all_items");
@@ -56,7 +54,8 @@ public final class RawRuntimeSuggestionProvider {
     private final Object lock = new Object();
     private final Map<String, List<String>> cache = new HashMap<>();
     private final Map<String, List<String>> profileCache = new HashMap<>();
-    private int registryAccessIdentity = -1;
+    private RegistryAccess cachedRegistryAccess;
+    private long cachedGeneration = -1;
 
     public <T> List<String> registryIds(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey, Registry<T> builtinFallback) {
         return this.ids(registryAccess, registryKey, builtinFallback);
@@ -98,7 +97,7 @@ public final class RawRuntimeSuggestionProvider {
 
             List<String> computed = fromRegistryAccess(registryAccess, registryKey);
             if (computed.isEmpty() && builtinFallback != null) {
-                computed = fromBuiltinRegistry(builtinFallback);
+                computed = RegistryUtil.ids(builtinFallback);
             }
             this.cache.put(key, computed);
             return computed;
@@ -120,7 +119,7 @@ public final class RawRuntimeSuggestionProvider {
                 return cached;
             }
 
-            List<String> computed = this.computeBlockStateProperties(identifier, registryAccess);
+            List<String> computed = BlockStateField.namesForBlock(blockById(identifier, registryAccess));
             this.cache.put(key, computed);
             return computed;
         }
@@ -146,14 +145,15 @@ public final class RawRuntimeSuggestionProvider {
     }
 
     private void ensureRegistryIdentity(RegistryAccess registryAccess) {
-        int currentIdentity = System.identityHashCode(registryAccess);
-        if (currentIdentity == this.registryAccessIdentity) {
+        long generation = RawAutocompleteHints.contextGeneration();
+        if (registryAccess == this.cachedRegistryAccess && generation == this.cachedGeneration) {
             return;
         }
 
         this.cache.clear();
         this.profileCache.clear();
-        this.registryAccessIdentity = currentIdentity;
+        this.cachedRegistryAccess = registryAccess;
+        this.cachedGeneration = generation;
     }
 
     private List<String> computeItemProfiles(String itemId, RegistryAccess registryAccess) {
@@ -285,15 +285,6 @@ public final class RawRuntimeSuggestionProvider {
         return List.copyOf(profiles);
     }
 
-    private List<String> computeBlockStateProperties(Identifier blockId, RegistryAccess registryAccess) {
-        Block block = blockById(blockId, registryAccess);
-        if (block == null) {
-            return List.of();
-        }
-
-        return block.defaultBlockState().getProperties().stream().map(Property::getName).sorted().toList();
-    }
-
     private static Block blockById(Identifier blockId, RegistryAccess registryAccess) {
         try {
             Registry<Block> blockRegistry = registryAccess.lookupOrThrow(Registries.BLOCK);
@@ -314,19 +305,10 @@ public final class RawRuntimeSuggestionProvider {
 
     private static <T> List<String> fromRegistryAccess(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {
         try {
-            return registryAccess.lookupOrThrow(registryKey).keySet().stream().map(Identifier::toString).sorted().toList();
+            return RegistryUtil.ids(registryAccess.lookupOrThrow(registryKey));
         } catch (RuntimeException ignored) {
             return List.of();
         }
-    }
-
-    private static <T> List<String> fromBuiltinRegistry(Registry<T> registry) {
-        List<String> values = new ArrayList<>(registry.size());
-        for (Identifier id : registry.keySet()) {
-            values.add(id.toString());
-        }
-        values.sort(String::compareTo);
-        return List.copyOf(values);
     }
 
     private static <T> List<String> fromRegistryAccessTags(RegistryAccess registryAccess, ResourceKey<Registry<T>> registryKey) {

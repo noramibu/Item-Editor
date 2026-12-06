@@ -4,7 +4,6 @@ import io.wispforest.owo.ui.container.ScrollContainer;
 import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
 import io.wispforest.owo.ui.inject.GreedyInputUIComponent;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.MouseButtonEvent;
 
 public class InputSafeScrollContainer<C extends UIComponent> extends ScrollContainer<C> implements GreedyInputUIComponent {
@@ -25,14 +24,14 @@ public class InputSafeScrollContainer<C extends UIComponent> extends ScrollConta
         return new InputSafeScrollContainer<>(ScrollDirection.HORIZONTAL, horizontalSizing, verticalSizing, child);
     }
 
-    public InputSafeScrollContainer<C> consumeScrollWhenHovered(boolean value) {
-        this.consumeScrollWhenHovered = value;
+    public InputSafeScrollContainer<C> consumeScrollWhenHovered() {
+        this.consumeScrollWhenHovered = true;
         return this;
     }
 
     @Override
     public boolean onMouseDown(MouseButtonEvent click, boolean doubled) {
-        boolean overScrollbar = this.isInScrollbar(this.currentGuiMouseX(), this.currentGuiMouseY());
+        boolean overScrollbar = this.isInScrollbar(GuiMousePosition.currentX(), GuiMousePosition.currentY());
         this.scrollbaring = overScrollbar;
         if (overScrollbar) {
             super.onMouseDown(click, doubled);
@@ -73,15 +72,4 @@ public class InputSafeScrollContainer<C extends UIComponent> extends ScrollConta
         return Math.abs(this.scrollOffset - before) > SCROLL_EPSILON;
     }
 
-    private double currentGuiMouseX() {
-        Minecraft minecraft = Minecraft.getInstance();
-        double scaleX = (double) minecraft.getWindow().getGuiScaledWidth() / (double) minecraft.getWindow().getScreenWidth();
-        return minecraft.mouseHandler.xpos() * scaleX;
-    }
-
-    private double currentGuiMouseY() {
-        Minecraft minecraft = Minecraft.getInstance();
-        double scaleY = (double) minecraft.getWindow().getGuiScaledHeight() / (double) minecraft.getWindow().getScreenHeight();
-        return minecraft.mouseHandler.ypos() * scaleY;
-    }
 }

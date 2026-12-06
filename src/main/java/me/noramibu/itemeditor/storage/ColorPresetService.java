@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import me.noramibu.itemeditor.storage.model.ColorPresetEntry;
 import me.noramibu.itemeditor.storage.model.ColorStylePresetEntry;
 import me.noramibu.itemeditor.storage.model.ColorsFileModel;
@@ -24,54 +26,27 @@ public final class ColorPresetService {
     }
 
     public synchronized List<TextColorPresets.CustomColorPreset> customColorPresets() {
-        try {
-            ColorsFileModel model = loadColorsWithStableIds();
-            List<TextColorPresets.CustomColorPreset> presets = new ArrayList<>();
-            for (ColorPresetEntry entry : model.color) {
-                Integer rgb = parseColor(entry);
-                if (rgb == null) {
-                    continue;
-                }
-                String name = entry.name == null || entry.name.isBlank() ? ValidationUtil.toHex(rgb) : entry.name;
-                presets.add(new TextColorPresets.CustomColorPreset(entry.id, name, rgb));
-            }
-            return presets;
-        } catch (AtomicFileUtil.JsonSaveException failure) {
-            StorageSaveFeedback.report(failure);
-            return List.of();
-        }
+        return this.readPresets(PresetBucket.COLOR::entries, ColorPresetService::projectColor);
     }
 
     public synchronized List<TextColorPresets.CustomGradientPreset> customGradientPresets() {
-        try {
-            ColorsFileModel model = loadColorsWithStableIds();
-            List<TextColorPresets.CustomGradientPreset> presets = new ArrayList<>();
-            for (ColorPresetEntry entry : model.gradient) {
-                List<Integer> stops = parseGradientStops(entry);
-                if (stops.size() < 2) {
-                    continue;
-                }
-                String name = entry.name == null || entry.name.isBlank() ? TextColorPresets.gradientSummary(stops) : entry.name;
-                presets.add(new TextColorPresets.CustomGradientPreset(entry.id, name, stops));
-            }
-            return presets;
-        } catch (AtomicFileUtil.JsonSaveException failure) {
-            StorageSaveFeedback.report(failure);
-            return List.of();
-        }
+        return this.readPresets(PresetBucket.GRADIENT::entries, ColorPresetService::projectGradient);
     }
 
     public synchronized List<TextColorPresets.CustomShadowPreset> customShadowPresets() {
+        return this.readPresets(PresetBucket.SHADOW::entries, ColorPresetService::projectShadow);
+    }
+
+    public synchronized List<TextColorPresets.CustomStylePreset> customStylePresets() {
+        return this.readPresets(model -> model.style, ColorPresetService::projectStyle);
+    }
+
+    private <E, P> List<P> readPresets(Function<ColorsFileModel, List<E>> entries, Function<E, P> project) {
         try {
-            ColorsFileModel model = loadColorsWithStableIds();
-            List<TextColorPresets.CustomShadowPreset> presets = new ArrayList<>();
-            for (ColorPresetEntry entry : model.shadow) {
-                List<Integer> stops = parseShadowStops(entry);
-                if (stops.isEmpty()) {
-                    continue;
-                }
-                String name = entry.name == null || entry.name.isBlank() ? TextColorPresets.shadowSummary(stops) : entry.name;
-                presets.add(new TextColorPresets.CustomShadowPreset(entry.id, name, stops));
+            List<P> presets = new ArrayList<>();
+            for (E entry : entries.apply(this.loadColorsWithStableIds())) {
+                P preset = project.apply(entry);
+                if (preset != null) presets.add(preset);
             }
             return presets;
         } catch (AtomicFileUtil.JsonSaveException failure) {
@@ -80,23 +55,35 @@ public final class ColorPresetService {
         }
     }
 
-    public synchronized List<TextColorPresets.CustomStylePreset> customStylePresets() {
-        try {
-            ColorsFileModel model = loadColorsWithStableIds();
-            List<TextColorPresets.CustomStylePreset> presets = new ArrayList<>();
-            for (ColorStylePresetEntry entry : model.style) {
-                if (entry == null) continue;
-                List<Integer> text = parseStops(entry.text);
-                List<Integer> shadow = parseStops(entry.shadow);
-                if (text.isEmpty() || shadow.isEmpty()) continue;
-                String name = entry.name == null || entry.name.isBlank() ? styleName(text, shadow, entry.shadowEnabled) : entry.name;
-                presets.add(new TextColorPresets.CustomStylePreset(entry.id, name, text, shadow, entry.shadowEnabled));
-            }
-            return presets;
-        } catch (AtomicFileUtil.JsonSaveException failure) {
-            StorageSaveFeedback.report(failure);
-            return List.of();
-        }
+    private static TextColorPresets.CustomColorPreset projectColor(ColorPresetEntry entry) {
+        Integer rgb = parseColor(entry);
+        if (rgb == null) return null;
+        return new TextColorPresets.CustomColorPreset(entry.id, presetName(entry.name, () -> ValidationUtil.toHex(rgb)), rgb);
+    }
+
+    private static TextColorPresets.CustomGradientPreset projectGradient(ColorPresetEntry entry) {
+        List<Integer> stops = parseGradientStops(entry);
+        if (stops.size() < 2) return null;
+        return new TextColorPresets.CustomGradientPreset(entry.id, presetName(entry.name, () -> TextColorPresets.gradientSummary(stops)), stops);
+    }
+
+    private static TextColorPresets.CustomShadowPreset projectShadow(ColorPresetEntry entry) {
+        List<Integer> stops = parseShadowStops(entry);
+        if (stops.isEmpty()) return null;
+        return new TextColorPresets.CustomShadowPreset(entry.id, presetName(entry.name, () -> TextColorPresets.shadowSummary(stops)), stops);
+    }
+
+    private static TextColorPresets.CustomStylePreset projectStyle(ColorStylePresetEntry entry) {
+        if (entry == null) return null;
+        List<Integer> text = parseStops(entry.text);
+        List<Integer> shadow = parseStops(entry.shadow);
+        if (text.isEmpty() || shadow.isEmpty()) return null;
+        String name = presetName(entry.name, () -> styleName(text, shadow, entry.shadowEnabled));
+        return new TextColorPresets.CustomStylePreset(entry.id, name, text, shadow, entry.shadowEnabled);
+    }
+
+    private static String presetName(String name, Supplier<String> fallback) {
+        return name == null || name.isBlank() ? fallback.get() : name;
     }
 
     public synchronized void saveStylePreset(List<Integer> text, List<Integer> shadow, boolean shadowEnabled) {
@@ -179,8 +166,7 @@ public final class ColorPresetService {
                 continue;
             }
             boolean sameName = candidate.name != null && candidate.name.equalsIgnoreCase(normalizedName);
-            boolean sameValue = ValidationUtil.toHex(candidateRgb).equalsIgnoreCase(hex);
-            if (sameName || sameValue) {
+            if (sameName || candidateRgb == (rgb & 0xFFFFFF)) {
                 existing = candidate;
                 break;
             }
@@ -200,20 +186,21 @@ public final class ColorPresetService {
         StorageServices.foundation().saveColors(model);
     }
 
-    public synchronized void saveGradientPreset(String name, List<Integer> colors) {
+    public synchronized void saveGradientPreset(List<Integer> colors) {
         List<Integer> normalizedStops = TextColorPresets.normalizeGradientStops(colors);
-        saveStopsPreset(PresetBucket.GRADIENT, name, normalizedStops, TextColorPresets.gradientSummary(normalizedStops), 2);
+        saveStopsPreset(PresetBucket.GRADIENT, normalizedStops, TextColorPresets.gradientSummary(normalizedStops));
     }
 
-    public synchronized void saveShadowPreset(String name, List<Integer> colors) {
+    public synchronized void saveShadowPreset(List<Integer> colors) {
         List<Integer> normalizedStops = TextColorPresets.normalizeShadowStops(colors);
-        saveStopsPreset(PresetBucket.SHADOW, name, normalizedStops, TextColorPresets.shadowSummary(normalizedStops), 1);
+        if (!normalizedStops.isEmpty()) {
+            saveStopsPreset(PresetBucket.SHADOW, normalizedStops, TextColorPresets.shadowSummary(normalizedStops));
+        }
     }
 
-    public synchronized boolean updateGradientPreset(String id, String name, List<Integer> colors) {
+    public synchronized boolean updateGradientPreset(String id, List<Integer> colors) {
         List<Integer> normalizedStops = TextColorPresets.normalizeGradientStops(colors);
-        return updateStopsPreset(loadColorsWithStableIds(), PresetBucket.GRADIENT, id, name, normalizedStops,
-                TextColorPresets.gradientSummary(normalizedStops));
+        return updateStopsPreset(loadColorsWithStableIds(), PresetBucket.GRADIENT, id, normalizedStops, TextColorPresets.gradientSummary(normalizedStops));
     }
 
     public synchronized boolean updateShadowPreset(String id, String name, List<Integer> colors) {
@@ -221,7 +208,8 @@ public final class ColorPresetService {
         if (normalizedStops.isEmpty()) {
             return false;
         }
-        return updateStopsPreset(loadColorsWithStableIds(), PresetBucket.SHADOW, id, name, normalizedStops, TextColorPresets.shadowSummary(normalizedStops));
+        return updateStopsPreset(loadColorsWithStableIds(), PresetBucket.SHADOW, id, normalizedStops,
+                normalizeName(name, TextColorPresets.shadowSummary(normalizedStops)));
     }
 
     public synchronized void removeColorPreset(String id) {
@@ -248,66 +236,58 @@ public final class ColorPresetService {
         moveById(id, PresetBucket.SHADOW, direction);
     }
 
-    private boolean updateStopsPreset(ColorsFileModel model, PresetBucket bucket, String id, String name, List<Integer> colors, String defaultName) {
+    private boolean updateStopsPreset(ColorsFileModel model, PresetBucket bucket, String id, List<Integer> colors, String name) {
         String normalizedId = id == null ? "" : id.trim();
         if (normalizedId.isEmpty()) {
             return false;
         }
 
         long now = System.currentTimeMillis();
-        String normalizedName = normalizeName(name, defaultName);
-        List<String> hexStops = hexRawStops(colors);
 
-        for (ColorPresetEntry entry : entries(model, bucket)) {
+        for (ColorPresetEntry entry : bucket.entries(model)) {
             if (entry == null || !normalizedId.equals(entry.id)) {
                 continue;
             }
-            writeStopsEntry(entry, normalizedName, hexStops, now);
+            writeStopsEntry(entry, name, colors, now);
             StorageServices.foundation().saveColors(model);
             return true;
         }
         return false;
     }
 
-    private static void saveStopsPreset(PresetBucket bucket, String name, List<Integer> colors, String defaultName, int minimumStops) {
-        if (colors.size() < minimumStops) {
-            return;
-        }
-
+    private static void saveStopsPreset(PresetBucket bucket, List<Integer> colors, String name) {
         ColorsFileModel model = StorageServices.foundation().loadColors();
         long now = System.currentTimeMillis();
-        List<String> hexStops = hexRawStops(colors);
-        String normalizedName = normalizeName(name, defaultName);
-        List<ColorPresetEntry> entries = entries(model, bucket);
-        ColorPresetEntry entry = matchingStopsEntry(entries, normalizedName, hexStops, minimumStops);
+        List<ColorPresetEntry> entries = bucket.entries(model);
+        ColorPresetEntry entry = matchingStopsEntry(entries, bucket, name, colors);
         if (entry == null) {
             entry = new ColorPresetEntry();
             entry.id = UUID.randomUUID().toString();
-            entry.createdAt = now;
             entries.add(entry);
         }
-        writeStopsEntry(entry, normalizedName, hexStops, now);
+        writeStopsEntry(entry, name, colors, now);
         StorageServices.foundation().saveColors(model);
     }
 
-    private static void writeStopsEntry(ColorPresetEntry entry, String name, List<String> hexStops, long now) {
+    private static void writeStopsEntry(ColorPresetEntry entry, String name, List<Integer> colors, long now) {
         entry.name = name;
-        entry.stops = new ArrayList<>(hexStops);
+        entry.stops = hexRawStops(colors);
         entry.updatedAt = now;
         if (entry.createdAt <= 0L) {
             entry.createdAt = now;
         }
     }
 
-    private static ColorPresetEntry matchingStopsEntry(List<ColorPresetEntry> entries, String normalizedName, List<String> hexStops, int minimumStops) {
+    private static ColorPresetEntry matchingStopsEntry(List<ColorPresetEntry> entries, PresetBucket bucket, String name, List<Integer> colors) {
         for (ColorPresetEntry candidate : entries) {
             if (candidate == null) {
                 continue;
             }
-            boolean sameName = candidate.name != null && candidate.name.equalsIgnoreCase(normalizedName);
-            List<Integer> candidateStops = minimumStops <= 1 ? parseShadowStops(candidate) : parseGradientStops(candidate);
-            boolean sameStops = candidateStops.size() >= minimumStops && hexRawStops(candidateStops).equals(hexStops);
-            if (sameName || sameStops) {
+            if (name.equalsIgnoreCase(candidate.name)) {
+                return candidate;
+            }
+            List<Integer> candidateStops = bucket == PresetBucket.SHADOW ? parseShadowStops(candidate) : parseGradientStops(candidate);
+            if (candidateStops.equals(colors)) {
                 return candidate;
             }
         }
@@ -315,16 +295,16 @@ public final class ColorPresetService {
     }
 
     private static Integer parseColor(ColorPresetEntry entry) {
-        return entry == null ? null : ValidationUtil.tryParseHexColor(entry.value);
+        return entry == null || entry.value == null ? null : ValidationUtil.tryParseHexColor(entry.value);
     }
 
     private static List<Integer> parseGradientStops(ColorPresetEntry entry) {
         List<Integer> parsedStops = parseRawStops(entry);
-        return parsedStops.size() >= 2 ? TextColorPresets.normalizeGradientStops(parsedStops) : List.of();
+        return parsedStops.size() >= 2 ? List.copyOf(parsedStops) : List.of();
     }
 
     private static List<Integer> parseShadowStops(ColorPresetEntry entry) {
-        return TextColorPresets.normalizeShadowStops(parseRawStops(entry));
+        return List.copyOf(parseRawStops(entry));
     }
 
     private static List<Integer> parseRawStops(ColorPresetEntry entry) {
@@ -337,7 +317,7 @@ public final class ColorPresetService {
             return parsedStops;
         }
         for (String stop : stops) {
-            Integer color = ValidationUtil.tryParseHexColor(stop);
+            Integer color = stop == null ? null : ValidationUtil.tryParseHexColor(stop);
             if (color != null) {
                 parsedStops.add(color);
             }
@@ -374,7 +354,7 @@ public final class ColorPresetService {
             return;
         }
         ColorsFileModel model = StorageServices.foundation().loadColors();
-        if (entries(model, bucket).removeIf(entry -> entry != null && normalizedId.equals(entry.id))) {
+        if (bucket.entries(model).removeIf(entry -> entry != null && normalizedId.equals(entry.id))) {
             StorageServices.foundation().saveColors(model);
         }
     }
@@ -386,7 +366,7 @@ public final class ColorPresetService {
         }
 
         ColorsFileModel model = loadColorsWithStableIds();
-        List<ColorPresetEntry> entries = entries(model, bucket);
+        List<ColorPresetEntry> entries = bucket.entries(model);
         Predicate<ColorPresetEntry> visible = visiblePredicate(bucket);
         int currentIndex = visibleEntryIndex(entries, normalizedId, visible);
         if (currentIndex < 0) {
@@ -422,14 +402,6 @@ public final class ColorPresetService {
         };
     }
 
-    private static List<ColorPresetEntry> entries(ColorsFileModel model, PresetBucket bucket) {
-        return switch (bucket) {
-            case COLOR -> model.color;
-            case GRADIENT -> model.gradient;
-            case SHADOW -> model.shadow;
-        };
-    }
-
     private static String normalizeName(String value, String fallback) {
         if (value == null || value.isBlank()) {
             return fallback;
@@ -442,7 +414,7 @@ public final class ColorPresetService {
         ColorsFileModel model = StorageServices.foundation().loadColors();
         boolean changed = false;
         for (PresetBucket bucket : PresetBucket.values()) {
-            for (ColorPresetEntry entry : entries(model, bucket)) {
+            for (ColorPresetEntry entry : bucket.entries(model)) {
                 if (entry == null) {
                     continue;
                 }
@@ -465,6 +437,16 @@ public final class ColorPresetService {
     }
 
     private enum PresetBucket {
-        COLOR, GRADIENT, SHADOW
+        COLOR(model -> model.color), GRADIENT(model -> model.gradient), SHADOW(model -> model.shadow);
+
+        private final Function<ColorsFileModel, List<ColorPresetEntry>> entries;
+
+        PresetBucket(Function<ColorsFileModel, List<ColorPresetEntry>> entries) {
+            this.entries = entries;
+        }
+
+        List<ColorPresetEntry> entries(ColorsFileModel model) {
+            return this.entries.apply(model);
+        }
     }
 }

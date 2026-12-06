@@ -87,9 +87,7 @@ public final class SpawnerSpecialDataSection {
         section.child(UiFactory.checkbox(Field.USE_POTENTIALS.text(), special.spawnerUsePotentials, value -> context.mutateRefresh(() -> {
             special.spawnerUsePotentials = value;
             if (value && special.spawnerPotentials.isEmpty()) {
-                ItemEditorState.SpawnerPotentialDraft draft = new ItemEditorState.SpawnerPotentialDraft();
-                draft.spawnData.copyFrom(special.spawnerSpawnData);
-                special.spawnerPotentials.add(draft);
+                resetPotentialsFromSpawnData(special);
             }
         })));
 
@@ -153,8 +151,7 @@ public final class SpawnerSpecialDataSection {
             FlowLayout card) {
         card.child(PickerFieldFactory.searchableTextField(context, SpawnField.ENTITY_ID.text(), draft.entity.entityId,
                 value -> updateEntityId(context, draft.entity, value, entityIds), PICKER_BUTTON_WIDTH,
-                ItemEditorText.str("special.spawner.entity_picker_title"), "", entityIds, id -> id,
-                id -> context.mutateRefresh(() -> draft.entity.entityId = id)));
+                ItemEditorText.str("special.spawner.entity_picker_title"), entityIds, id -> context.mutateRefresh(() -> draft.entity.entityId = id)));
         card.child(EntitySpawnDataUi.nameEditor(context, draft.entity, SpawnField.CUSTOM_NAME.text(), "special.spawner.name.placeholder",
                 "special.spawner.name.color_title", "special.spawner.name.gradient_title"));
         EntityTagFieldsUi tags = new EntityTagFieldsUi(context, draft.entity);
@@ -210,10 +207,10 @@ public final class SpawnerSpecialDataSection {
         card.child(titleRow);
 
         ButtonComponent upButton = UiFactory.button(PotentialField.UP.text(), UiFactory.ButtonTextPreset.COMPACT,
-                button -> context.mutateRefresh(() -> movePotential(special.spawnerPotentials, currentIndex, currentIndex - 1)));
+                button -> context.mutateRefresh(() -> context.swapEntries(special.spawnerPotentials, currentIndex, currentIndex - 1)));
         upButton.active(currentIndex > 0);
         ButtonComponent downButton = UiFactory.button(PotentialField.DOWN.text(), UiFactory.ButtonTextPreset.COMPACT,
-                button -> context.mutateRefresh(() -> movePotential(special.spawnerPotentials, currentIndex, currentIndex + 1)));
+                button -> context.mutateRefresh(() -> context.swapEntries(special.spawnerPotentials, currentIndex, currentIndex + 1)));
         downButton.active(currentIndex < special.spawnerPotentials.size() - 1);
         card.child(UiFactory.actionButtonRow(upButton, downButton,
                 UiFactory.button(PotentialField.DUPLICATE.text(), UiFactory.ButtonTextPreset.COMPACT,
@@ -221,14 +218,6 @@ public final class SpawnerSpecialDataSection {
                 UiFactory.negativeButton(PotentialField.REMOVE.text(), UiFactory.ButtonTextPreset.COMPACT,
                         button -> context.mutateRefresh(() -> special.spawnerPotentials.remove(currentIndex)))));
         return card;
-    }
-
-    private static void movePotential(List<ItemEditorState.SpawnerPotentialDraft> drafts, int from, int to) {
-        if (from < 0 || from >= drafts.size() || to < 0 || to >= drafts.size() || from == to) {
-            return;
-        }
-        ItemEditorState.SpawnerPotentialDraft moved = drafts.remove(from);
-        drafts.add(to, moved);
     }
 
     private static void resetPotentialsFromSpawnData(ItemEditorState.SpecialData special) {

@@ -6,8 +6,9 @@ import io.wispforest.owo.ui.component.LabelComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.container.StackLayout;
 import io.wispforest.owo.ui.container.UIContainers;
-import io.wispforest.owo.ui.core.Color;
 import io.wispforest.owo.ui.core.OwoUIAdapter;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import me.noramibu.itemeditor.service.ExternalStorageImportService;
 import me.noramibu.itemeditor.storage.SavedItemStorageService;
 import me.noramibu.itemeditor.storage.StorageServices;
@@ -36,9 +37,8 @@ public final class OtherModsImportScreen extends BaseOwoScreen<StackLayout> {
     private final ExternalStorageImportService importService = new ExternalStorageImportService();
     private boolean importNbtEditor = true;
     private boolean importLibrarian = true;
-    private int nbtEditorPages;
-    private int librarianPages;
     private boolean importRunning;
+    private volatile CompletableFuture<ExternalStorageImportService.ImportReadResult> activeRead;
     private LabelComponent nbtEditorLabel;
     private LabelComponent librarianLabel;
     private LabelComponent statusLabel;
@@ -90,7 +90,7 @@ public final class OtherModsImportScreen extends BaseOwoScreen<StackLayout> {
                         button -> this.importSelected()),
                 UiFactory.button(ItemEditorText.tr("common.cancel"), UiFactory.ButtonTextPreset.STANDARD, button -> this.openPages())));
 
-        this.statusLabel = UiFactory.message(Component.literal(" "), UiColors.MUTED).maxWidth(UiFactory.scaledPixels(280));
+        this.statusLabel = UiFactory.statusMessage(UiFactory.scaledPixels(280));
         card.child(this.statusLabel);
 
         UiFactory.centerInRoot(root, card, 8);
@@ -104,33 +104,31 @@ public final class OtherModsImportScreen extends BaseOwoScreen<StackLayout> {
                 this.setStatus(ItemEditorText.tr("storage.import_other_mods.scan_failed"), UiColors.DANGER);
                 return;
             }
-            this.nbtEditorPages = result.nbtEditorPages();
-            this.librarianPages = result.librarianPages();
-            this.updateSourceLabels();
+            this.nbtEditorLabel.text(ItemEditorText.tr("storage.import_other_mods.source_count", result.nbtEditorPages()));
+            this.librarianLabel.text(ItemEditorText.tr("storage.import_other_mods.source_count", result.librarianPages()));
             this.setStatus(Component.literal(" "), UiColors.MUTED);
         }));
     }
 
-    private void updateSourceLabels() {
-        if (this.nbtEditorLabel != null) {
-            this.nbtEditorLabel.text(ItemEditorText.tr("storage.import_other_mods.source_count", this.nbtEditorPages));
-        }
-        if (this.librarianLabel != null) {
-            this.librarianLabel.text(ItemEditorText.tr("storage.import_other_mods.source_count", this.librarianPages));
-        }
-    }
-
     private void importSelected() {
+        if (this.importRunning) return;
         if (!this.importNbtEditor && !this.importLibrarian) {
             this.setStatus(ItemEditorText.tr("storage.import_other_mods.none_selected"), UiColors.DANGER);
             return;
         }
         this.importRunning = true;
         this.setStatus(ItemEditorText.tr("storage.import_other_mods.importing"), UiColors.MUTED);
-        this.importService.readImports(this.minecraft, this.registryAccess(), this.importNbtEditor, this.importLibrarian, this::showReadProgress)
-                .thenCompose(read -> this.storage.enqueueImportPages(read.pages(), this.registryAccess(), this::showSaveProgress)
-                        .thenApply(saved -> new ImportUiResult(read, saved)))
-                .whenComplete((result, throwable) -> this.minecraft.execute(() -> this.handleImportResult(result, throwable)));
+        var access = this.registryAccess();
+        var read = this.importService.readImports(this.minecraft, access, this.importNbtEditor, this.importLibrarian, this::showReadProgress);
+        this.activeRead = read;
+        read.thenCompose(result -> {
+            if (this.activeRead != read) return CompletableFuture.failedFuture(new CancellationException());
+            return this.storage.enqueueImportPages(result.pages(), access, this::showSaveProgress).thenApply(saved -> new ImportUiResult(result, saved));
+        }).whenComplete((result, throwable) -> this.minecraft.execute(() -> {
+            if (this.activeRead != read) return;
+            this.activeRead = null;
+            this.handleImportResult(result, throwable);
+        }));
     }
 
     private void handleImportResult(ImportUiResult result, Throwable throwable) {
@@ -182,11 +180,7 @@ public final class OtherModsImportScreen extends BaseOwoScreen<StackLayout> {
     }
 
     private void setStatus(Component message, int color) {
-        if (this.statusLabel == null) {
-            return;
-        }
-        this.statusLabel.text(message == null ? Component.literal(" ") : message);
-        this.statusLabel.color(Color.ofRgb(color));
+        UiFactory.updateStatusMessage(this.statusLabel, message, color);
     }
 
     private RegistryAccess registryAccess() {
@@ -196,6 +190,15 @@ public final class OtherModsImportScreen extends BaseOwoScreen<StackLayout> {
     private void openPages() {
         this.minecraft.setScreenAndShow(
                 new StoragePagesScreen(this.minecraft, this.returnPage, this.returnQuery, this.returnSortMode, this.returnMode, this.returnScreen));
+    }
+
+    @Override
+    public void removed() {
+        var read = this.activeRead;
+        this.activeRead = null;
+        this.importRunning = false;
+        if (read != null) read.cancel(false);
+        super.removed();
     }
 
     @Override

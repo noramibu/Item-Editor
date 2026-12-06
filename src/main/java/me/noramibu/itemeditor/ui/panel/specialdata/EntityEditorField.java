@@ -7,7 +7,7 @@ import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.network.chat.Component;
 
-record EntityEditorField<T, V>(String section, String key, Function<T, V> read, BiConsumer<T, V> write) implements SpecialDataSearch.Field {
+record EntityEditorField<T, V>(String key, Function<T, V> read, BiConsumer<T, V> write) implements SpecialDataSearch.Field {
 
     static <T> UIComponent checkbox(EntityEditorField<T, Boolean> field, T draft, SpecialDataPanelContext context) {
         return UiFactory.checkbox(ItemEditorText.tr(field.key()), field.read().apply(draft),

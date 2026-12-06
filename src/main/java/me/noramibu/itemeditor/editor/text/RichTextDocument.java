@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import me.noramibu.itemeditor.util.ColorInterpolationUtil;
@@ -37,11 +38,10 @@ public final class RichTextDocument {
     }
 
     public static RichTextDocument fromMarkup(String markup) {
-        String normalized = normalizeLineBreaks(markup);
-        if (TextComponentUtil.containsEventToken(normalized)) {
-            return fromPlainText(normalized);
+        if (TextComponentUtil.containsEventToken(markup)) {
+            return fromPlainText(markup);
         }
-        return fromComponent(TextComponentUtil.parseMarkup(normalized));
+        return fromComponent(TextComponentUtil.parseMarkup(normalizeLineBreaks(markup)));
     }
 
     public static RichTextDocument fromComponent(Component component) {
@@ -151,7 +151,6 @@ public final class RichTextDocument {
         int offset = 0;
         for (int segmentIndex = 0; segmentIndex < this.segments.size(); segmentIndex++) {
             Segment segment = this.segments.get(segmentIndex);
-            int start = offset;
             int end = offset + segment.text().length();
             if (index < end) {
                 return segment.style();
@@ -159,8 +158,7 @@ public final class RichTextDocument {
             if (index == end) {
                 if (segmentIndex + 1 < this.segments.size()) {
                     Segment next = this.segments.get(segmentIndex + 1);
-                    boolean nextStartsWithNewline = !next.text().isEmpty() && next.text().charAt(0) == '\n';
-                    if (nextStartsWithNewline) {
+                    if (next.text().charAt(0) == '\n') {
                         return segment.style();
                     }
 
@@ -172,7 +170,7 @@ public final class RichTextDocument {
                 }
                 return segment.style();
             }
-            offset = start + segment.text().length();
+            offset = end;
         }
 
         return this.segments.getLast().style();
@@ -181,29 +179,21 @@ public final class RichTextDocument {
     public void replace(int start, int end, String insertedText, RichTextStyle insertedStyle) {
         IntRange range = this.clampRange(start, end);
 
-        List<Segment> updated = new ArrayList<>(this.sliceSegments(0, range.start()));
+        List<Segment> updated = this.sliceSegments(0, range.start());
         if (!insertedText.isEmpty()) {
             updated.add(new Segment(insertedText, insertedStyle));
         }
-        updated.addAll(this.sliceSegments(range.end(), this.length()));
-
-        this.segments.clear();
-        this.segments.addAll(updated);
-        this.normalize();
+        this.finishReplacement(range, updated);
     }
 
     public int replace(int start, int end, RichTextDocument insertedDocument) {
         IntRange range = this.clampRange(start, end);
 
-        List<Segment> updated = new ArrayList<>(this.sliceSegments(0, range.start()));
+        List<Segment> updated = this.sliceSegments(0, range.start());
         if (insertedDocument != null && !insertedDocument.segments.isEmpty()) {
-            updated.addAll(insertedDocument.copy().segments);
+            updated.addAll(insertedDocument.segments);
         }
-        updated.addAll(this.sliceSegments(range.end(), this.length()));
-
-        this.segments.clear();
-        this.segments.addAll(updated);
-        this.normalize();
+        this.finishReplacement(range, updated);
         return insertedDocument == null ? 0 : insertedDocument.length();
     }
 
@@ -213,15 +203,11 @@ public final class RichTextDocument {
             return;
         }
 
-        List<Segment> updated = new ArrayList<>(this.sliceSegments(0, range.start()));
+        List<Segment> updated = this.sliceSegments(0, range.start());
         for (Segment segment : this.sliceSegments(range.start(), range.end())) {
             updated.add(new Segment(segment.text(), transformer.apply(segment.style())));
         }
-        updated.addAll(this.sliceSegments(range.end(), this.length()));
-
-        this.segments.clear();
-        this.segments.addAll(updated);
-        this.normalize();
+        this.finishReplacement(range, updated);
     }
 
     public void applyGradient(int start, int end, List<Integer> colors) {
@@ -233,7 +219,6 @@ public final class RichTextDocument {
     }
 
     private void applyPerCharacterGradient(int start, int end, List<Integer> colors, GradientStyleApplier styleApplier) {
-        List<Integer> gradientColors = this.normalizedGradientColors(colors);
         IntRange range = this.clampRange(start, end);
         if (range.start() == range.end()) {
             return;
@@ -245,8 +230,9 @@ public final class RichTextDocument {
             return;
         }
 
-        List<Segment> updated = new ArrayList<>(this.sliceSegments(0, range.start()));
+        List<Segment> updated = this.sliceSegments(0, range.start());
 
+        List<Integer> gradientColors = colors == null ? List.of() : colors.stream().filter(Objects::nonNull).toList();
         int colorIndex = 0;
         for (Segment segment : selectedSegments) {
             String text = segment.text();
@@ -260,9 +246,8 @@ public final class RichTextDocument {
 
                 int codePoint = text.codePointAt(index);
                 if (codePoint == '\n') {
-                    int charCount = Character.charCount(codePoint);
-                    updated.add(new Segment(text.substring(index, index + charCount), segment.style()));
-                    index += charCount;
+                    updated.add(new Segment("\n", segment.style()));
+                    index++;
                     continue;
                 }
 
@@ -274,7 +259,11 @@ public final class RichTextDocument {
             }
         }
 
-        updated.addAll(this.sliceSegments(range.end(), this.length()));
+        this.finishReplacement(range, updated);
+    }
+
+    private void finishReplacement(IntRange range, List<Segment> updated) {
+        this.appendSlice(updated, range.end(), this.length());
 
         this.segments.clear();
         this.segments.addAll(updated);
@@ -285,33 +274,13 @@ public final class RichTextDocument {
         RichTextStyle apply(RichTextStyle style, int color);
     }
 
-    private List<Integer> normalizedGradientColors(List<Integer> colors) {
-        if (colors == null || colors.isEmpty()) {
-            return List.of(0xFFFFFF, 0xFFFFFF);
-        }
-
-        List<Integer> normalized = new ArrayList<>();
-        for (Integer color : colors) {
-            if (color != null) {
-                normalized.add(color & 0xFFFFFF);
-            }
-        }
-        if (normalized.isEmpty()) {
-            return List.of(0xFFFFFF, 0xFFFFFF);
-        }
-        if (normalized.size() == 1) {
-            normalized.add(normalized.getFirst());
-        }
-        return normalized;
-    }
-
     public int transformText(int start, int end, UnaryOperator<String> transformer) {
         IntRange range = this.clampRange(start, end);
         if (range.start() == range.end()) {
             return 0;
         }
 
-        List<Segment> updated = new ArrayList<>(this.sliceSegments(0, range.start()));
+        List<Segment> updated = this.sliceSegments(0, range.start());
 
         int transformedLength = 0;
         for (Segment segment : this.sliceSegments(range.start(), range.end())) {
@@ -322,11 +291,7 @@ public final class RichTextDocument {
             }
         }
 
-        updated.addAll(this.sliceSegments(range.end(), this.length()));
-
-        this.segments.clear();
-        this.segments.addAll(updated);
-        this.normalize();
+        this.finishReplacement(range, updated);
         return transformedLength;
     }
 
@@ -384,16 +349,27 @@ public final class RichTextDocument {
         return lines;
     }
 
+    public RichTextDocument slice(int start, int end) {
+        RichTextDocument document = new RichTextDocument();
+        this.appendSlice(document.segments, start, end);
+        return document;
+    }
+
     private List<Segment> sliceSegments(int start, int end) {
-        if (start >= end || this.segments.isEmpty()) {
-            return List.of();
+        List<Segment> result = new ArrayList<>();
+        this.appendSlice(result, start, end);
+        return result;
+    }
+
+    private void appendSlice(List<Segment> result, int start, int end) {
+        if (start >= end) {
+            return;
         }
 
-        List<Segment> result = new ArrayList<>();
         int offset = 0;
-
         for (Segment segment : this.segments) {
-            int segmentEnd = offset + segment.text().length();
+            String text = segment.text();
+            int segmentEnd = offset + text.length();
             if (segmentEnd <= start) {
                 offset = segmentEnd;
                 continue;
@@ -403,20 +379,19 @@ public final class RichTextDocument {
             }
 
             int localStart = Math.max(0, start - offset);
-            int localEnd = Math.min(segment.text().length(), end - offset);
+            int localEnd = Math.min(text.length(), end - offset);
             if (localStart < localEnd) {
-                result.add(new Segment(segment.text().substring(localStart, localEnd), segment.style()));
+                Segment slice = localStart == 0 && localEnd == text.length() ? segment : new Segment(text.substring(localStart, localEnd), segment.style());
+                result.add(slice);
             }
             offset = segmentEnd;
         }
-
-        return result;
     }
 
     private void normalize() {
         this.cachedText = null;
         this.segmentOffsets = null;
-        if (this.segments.isEmpty()) {
+        if (this.segments.size() < 2) {
             return;
         }
 
@@ -424,10 +399,6 @@ public final class RichTextDocument {
         Segment current = null;
 
         for (Segment segment : this.segments) {
-            if (segment.text().isEmpty()) {
-                continue;
-            }
-
             if (current != null && current.style().equals(segment.style())) {
                 current = new Segment(current.text() + segment.text(), current.style());
                 merged.set(merged.size() - 1, current);

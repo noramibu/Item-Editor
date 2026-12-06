@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import me.noramibu.itemeditor.util.RawTextScan;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -42,13 +43,10 @@ public final class RawItemDataDialog {
     private static final String PUNCTUATION = "{}[]()";
     private static final String OPERATORS = ":,;=";
     private static final int COMPACT_BUTTON_WIDTH_THRESHOLD = 540;
-    private static final int COMPACT_BUTTON_ROWS = 6;
     private static final int COMPACT_BUTTON_EXTRA = 26;
-    private static final int REGULAR_BUTTON_EXTRA = 16;
     private static final int FOOTER_BUTTON_MIN_WIDTH = 64;
     private static final int FOOTER_BUTTON_MAX_WIDTH = 140;
     private static final int FOOTER_BUTTON_ROW_RESERVE = 80;
-    private static final int FOOTER_BUTTON_COUNT = 6;
     private static final int STATUS_RESERVE = 18;
     private static final int COLOR_STATUS_EMPTY = 0xA9B5C0;
     private static final int COLOR_STATUS_SUCCESS = 0x7ED67A;
@@ -64,7 +62,7 @@ public final class RawItemDataDialog {
             Consumer<Feedback> onExportNbt, Consumer<Feedback> onExportJson, Consumer<Feedback> onCopyGiveCommand, Consumer<Feedback> onCopyItemCommand,
             Runnable onClose) {
         Feedback actualFeedback = feedback == null ? new Feedback() : feedback;
-        return create(title, body, rawLines, actualFeedback, COMPACT_BUTTON_ROWS, FOOTER_BUTTON_COUNT,
+        return create(title, body, rawLines, actualFeedback,
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("common.copy"), button -> onCopy.accept(actualFeedback)),
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.export_nbt"), button -> onExportNbt.accept(actualFeedback)),
                 new DialogUiUtil.FooterAction(ItemEditorText.tr("dialog.raw_data.export_json"), button -> onExportJson.accept(actualFeedback)),
@@ -75,12 +73,11 @@ public final class RawItemDataDialog {
 
     public static FlowLayout createConfirmation(String title, String body, List<Line> rawLines, Component confirmText, Runnable onConfirm, Component cancelText,
             Runnable onCancel) {
-        return create(title, body, rawLines, null, 2, 2, new DialogUiUtil.FooterAction(cancelText, button -> onCancel.run()),
+        return create(title, body, rawLines, null, new DialogUiUtil.FooterAction(cancelText, button -> onCancel.run()),
                 new DialogUiUtil.FooterAction(confirmText, button -> onConfirm.run()));
     }
 
-    private static FlowLayout create(String title, String body, List<Line> rawLines, Feedback feedback, int compactButtonRows, int footerButtonCount,
-            DialogUiUtil.FooterAction... footerActions) {
+    private static FlowLayout create(String title, String body, List<Line> rawLines, Feedback feedback, DialogUiUtil.FooterAction... footerActions) {
         String safeTitle = safeText(title);
         String safeBody = safeText(body);
         FlowLayout overlay = DialogUiUtil.overlay();
@@ -88,10 +85,8 @@ public final class RawItemDataDialog {
         int bodyTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, BODY_TEXT_MARGIN);
         int lineTextWidth = DialogUiUtil.dialogTextWidth(dialogWidth, LINE_TEXT_MARGIN);
         boolean compactButtons = DialogUiUtil.compactButtons(dialogWidth, COMPACT_BUTTON_WIDTH_THRESHOLD);
-        int actualCompactButtonRows = compactButtons
-                ? DialogUiUtil.compactFooterRowCount(dialogWidth, FOOTER_BUTTON_MIN_WIDTH, footerButtonCount)
-                : compactButtonRows;
-        int buttonReserve = DialogUiUtil.buttonRowReserve(compactButtons, actualCompactButtonRows, COMPACT_BUTTON_EXTRA, REGULAR_BUTTON_EXTRA);
+        int compactRows = compactButtons ? DialogUiUtil.compactFooterRowCount(dialogWidth, FOOTER_BUTTON_MIN_WIDTH, footerActions.length) : 0;
+        int buttonReserve = DialogUiUtil.buttonRowReserve(compactButtons, compactRows, COMPACT_BUTTON_EXTRA);
         int headerReserve = UiFactory.scaledPixels(safeBody.isBlank() ? HEADER_RESERVE_EMPTY_BODY : HEADER_RESERVE_WITH_BODY);
         int statusReserve = feedback == null ? 0 : UiFactory.scaledPixels(STATUS_RESERVE);
         DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(DATA_HEIGHT, headerReserve + statusReserve + buttonReserve, DATA_MIN_HEIGHT,
@@ -122,7 +117,7 @@ public final class RawItemDataDialog {
         }
 
         FlowLayout buttonRow = DialogUiUtil.footerRowByCount(dialogWidth, compactButtons, FOOTER_BUTTON_MIN_WIDTH, FOOTER_BUTTON_MAX_WIDTH,
-                Math.max(1, footerButtonCount), FOOTER_BUTTON_ROW_RESERVE, footerActions);
+                FOOTER_BUTTON_ROW_RESERVE, footerActions);
 
         dialog.child(buttonRow);
         overlay.child(dialog);
@@ -171,10 +166,10 @@ public final class RawItemDataDialog {
             }
 
             if (isQuote(current)) {
-                int next = scanQuotedString(line, index);
+                int next = RawTextScan.quotedTokenEnd(line, index);
                 String token = line.substring(index, next);
                 int tokenColor = COLOR_STRING;
-                if (isKeyToken(line, next)) {
+                if (RawTextScan.hasFollowingColon(line, next)) {
                     tokenColor = COLOR_KEY;
                 } else {
                     int hex = parseHexColorToken(token);
@@ -201,10 +196,7 @@ public final class RawItemDataDialog {
                 continue;
             }
 
-            int next = index + 1;
-            while (next < line.length() && isWordChar(line.charAt(next))) {
-                next++;
-            }
+            int next = RawTextScan.tokenEnd(line, index + 1, RawItemDataDialog::isWordChar);
             String token = line.substring(index, next);
             int tokenColor = resolveWordColor(line, token, next);
             output.append(Component.literal(token).withStyle(style -> style.withColor(tokenColor)));
@@ -213,7 +205,7 @@ public final class RawItemDataDialog {
     }
 
     private static int resolveWordColor(String line, String token, int tokenEndExclusive) {
-        if (isKeyToken(line, tokenEndExclusive)) {
+        if (RawTextScan.hasFollowingColon(line, tokenEndExclusive)) {
             return COLOR_KEY;
         }
         if ("true".equalsIgnoreCase(token) || "false".equalsIgnoreCase(token)) {
@@ -225,61 +217,30 @@ public final class RawItemDataDialog {
         if (NUMBER_PATTERN.matcher(token).matches()) {
             return COLOR_NUMBER;
         }
-        if (isResourceIdentifierWord(token)) {
+        if (isResourceIdentifierWord(token, 0, token.length())) {
             return COLOR_IDENTIFIER;
         }
         return COLOR_TEXT;
     }
 
-    private static boolean isKeyToken(String line, int tokenEndExclusive) {
-        int next = tokenEndExclusive;
-        while (next < line.length() && Character.isWhitespace(line.charAt(next))) {
-            next++;
-        }
-        return next < line.length() && line.charAt(next) == ':';
-    }
-
-    private static int scanQuotedString(String line, int start) {
-        char quote = line.charAt(start);
-        int index = start + 1;
-        boolean escaping = false;
-        while (index < line.length()) {
-            char value = line.charAt(index);
-            if (escaping) {
-                escaping = false;
-            } else if (value == '\\') {
-                escaping = true;
-            } else if (value == quote) {
-                return index + 1;
-            }
-            index++;
-        }
-        return line.length();
-    }
-
     private static int parseHexColorToken(String token) {
-        if (token == null || token.length() < 3) {
+        if (token.length() != 9) {
             return -1;
         }
-        char first = token.charAt(0);
-        char last = token.charAt(token.length() - 1);
-        if (!isQuote(first) || first != last || token.length() != 9) {
+        char quote = token.charAt(0);
+        int end = token.length() - 1;
+        if (!isQuote(quote) || token.charAt(end) != quote || token.charAt(1) != '#') {
             return -1;
         }
-        String value = token.substring(1, token.length() - 1);
-        if (value.charAt(0) != '#') {
-            return -1;
-        }
-        for (int i = 1; i < value.length(); i++) {
-            if (Character.digit(value.charAt(i), 16) < 0) {
+        int rgb = 0;
+        for (int index = 2; index < end; index++) {
+            int digit = Character.digit(token.charAt(index), 16);
+            if (digit < 0) {
                 return -1;
             }
+            rgb = (rgb << 4) | digit;
         }
-        try {
-            return Integer.parseInt(value.substring(1), 16);
-        } catch (NumberFormatException ignored) {
-            return -1;
-        }
+        return rgb;
     }
 
     private static boolean isResourceIdentifierLiteral(String token) {
@@ -291,28 +252,27 @@ public final class RawItemDataDialog {
         if (!isQuote(first) || first != last) {
             return false;
         }
-        return isResourceIdentifierWord(token.substring(1, token.length() - 1));
+        return isResourceIdentifierWord(token, 1, token.length() - 1);
     }
 
-    private static boolean isResourceIdentifierWord(String token) {
-        if (token == null || !token.contains(":")) {
-            return false;
-        }
-        for (int i = 0; i < token.length(); i++) {
-            char value = token.charAt(i);
-            if (Character.isLetterOrDigit(value) || value == ':' || value == '_' || value == '/' || value == '.' || value == '-') {
-                continue;
+    private static boolean isResourceIdentifierWord(String token, int start, int end) {
+        boolean hasColon = false;
+        for (int index = start; index < end; index++) {
+            char value = token.charAt(index);
+            if (value == ':') {
+                hasColon = true;
+            } else if (!Character.isLetterOrDigit(value) && value != '_' && value != '/' && value != '.' && value != '-') {
+                return false;
             }
-            return false;
         }
-        return true;
+        return hasColon;
     }
 
     private static boolean isQuote(char value) {
         return value == '"' || value == '\'';
     }
 
-    private static boolean isWordChar(char value) {
+    private static boolean isWordChar(int value) {
         return !Character.isWhitespace(value) && PUNCTUATION.indexOf(value) < 0 && OPERATORS.indexOf(value) < 0 && value != '"' && value != '\'';
     }
 

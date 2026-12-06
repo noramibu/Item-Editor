@@ -32,7 +32,6 @@ public final class RichTextTokenDialog {
     private static final int COMPACT_BUTTON_WIDTH_THRESHOLD = 360;
     private static final int COMPACT_BUTTON_ROWS = 2;
     private static final int BUTTON_RESERVE_COMPACT_EXTRA = 22;
-    private static final int BUTTON_RESERVE_NORMAL_EXTRA = 16;
     private static final int HEADER_RESERVE = 88;
     private static final int CONTENT_PREFERRED_HEIGHT = 210;
     private static final int CONTENT_MIN_HEIGHT = 120;
@@ -264,7 +263,7 @@ public final class RichTextTokenDialog {
         int preferredWidth = includeObjectColorPicker ? DIALOG_WIDTH_WITH_OBJECT_PICKER : DIALOG_WIDTH;
         int dialogWidth = DialogUiUtil.dialogWidth(preferredWidth);
         boolean compactButtons = DialogUiUtil.compactButtons(dialogWidth, COMPACT_BUTTON_WIDTH_THRESHOLD);
-        int buttonReserve = DialogUiUtil.buttonRowReserve(compactButtons, COMPACT_BUTTON_ROWS, BUTTON_RESERVE_COMPACT_EXTRA, BUTTON_RESERVE_NORMAL_EXTRA);
+        int buttonReserve = DialogUiUtil.buttonRowReserve(compactButtons, COMPACT_BUTTON_ROWS, BUTTON_RESERVE_COMPACT_EXTRA);
         DialogUiUtil.ScrollDialogSizing sizing = DialogUiUtil.scrollDialogSizing(CONTENT_PREFERRED_HEIGHT,
                 UiFactory.scaledPixels(HEADER_RESERVE) + buttonReserve, CONTENT_MIN_HEIGHT, DIALOG_MIN_HEIGHT);
 
@@ -301,7 +300,7 @@ public final class RichTextTokenDialog {
             int objectPickerSize = UiFactory.scaledPixels(compactButtons ? OBJECT_PICKER_HEIGHT_COMPACT : OBJECT_PICKER_HEIGHT_NORMAL);
             int objectPickerWidth = Math.clamp(textWidth, objectPickerSize, Math.max(objectPickerSize, UiFactory.scaledPixels(OBJECT_PICKER_WIDTH_MAX)));
             picker.sizing(Sizing.fixed(objectPickerWidth), Sizing.fixed(objectPickerSize));
-            ColorPickerUiUtil.Swatch swatch = ColorPickerUiUtil.createSwatch(objectColor.get(), OBJECT_SWATCH_SIZE);
+            ColorPickerUiUtil.Swatch swatch = ColorPickerUiUtil.createSwatch(objectColor.get(), OBJECT_SWATCH_SIZE, false);
             TextBoxComponent hexInput = UiFactory.textBox(ValidationUtil.toHex(objectColor.get()), ignored -> errorLabel.text(Component.empty()));
             hexInput.setMaxLength(7);
             int hexInputWidth = Math.clamp(textWidth - UiFactory.scaledPixels(OBJECT_HEX_ROW_LEFT_RESERVE), UiFactory.scaledPixels(OBJECT_HEX_INPUT_MIN_WIDTH),
@@ -309,7 +308,7 @@ public final class RichTextTokenDialog {
             hexInput.horizontalSizing(UiFactory.fixed(hexInputWidth));
 
             Runnable syncColorUi = ColorPickerUiUtil.createSyncRunnable(syncingColor, objectColor::get, picker, swatch.swatch(), swatch.label(), hexInput,
-                    () -> errorLabel.text(Component.empty()));
+                    false, () -> errorLabel.text(Component.empty()));
 
             picker.onChanged().subscribe(color -> {
                 if (syncingColor.get()) {

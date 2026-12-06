@@ -75,13 +75,13 @@ public final class EquippableSpecialDataSection {
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SOUND.key(), sounds, idWidth));
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SHEARING_SOUND.key(), sounds, idWidth));
         card.child(PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.label(), special.equippableAssetId,
-                value -> special.equippableAssetId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(), "",
-                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId), id -> id,
+                value -> special.equippableAssetId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(),
+                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId),
                 id -> context.mutateRefresh(() -> special.equippableAssetId = id)));
         card.child(
                 PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.label(), special.equippableCameraOverlayId,
-                        value -> special.equippableCameraOverlayId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(), "",
-                        AdvancedItemSpecialDataSection.withCurrentId(context.cameraOverlayIds(), special.equippableCameraOverlayId), id -> id,
+                        value -> special.equippableCameraOverlayId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(),
+                        AdvancedItemSpecialDataSection.withCurrentId(context.cameraOverlayIds(), special.equippableCameraOverlayId),
                         id -> context.mutateRefresh(() -> special.equippableCameraOverlayId = id)));
 
         UIComponent dispensable = equippableTriStateBooleanPicker(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE, special.equippableDispensable,

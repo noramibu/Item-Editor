@@ -5,12 +5,22 @@ import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.DispenserBlock;
+import net.minecraft.world.level.block.HopperBlock;
 
 public final class ContainerEntryDraftUtil {
     public static final int BUNDLE_PAGE_SIZE = 54;
 
     private ContainerEntryDraftUtil() {}
+
+    public static int containerSlotCount(ItemStack stack) {
+        return stack.getItem() instanceof BlockItem blockItem && (blockItem.getBlock() instanceof HopperBlock || blockItem.getBlock() instanceof DispenserBlock)
+                ? 9
+                : 27;
+    }
 
     public static Item resolveItem(String rawItemId) {
         Identifier id = IdFieldNormalizer.parse(rawItemId);

@@ -11,7 +11,6 @@ import org.lwjgl.glfw.GLFW;
 public final class RotatableItemPreviewComponent extends ItemComponent {
 
     private float rotationDegrees = -20.0F;
-    private boolean allowMouseRotation = true;
 
     public RotatableItemPreviewComponent(Sizing size, ItemStack stack) {
         super(stack);
@@ -35,15 +34,10 @@ public final class RotatableItemPreviewComponent extends ItemComponent {
     @Override
     public boolean onMouseDrag(MouseButtonEvent click, double deltaX, double deltaY) {
         boolean handled = super.onMouseDrag(click, deltaX, deltaY);
-        if (this.allowMouseRotation && click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (click.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             this.rotationDegrees += (float) (deltaX * 0.75D);
             return true;
         }
         return handled;
-    }
-
-    public RotatableItemPreviewComponent allowMouseRotation(boolean allowMouseRotation) {
-        this.allowMouseRotation = allowMouseRotation;
-        return this;
     }
 }

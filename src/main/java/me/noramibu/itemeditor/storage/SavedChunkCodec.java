@@ -4,10 +4,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
 import net.minecraft.nbt.CompoundTag;
 
 final class SavedChunkCodec {
+
+    private static final Pattern SLOT_KEY = Pattern.compile("slot_([0-9]|[1-4][0-9]|5[0-3])");
 
     private SavedChunkCodec() {}
 
@@ -19,7 +22,7 @@ final class SavedChunkCodec {
         String chunkId = root.getStringOr("chunkId", root.contains("chunkId") ? "" : fallbackChunkId);
         if (!chunkId.equals(fallbackChunkId)) throw new IllegalStateException("Saved chunk identifier does not match its file");
         for (String key : root.keySet()) {
-            if (key.startsWith("slot_") && !key.matches("slot_([0-9]|[1-4][0-9]|5[0-3])")) {
+            if (key.startsWith("slot_") && !SLOT_KEY.matcher(key).matches()) {
                 throw new IllegalStateException("Invalid saved chunk slot: " + key);
             }
         }
@@ -59,13 +62,7 @@ final class SavedChunkCodec {
 
     static long entriesSignature(List<SavedIndexItemEntry> entries) {
         long signature = 1125899906842597L;
-        if (entries == null) {
-            return signature;
-        }
         for (SavedIndexItemEntry entry : entries) {
-            if (entry == null) {
-                continue;
-            }
             signature = (signature * 31L) + (entry.id == null ? 0L : entry.id.hashCode());
             signature = (signature * 31L) + entry.updatedAt;
             signature = (signature * 31L) + entry.slotInPage;

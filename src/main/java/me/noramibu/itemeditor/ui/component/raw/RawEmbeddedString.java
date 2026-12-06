@@ -5,12 +5,15 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import me.noramibu.itemeditor.util.RawTextScan;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 
 public final class RawEmbeddedString {
     public static final int MAX_LENGTH = 2_000_000;
+    static final TagParser<Tag> SNBT_PARSER = TagParser.create(NbtOps.INSTANCE);
 
     private RawEmbeddedString() {}
 
@@ -26,15 +29,12 @@ public final class RawEmbeddedString {
         for (int i = 0; i < text.length(); i++) {
             char quote = text.charAt(i);
             if (quote != '\'' && quote != '"') continue;
-            int end = quotedEnd(text, i);
-            if (end < 0) return null;
-            int next = end;
-            while (next < text.length() && Character.isWhitespace(text.charAt(next)))
-                next++;
-            boolean key = next < text.length() && text.charAt(next) == ':';
-            if (!key && left >= i && right <= end && (left < end || left != right)) {
+            int closing = RawTextScan.quotedEnd(text, i + 1, quote);
+            if (closing < 0) return null;
+            int end = closing + 1;
+            if (left >= i && right <= end && left < end && !RawTextScan.hasFollowingColon(text, end)) {
                 try {
-                    if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(i, end)) instanceof StringTag(String value)) {
+                    if (SNBT_PARSER.parseFully(text.substring(i, end)) instanceof StringTag(String value)) {
                         return new Slice(i, end, value);
                     }
                 } catch (Exception ignored) {
@@ -46,31 +46,21 @@ public final class RawEmbeddedString {
         return null;
     }
 
-    private static int quotedEnd(String text, int start) {
-        char quote = text.charAt(start);
-        for (int i = start + 1; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '\\') i++;
-            else if (c == quote) return i + 1;
-        }
-        return -1;
-    }
-
     public static Slice fromView(String source, String displayed, int caret, int anchor) {
         Slice selected = at(displayed, caret, anchor);
         if (selected == null || source.equals(displayed)) return selected;
         int ordinal = 0;
         for (int i = 0; i < selected.start(); i++) {
             if (displayed.charAt(i) != '\'' && displayed.charAt(i) != '"') continue;
-            i = quotedEnd(displayed, i) - 1;
+            i = RawTextScan.quotedTokenEnd(displayed, i) - 1;
             ordinal++;
         }
         for (int i = 0; i < source.length(); i++) {
             if (source.charAt(i) != '\'' && source.charAt(i) != '"') continue;
-            int end = quotedEnd(source, i);
-            if (end < 0) return null;
-            if (ordinal-- == 0) return new Slice(i, end, selected.value());
-            i = end - 1;
+            int closing = RawTextScan.quotedEnd(source, i + 1, source.charAt(i));
+            if (closing < 0) return null;
+            if (ordinal-- == 0) return new Slice(i, closing + 1, selected.value());
+            i = closing;
         }
         return null;
     }
@@ -79,12 +69,12 @@ public final class RawEmbeddedString {
         if (baseline.equals(edited)) return source;
         if (edited.length() > MAX_LENGTH * 4) throw new IllegalArgumentException("too_large");
         List<Token> original = tokens(source), updated = tokens(edited);
+        int overlap = Math.min(original.size(), updated.size());
         int prefix = 0, suffix = 0;
-        while (prefix < Math.min(original.size(), updated.size()) && original.get(prefix).text().equals(updated.get(prefix).text()))
+        while (prefix < overlap && original.get(prefix).text().equals(updated.get(prefix).text()))
             prefix++;
         if (prefix == original.size() && prefix == updated.size()) return source;
-        while (suffix < Math.min(original.size(), updated.size()) - prefix
-                && original.get(original.size() - suffix - 1).text().equals(updated.get(updated.size() - suffix - 1).text()))
+        while (suffix < overlap - prefix && original.get(original.size() - suffix - 1).text().equals(updated.get(updated.size() - suffix - 1).text()))
             suffix++;
         StringBuilder output = new StringBuilder();
         for (int i = 0; i < updated.size(); i++) {
@@ -133,10 +123,11 @@ public final class RawEmbeddedString {
             }
             int start = i;
             if (c == '\'' || c == '"') {
-                i = quotedEnd(text, i);
-                if (i < 0) throw new IllegalArgumentException("invalid");
+                int closing = RawTextScan.quotedEnd(text, i + 1, c);
+                if (closing < 0) throw new IllegalArgumentException("invalid");
+                i = closing + 1;
                 try {
-                    TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(start, i));
+                    SNBT_PARSER.parseFully(text.substring(start, i));
                 } catch (Exception error) {
                     throw new IllegalArgumentException("invalid", error);
                 }
@@ -163,10 +154,7 @@ public final class RawEmbeddedString {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '\'' || c == '"') {
-                int end = quotedEnd(text, i);
-                if (end < 0) end = text.length();
-                output.append(text, i, end);
-                i = end - 1;
+                i = RawTextScan.appendQuoted(output, text, i);
             } else if (c == '{' || c == '[') {
                 boolean inline = (!frames.isEmpty() && frames.peek() == '=')
                         || (c == '[' && i > 0 && !Character.isWhitespace(text.charAt(i - 1)) && ":,[{".indexOf(text.charAt(i - 1)) < 0);
@@ -183,6 +171,7 @@ public final class RawEmbeddedString {
             } else
                 if (Character.isWhitespace(c) && !frames.isEmpty() && frames.peek() != '='
                         && (output.isEmpty() || Character.isWhitespace(output.charAt(output.length() - 1)))) {
+                            continue;
                         } else {
                             output.append(c);
                         }

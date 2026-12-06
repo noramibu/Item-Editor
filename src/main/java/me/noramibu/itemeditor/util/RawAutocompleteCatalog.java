@@ -71,8 +71,10 @@ final class RawAutocompleteCatalog {
         }
 
         LinkedHashSet<String> result = new LinkedHashSet<>();
-        if (isComponentId(normalizedKey, registryAccess)) {
-            result.addAll(componentFieldHints(normalizedKey, itemId, profiles, registryAccess));
+        String componentId = normalizeComponentId(normalizedKey);
+        var type = componentType(componentId, registryAccess);
+        if (type != null) {
+            result.addAll(componentFieldHints(componentId, type, itemId, profiles, registryAccess));
         }
         result.addAll(OBJECT_KEY_HINTS.getOrDefault(normalizedKey, List.of()));
 
@@ -89,10 +91,15 @@ final class RawAutocompleteCatalog {
             return List.of();
         }
 
+        return componentFieldHints(normalizedComponentId, componentType(normalizedComponentId, registryAccess), itemId, profiles, registryAccess);
+    }
+
+    private List<String> componentFieldHints(String componentId, DataComponentType<?> type, String itemId, List<String> profiles,
+            RegistryAccess registryAccess) {
         LinkedHashSet<String> result = new LinkedHashSet<>();
-        result.addAll(defaultComponentData(itemId, registryAccess).fields().getOrDefault(normalizedComponentId, List.of()));
-        result.addAll(this.codecShapes.fieldsFor(normalizedComponentId, componentType(normalizedComponentId, registryAccess)));
-        result.addAll(profileFieldHints(normalizedComponentId, profiles));
+        result.addAll(defaultComponentData(itemId, registryAccess).fields().getOrDefault(componentId, List.of()));
+        result.addAll(this.codecShapes.fieldsFor(componentId, type));
+        result.addAll(profileFieldHints(componentId, profiles));
         return List.copyOf(result);
     }
 
@@ -112,13 +119,13 @@ final class RawAutocompleteCatalog {
         return defaultComponentData(normalizedItemId, registryAccess).ids();
     }
 
-    private DefaultComponentData defaultComponentData(String itemId, RegistryAccess registryAccess) {
+    private synchronized DefaultComponentData defaultComponentData(String itemId, RegistryAccess registryAccess) {
         String normalizedItemId = normalizeComponentId(itemId);
         if (normalizedItemId.isBlank()) {
             return DefaultComponentData.EMPTY;
         }
 
-        String cacheKey = normalizedItemId + "@" + System.identityHashCode(registryAccess);
+        String cacheKey = normalizedItemId + "@" + System.identityHashCode(registryAccess) + ":" + RawAutocompleteHints.contextGeneration();
         DefaultComponentData cached = this.defaultComponentDataCache.get(cacheKey);
         if (cached != null) {
             return cached;
@@ -198,12 +205,8 @@ final class RawAutocompleteCatalog {
         return List.copyOf(result);
     }
 
-    private boolean isComponentId(String key, RegistryAccess registryAccess) {
-        return componentType(key, registryAccess) != null;
-    }
-
     private DataComponentType<?> componentType(String componentId, RegistryAccess registryAccess) {
-        Identifier id = Identifier.tryParse(normalizeComponentId(componentId));
+        Identifier id = Identifier.tryParse(componentId);
         if (id == null) {
             return null;
         }
@@ -220,7 +223,7 @@ final class RawAutocompleteCatalog {
     }
 
     private Item itemById(String itemId, RegistryAccess registryAccess) {
-        Identifier id = Identifier.tryParse(normalizeComponentId(itemId));
+        Identifier id = Identifier.tryParse(itemId);
         if (id == null) {
             return null;
         }

@@ -20,13 +20,9 @@ import net.minecraft.network.chat.Component;
 final class ColorPickerUiUtil {
 
     static final int INPUT_BORDER_CLIP_PADDING = 2;
+    static final int SAVED_ACTION_BUTTON_WIDTH = 24;
 
     private ColorPickerUiUtil() {}
-
-    static Runnable createSyncRunnable(AtomicBoolean syncing, IntSupplier rgbSupplier, ColorPickerComponent picker, BoxComponent swatch,
-            LabelComponent swatchLabel, TextBoxComponent hexInput, Runnable postSync) {
-        return createSyncRunnable(syncing, rgbSupplier, picker, swatch, swatchLabel, hexInput, false, postSync);
-    }
 
     static Runnable createSyncRunnable(AtomicBoolean syncing, IntSupplier colorSupplier, ColorPickerComponent picker, BoxComponent swatch,
             LabelComponent swatchLabel, TextBoxComponent hexInput, boolean argb, Runnable postSync) {
@@ -34,17 +30,15 @@ final class ColorPickerUiUtil {
             syncing.set(true);
             int color = colorSupplier.getAsInt();
             int rgb = color & 0xFFFFFF;
-            picker.selectedColor(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
-            swatch.color(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
-            swatchLabel.text(Component.literal(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb)).withColor(rgb));
-            hexInput.text(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb));
+            Color displayColor = argb ? Color.ofArgb(color) : Color.ofRgb(rgb);
+            String hex = argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb);
+            picker.selectedColor(displayColor);
+            swatch.color(displayColor);
+            swatchLabel.text(Component.literal(hex).withColor(rgb));
+            hexInput.text(hex);
             postSync.run();
             syncing.set(false);
         };
-    }
-
-    static Swatch createSwatch(int rgb, int swatchSize) {
-        return createSwatch(rgb, swatchSize, false);
     }
 
     static Swatch createSwatch(int color, int swatchSize, boolean argb) {
@@ -53,10 +47,6 @@ final class ColorPickerUiUtil {
                 .color(argb ? Color.ofArgb(color) : Color.ofRgb(rgb));
         LabelComponent swatchLabel = UiFactory.title(argb ? ValidationUtil.toArgbHex(color) : ValidationUtil.toHex(rgb)).shadow(false);
         return new Swatch(swatch, swatchLabel);
-    }
-
-    static FlowLayout compactInputField(Component label, TextBoxComponent input, int width) {
-        return compactInputFieldPixels(label, input, UiFactory.scaledPixels(width));
     }
 
     static FlowLayout compactInputFieldPixels(Component label, TextBoxComponent input, int width) {
@@ -98,19 +88,9 @@ final class ColorPickerUiUtil {
         };
     }
 
-    static void bindPickerAndRgbInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent redInput,
-            TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, IntConsumer setSelectedRgb) {
-        bindPickerAndChannelInputs(picker, syncing, hexInput, null, redInput, greenInput, blueInput, errorLabel, false, setSelectedRgb);
-    }
-
-    static void bindPickerAndArgbInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent alphaInput,
-            TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, IntConsumer setSelectedArgb) {
-        bindPickerAndChannelInputs(picker, syncing, hexInput, alphaInput, redInput, greenInput, blueInput, errorLabel, true, setSelectedArgb);
-    }
-
-    private static void bindPickerAndChannelInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent alphaInput,
-            TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, boolean argb,
-            IntConsumer setSelectedColor) {
+    static void bindPickerAndChannelInputs(ColorPickerComponent picker, AtomicBoolean syncing, TextBoxComponent hexInput, TextBoxComponent alphaInput,
+            TextBoxComponent redInput, TextBoxComponent greenInput, TextBoxComponent blueInput, LabelComponent errorLabel, IntConsumer setSelectedColor) {
+        boolean argb = alphaInput != null;
         picker.onChanged().subscribe(color -> {
             if (syncing.get()) return;
             setSelectedColor.accept(argb ? color.argb() : color.rgb());
@@ -165,27 +145,20 @@ final class ColorPickerUiUtil {
     }
 
     static FlowLayout savedPresetRow(Component applyLabel, List<Component> applyHint, Runnable onApply, Runnable onEdit, Component editHint, boolean canMoveUp,
-            Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onRemove, int applyButtonWidth, int actionButtonWidth, Component removeHint) {
+            Runnable onMoveUp, boolean canMoveDown, Runnable onMoveDown, Runnable onRemove, int applyButtonWidth, Component removeHint) {
         ButtonComponent applyButton = UiFactory.button(applyLabel, UiFactory.ButtonTextPreset.COMPACT, button -> onApply.run());
-        if (applyButtonWidth > 0) {
-            UiFactory.applyFixedButtonLabel(applyButton, applyLabel, applyButtonWidth);
-        } else {
-            applyButton.horizontalSizing(Sizing.expand(100));
-        }
-        if (applyHint != null && !applyHint.isEmpty()) {
-            applyButton.tooltip(applyHint);
-        }
-        return UiFactory.packedActionButtonRow(applyButton, onEdit == null ? null : savedPresetAction("E", editHint, true, onEdit, actionButtonWidth),
-                savedPresetAction("^", ItemEditorText.tr("common.up"), canMoveUp, onMoveUp, actionButtonWidth),
-                savedPresetAction("v", ItemEditorText.tr("common.down"), canMoveDown, onMoveDown, actionButtonWidth),
-                savedPresetAction("x", removeHint, true, onRemove, actionButtonWidth));
+        UiFactory.applyFixedButtonLabel(applyButton, applyLabel, applyButtonWidth);
+        applyButton.tooltip(applyHint);
+        return UiFactory.packedActionButtonRow(applyButton, onEdit == null ? null : savedPresetAction("E", editHint, true, onEdit),
+                savedPresetAction("^", ItemEditorText.tr("common.up"), canMoveUp, onMoveUp),
+                savedPresetAction("v", ItemEditorText.tr("common.down"), canMoveDown, onMoveDown), savedPresetAction("x", removeHint, true, onRemove));
     }
 
-    private static ButtonComponent savedPresetAction(String label, Component hint, boolean active, Runnable action, int width) {
+    private static ButtonComponent savedPresetAction(String label, Component hint, boolean active, Runnable action) {
         ButtonComponent button = UiFactory.button(Component.literal(label), UiFactory.ButtonTextPreset.TINY, ignored -> action.run());
         button.active(active);
         button.tooltip(List.of(hint));
-        button.horizontalSizing(UiFactory.fixed(width));
+        button.horizontalSizing(UiFactory.fixed(SAVED_ACTION_BUTTON_WIDTH));
         return button;
     }
 

@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import me.noramibu.itemeditor.editor.ValidationMessage;
@@ -97,7 +98,7 @@ public final class ValidationUtil {
         IntArrayList colors = new IntArrayList();
         for (String part : raw.split(",")) {
             if (part.isBlank()) continue;
-            Integer color = parseColor(part.trim(), field, messages);
+            Integer color = parseColor(part, field, messages);
             if (color != null) {
                 colors.add(color.intValue());
             }
@@ -172,5 +173,15 @@ public final class ValidationUtil {
             end--;
         }
         return raw.substring(0, raw.charAt(end) == '.' ? end : end + 1);
+    }
+
+    public static <T extends Enum<T>> T parseSerializedEnum(String raw, T[] values, Function<T, String> serializedName) {
+        String normalized = raw.trim();
+        for (T candidate : values) {
+            if (serializedName.apply(candidate).equalsIgnoreCase(normalized) || candidate.name().equalsIgnoreCase(normalized)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 }

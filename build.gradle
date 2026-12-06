@@ -12,6 +12,24 @@ base {
 }
 
 repositories {
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'MavenCentralLWJGL'
+				url = 'https://repo.maven.apache.org/maven2/'
+			}
+		}
+		filter { includeVersionByRegex('org[.]lwjgl', '.*', '^(?!.*-mojang-).+$') }
+	}
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'MojangLWJGL'
+				url = 'https://libraries.minecraft.net/'
+			}
+		}
+		filter { includeVersionByRegex('org[.]lwjgl', '.*', '.*-mojang-.*') }
+	}
 	maven { url 'https://maven.wispforest.io' }
 	maven { url 'https://maven.shedaniel.me' }
 	maven { url 'https://jitpack.io' }

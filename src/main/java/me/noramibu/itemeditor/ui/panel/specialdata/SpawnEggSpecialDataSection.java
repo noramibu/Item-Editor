@@ -395,8 +395,8 @@ public final class SpawnEggSpecialDataSection {
     }
 
     private static int resolveButtonWidth(SpecialDataPanelContext context, int buttonCount) {
-        int contentWidth = Math.max(1, context.panelWidthHint());
-        int preferred = Math.min(ACTION_BUTTON_WIDTH_MAX, (contentWidth - UiFactory.scaledPixels(ACTION_BUTTON_ROW_RESERVE)) / Math.max(1, buttonCount));
+        int contentWidth = context.panelWidthHint();
+        int preferred = Math.min(ACTION_BUTTON_WIDTH_MAX, (contentWidth - UiFactory.scaledPixels(ACTION_BUTTON_ROW_RESERVE)) / buttonCount);
         return Math.clamp(preferred, 1, contentWidth);
     }
 

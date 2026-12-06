@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.wispforest.owo.ui.base.BaseOwoScreen;
 import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.component.DropdownComponent;
-import io.wispforest.owo.ui.component.ItemComponent;
 import io.wispforest.owo.ui.component.LabelComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.container.ScrollContainer;
@@ -62,8 +61,6 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     private static final int PREVIEW_TEXT_RIGHT_SAFETY_BASE = 2;
     private static final int APPLY_MODE_TEXT_RENDER_MIN_WIDTH = 40;
     private static final int PREVIEW_NAME_EXTRA_RESERVE = 24;
-    private static final int APPLY_MODE_TEXT_WIDTH_HINT_DEFAULT = 220;
-    private static final int PREVIEW_TEXT_WIDTH_HINT_DEFAULT = 210;
     private static final int DROPDOWN_VIEWPORT_INSET = 4;
     private static final int DROPDOWN_ANCHOR_VERTICAL_GAP = 2;
     private static final int BODY_GAP_BASE = 8;
@@ -94,27 +91,18 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
 
     private EditorModule selectedModule;
     private StackLayout rootLayout;
-    private ScrollContainer<FlowLayout> panelScroll;
-    private ScrollContainer<FlowLayout> tooltipScroll;
-    private ScrollContainer<FlowLayout> messageScroll;
-    private FlowLayout tooltipLines;
-    private FlowLayout messages;
+    private ItemEditorLayoutBuilder.BuildResult layout;
     private FlowLayout activeDialog;
-    private LabelComponent applyModeLabel;
-    private int applyModeTextWidthHint = APPLY_MODE_TEXT_WIDTH_HINT_DEFAULT;
-    private LabelComponent previewNameLabel;
-    private ItemComponent previewItem;
-    private ButtonComponent applyButton;
-    private ButtonComponent resetButton;
-    private ButtonComponent changedOnlyButton;
-    private int previewTextWidthHint = PREVIEW_TEXT_WIDTH_HINT_DEFAULT;
+    private ButtonComponent rawFocusApplyButton;
     private boolean sessionListenerRegistered;
     private boolean previewTooltipCollapsed;
     private boolean previewValidationCollapsed;
     private boolean categoriesRailCollapsed;
     private boolean previewRailCollapsed;
     private boolean rawFocusMode;
-    private RawTextAreaComponent pendingRawEditorBinding;
+    private RawEditorBinding rawEditorBinding;
+    private boolean rawSearchBindingPending;
+    private boolean rawValidationPending;
     private boolean changedOnly;
     private CompletableFuture<?> rawPanelPreparation;
     private boolean pendingInitialResponsiveRefresh;
@@ -131,11 +119,7 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     private final Component nestedPath;
 
     public ItemEditorScreen(ItemEditorSession session) {
-        this(session, null);
-    }
-
-    public ItemEditorScreen(ItemEditorSession session, EditorCategory onlyCategory) {
-        this(session, onlyCategory, null);
+        this(session, null, null);
     }
 
     private ItemEditorScreen(ItemEditorSession session, EditorCategory onlyCategory, Component contextTitle) {
@@ -208,24 +192,11 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
         root.clearChildren();
         root.surface(MenuBackgroundSurface.standard());
 
-        ItemEditorLayoutBuilder.BuildResult layout = new ItemEditorLayoutBuilder(this).build();
+        var layout = new ItemEditorLayoutBuilder(this).build();
+        this.layout = layout;
+        this.rawFocusApplyButton = null;
         root.child(layout.shell());
-        FlowLayout tabs = layout.tabs();
-        FlowLayout panelHost = layout.panelHost();
-        this.panelScroll = layout.panelScroll();
-        this.tooltipScroll = layout.tooltipScroll();
-        this.messageScroll = layout.messageScroll();
-        this.tooltipLines = layout.tooltipLines();
-        this.messages = layout.messages();
-        LabelComponent selectedCategoryLabel = layout.selectedCategoryLabel();
-        this.applyModeLabel = layout.applyModeLabel();
-        this.applyModeTextWidthHint = layout.applyModeTextWidthHint();
-        this.previewNameLabel = layout.previewNameLabel();
-        this.previewItem = layout.previewItem();
-        this.applyButton = layout.applyButton();
-        this.resetButton = layout.resetButton();
-        this.previewTextWidthHint = layout.previewTextWidthHint();
-        this.categoryController.bind(tabs, panelHost, this.panelScroll, selectedCategoryLabel);
+        this.categoryController.bind(layout.tabs(), layout.panelHost(), layout.panelScroll(), layout.selectedCategoryLabel());
 
         if (!this.sessionListenerRegistered) {
             this.session.addListener(this::refreshPreview);
@@ -237,11 +208,11 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
         this.categoryController.refreshCurrentPanel(panelScrollOffset);
         this.refreshPreview();
         if (this.pendingTooltipScrollOffset != null) {
-            ScrollStateUtil.restore(this.tooltipScroll, this.pendingTooltipScrollOffset);
+            ScrollStateUtil.restore(layout.tooltipScroll(), this.pendingTooltipScrollOffset);
             this.pendingTooltipScrollOffset = null;
         }
         if (this.pendingMessageScrollOffset != null) {
-            ScrollStateUtil.restore(this.messageScroll, this.pendingMessageScrollOffset);
+            ScrollStateUtil.restore(layout.messageScroll(), this.pendingMessageScrollOffset);
             this.pendingMessageScrollOffset = null;
         }
         this.requestResponsiveRelayout();
@@ -252,40 +223,66 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     }
 
     public void refreshPreview() {
-        if (this.previewItem != null) {
-            this.previewItem.stack(this.session.previewStack());
+        var layout = this.layout;
+        if (layout != null) {
+            this.refreshPreviewWidgets(layout);
         }
 
-        if (this.previewNameLabel != null) {
-            Component fullName = this.session.previewStack().getHoverName();
-            int maxWidth = Math.max(PREVIEW_TEXT_RENDER_MIN_WIDTH, this.previewTextContentWidth() - UiFactory.scaledPixels(PREVIEW_NAME_EXTRA_RESERVE));
-            this.previewNameLabel.text(UiFactory.fitToWidth(fullName, maxWidth));
-            this.previewNameLabel.tooltip(List.of(fullName));
+        ButtonComponent applyButton = this.rawFocusApplyButton;
+        if (applyButton == null && layout != null) {
+            applyButton = layout.applyButton();
+        }
+        if (applyButton != null) {
+            applyButton.active(!this.session.hasErrors());
+        }
+        if (layout != null && layout.resetButton() != null) {
+            layout.resetButton().active(this.session.dirty());
+        }
+        ItemEditorChangeSet changes = this.session.changes();
+        this.categoryController.refreshTabs(changes);
+        this.categoryController.refreshChangedMarkers(changes);
+    }
+
+    private void refreshPreviewWidgets(ItemEditorLayoutBuilder.BuildResult layout) {
+        var previewItem = layout.previewItem();
+        if (previewItem != null) {
+            previewItem.stack(this.session.previewStack());
         }
 
-        if (this.applyModeLabel != null) {
+        var previewNameLabel = layout.previewNameLabel();
+        if (previewNameLabel != null) {
+            Component fullName = previewItem.stack().getHoverName();
+            int maxWidth = Math.max(PREVIEW_TEXT_RENDER_MIN_WIDTH, this.previewTextContentWidth(layout) - UiFactory.scaledPixels(PREVIEW_NAME_EXTRA_RESERVE));
+            previewNameLabel.text(UiFactory.fitToWidth(fullName, maxWidth));
+            previewNameLabel.tooltip(List.of(fullName));
+        }
+
+        var applyModeLabel = layout.applyModeLabel();
+        if (applyModeLabel != null) {
             Component fullApplyModeText = Component.literal(this.applyModeText()).withStyle(this.applyModeColor());
-            this.applyModeLabel.text(UiFactory.fitToWidth(fullApplyModeText, Math.max(APPLY_MODE_TEXT_RENDER_MIN_WIDTH, this.applyModeTextWidthHint)));
-            this.applyModeLabel.tooltip(List.of(fullApplyModeText));
+            applyModeLabel.text(UiFactory.fitToWidth(fullApplyModeText, Math.max(APPLY_MODE_TEXT_RENDER_MIN_WIDTH, layout.applyModeTextWidthHint())));
+            applyModeLabel.tooltip(List.of(fullApplyModeText));
         }
 
-        if (this.tooltipLines != null) {
-            this.tooltipLines.clearChildren();
+        var tooltipLines = layout.tooltipLines();
+        if (tooltipLines != null) {
+            tooltipLines.clearChildren();
             var context = this.minecraft.level != null ? Item.TooltipContext.of(this.minecraft.level) : Item.TooltipContext.of(this.session.registryAccess());
             var tooltipStack = this.session.hasErrors() ? this.session.originalStack() : this.session.previewStack();
-            int tooltipContentWidth = this.previewTextContentWidth();
+            int tooltipContentWidth = this.previewTextContentWidth(layout);
             int scaledTooltipWidth = this.scaledTextWidth(tooltipContentWidth, PREVIEW_UI_SCALE);
-            this.safeTooltipLines(tooltipStack, context).stream().map(line -> UiFactory.bodyLabel(line, PREVIEW_UI_SCALE).maxWidth(scaledTooltipWidth))
-                    .forEach(this.tooltipLines::child);
-            ScrollStateUtil.sync(this.tooltipScroll);
+            this.tooltipLinesFromSnapshot(tooltipStack, context).stream().map(line -> UiFactory.bodyLabel(line, PREVIEW_UI_SCALE).maxWidth(scaledTooltipWidth))
+                    .forEach(tooltipLines::child);
+            ScrollStateUtil.sync(layout.tooltipScroll());
         }
 
-        if (this.messages != null) {
-            this.messages.clearChildren();
-            int contentWidth = this.previewTextContentWidth();
+        var messages = layout.messages();
+        if (messages != null) {
+            messages.clearChildren();
+            int contentWidth = this.previewTextContentWidth(layout);
             int scaledContentWidth = this.scaledTextWidth(contentWidth, PREVIEW_UI_SCALE);
             if (this.session.messages().isEmpty()) {
-                this.messages.child(UiFactory.muted(ItemEditorText.tr("screen.validation.none"), this.scaledTextWidth(contentWidth, PREVIEW_STATUS_TEXT_SCALE),
+                messages.child(UiFactory.muted(ItemEditorText.tr("screen.validation.none"), this.scaledTextWidth(contentWidth, PREVIEW_STATUS_TEXT_SCALE),
                         PREVIEW_STATUS_TEXT_SCALE));
             } else {
                 for (ValidationMessage message : this.session.messages()) {
@@ -302,21 +299,11 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
                         this.openValidationField(message.message());
                         return true;
                     });
-                    this.messages.child(label);
+                    messages.child(label);
                 }
             }
-            ScrollStateUtil.sync(this.messageScroll);
+            ScrollStateUtil.sync(layout.messageScroll());
         }
-
-        if (this.applyButton != null) {
-            this.applyButton.active(!this.session.hasErrors());
-        }
-        if (this.resetButton != null) {
-            this.resetButton.active(this.session.dirty());
-        }
-        ItemEditorChangeSet changes = this.session.changes();
-        this.categoryController.refreshTabs(changes);
-        this.categoryController.refreshChangedMarkers(changes);
     }
 
     private void openValidationField(String message) {
@@ -354,38 +341,34 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
         return this.changedOnly ? text.copy().withStyle(ChatFormatting.YELLOW) : text;
     }
 
-    void bindChangedOnlyButton(ButtonComponent button) {
-        this.changedOnlyButton = button;
-    }
-
     public void bindApplyButton(ButtonComponent button) {
-        this.applyButton = button;
+        this.rawFocusApplyButton = button;
         button.active(!this.session.hasErrors());
     }
 
     private void updateChangedOnlyButton() {
-        if (this.changedOnlyButton != null) {
-            this.changedOnlyButton.setMessage(this.changedOnlyButtonText());
+        if (this.layout != null && this.layout.changedOnlyButton() != null) {
+            this.layout.changedOnlyButton().setMessage(this.changedOnlyButtonText());
         }
     }
 
     public void refreshRawPanelWhenReady(CompletableFuture<?> preparation) {
-        if (preparation == null || this.rawPanelPreparation == preparation) {
+        this.rawPanelPreparation = preparation;
+    }
+
+    private void refreshPreparedRawPanel() {
+        var preparation = this.rawPanelPreparation;
+        if (preparation == null || !preparation.isDone() || this.minecraft.gui.screen() != this) {
             return;
         }
-        this.rawPanelPreparation = preparation;
-        preparation.whenComplete((ignored, error) -> this.minecraft.execute(() -> {
-            if (this.rawPanelPreparation != preparation) {
-                return;
-            }
-            this.rawPanelPreparation = null;
-            if (this.minecraft.gui.screen() != this || this.selectedModule.category() != EditorCategory.RAW_EDITOR) {
-                return;
-            }
-            if (error == null || isSupersededPreparation(error)) {
-                this.refreshCurrentPanel();
-            }
-        }));
+        this.rawPanelPreparation = null;
+        if (this.selectedModule.category() == EditorCategory.RAW_EDITOR) {
+            preparation.whenComplete((ignored, error) -> {
+                if (error == null || isSupersededPreparation(error)) {
+                    this.refreshCurrentPanel();
+                }
+            });
+        }
     }
 
     private static boolean isSupersededPreparation(Throwable error) {
@@ -468,6 +451,11 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
 
     public void openSearchablePickerDialog(String title, String body, List<String> values, Function<String, String> labelMapper,
             Consumer<String> selectionConsumer) {
+        this.openSearchablePickerDialog(UiFactory.title(title), body, values, labelMapper, selectionConsumer);
+    }
+
+    public void openSearchablePickerDialog(LabelComponent title, String body, List<String> values, Function<String, String> labelMapper,
+            Consumer<String> selectionConsumer) {
         this.dialogController.openSearchablePickerDialog(title, body, values, labelMapper, selectionConsumer);
     }
 
@@ -484,18 +472,27 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     }
 
     void suspendRawSearch() {
-        this.pendingRawEditorBinding = null;
+        this.rawEditorBinding = null;
+        this.rawSearchBindingPending = false;
+        this.rawValidationPending = false;
         this.dialogController.suspendRawSearch();
     }
 
-    public void bindRawSearchEditor(RawTextAreaComponent editor) {
-        this.pendingRawEditorBinding = editor;
+    public void bindRawEditor(RawTextAreaComponent editor, Runnable requestValidation) {
+        this.rawEditorBinding = new RawEditorBinding(editor, requestValidation);
+        this.rawSearchBindingPending = true;
+        this.rawValidationPending = false;
+    }
+
+    public boolean isCurrentRawEditor(RawTextAreaComponent editor) {
+        return this.minecraft.gui.screen() == this && !this.rawValidationPending && this.rawEditorBinding != null && this.rawEditorBinding.editor() == editor;
     }
 
     private void bindMountedRawEditor() {
-        RawTextAreaComponent editor = this.pendingRawEditorBinding;
-        if (editor == null || this.rootLayout == null || editor.focusHandler() == null) return;
-        this.pendingRawEditorBinding = null;
+        if (!this.rawSearchBindingPending || this.rootLayout == null) return;
+        RawTextAreaComponent editor = this.rawEditorBinding.editor();
+        if (editor.focusHandler() == null) return;
+        this.rawSearchBindingPending = false;
         if (editor.root() == this.rootLayout) this.dialogController.bindRawSearchEditor(editor);
     }
 
@@ -626,19 +623,18 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
 
     @Override
     public void resize(int width, int height) {
-        this.pendingRawEditorBinding = null;
         var stringEditor = this.dialogController.rawStringEditor();
-        this.dialogController.suspendRawSearch();
+        this.suspendRawSearch();
         if (this.pendingPanelScrollOffset == null) {
-            this.pendingPanelScrollOffset = ScrollStateUtil.offset(this.panelScroll);
+            this.preservePanelScrollOnNextBuild(this.panelScrollOffsetToRemember());
         }
         if (this.pendingTooltipScrollOffset == null) {
-            this.pendingTooltipScrollOffset = ScrollStateUtil.offset(this.tooltipScroll);
+            this.pendingTooltipScrollOffset = ScrollStateUtil.offset(this.tooltipScroll());
         }
         if (this.pendingMessageScrollOffset == null) {
-            this.pendingMessageScrollOffset = ScrollStateUtil.offset(this.messageScroll);
+            this.pendingMessageScrollOffset = ScrollStateUtil.offset(this.messageScroll());
         }
-        this.clearDialog();
+        this.dialogController.clearDialog();
         if (this.uiAdapter != null) {
             this.uiAdapter.dispose();
             this.uiAdapter = null;
@@ -649,11 +645,13 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
 
     @Override
     public void removed() {
-        this.pendingRawEditorBinding = null;
+        this.rawSearchBindingPending = this.rawEditorBinding != null;
+        this.rawValidationPending = this.rawEditorBinding != null;
         this.dialogController.closeRawSearch();
+        this.dialogController.closeImageArtDialog();
         this.preservePanelScrollOnNextBuild(this.panelScrollOffset());
-        this.pendingTooltipScrollOffset = ScrollStateUtil.offset(this.tooltipScroll);
-        this.pendingMessageScrollOffset = ScrollStateUtil.offset(this.messageScroll);
+        this.pendingTooltipScrollOffset = ScrollStateUtil.offset(this.tooltipScroll());
+        this.pendingMessageScrollOffset = ScrollStateUtil.offset(this.messageScroll());
         super.removed();
     }
 
@@ -713,9 +711,14 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     @Override
     public void tick() {
         super.tick();
+        this.refreshPreparedRawPanel();
         this.bindMountedRawEditor();
         this.dialogController.tick();
         this.runPendingInitialResponsiveRefresh();
+        if (this.rawValidationPending) {
+            this.rawValidationPending = false;
+            this.rawEditorBinding.requestValidation().run();
+        }
         this.runDeferredPanelScrollRestore();
         this.categoryController.tickSearch();
     }
@@ -723,9 +726,7 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     void attachDialog(FlowLayout dialog) {
         this.clearDialog();
         this.activeDialog = dialog;
-        if (this.rootLayout != null) {
-            this.rootLayout.child(dialog);
-        }
+        UiFactory.attachDialog(this.rootLayout, dialog);
     }
 
     void clearDialog() {
@@ -857,17 +858,15 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
         };
     }
 
-    private List<Component> safeTooltipLines(ItemStack stack, Item.TooltipContext context) {
-        ItemStack safe = stack.copy();
-        if (safe.has(DataComponents.BUNDLE_CONTENTS)) {
-            safe.remove(DataComponents.BUNDLE_CONTENTS);
+    private List<Component> tooltipLinesFromSnapshot(ItemStack snapshot, Item.TooltipContext context) {
+        if (snapshot.has(DataComponents.BUNDLE_CONTENTS)) {
+            snapshot.remove(DataComponents.BUNDLE_CONTENTS);
         }
         try {
-            return this.withoutTooltipTitleLine(safe.getTooltipLines(context, this.minecraft.player, TooltipFlag.NORMAL), safe.getHoverName());
+            return this.withoutTooltipTitleLine(snapshot.getTooltipLines(context, this.minecraft.player, TooltipFlag.NORMAL), snapshot.getHoverName());
         } catch (RuntimeException exception) {
-            List<Component> fallback = new ArrayList<>();
-            fallback.add(safe.getHoverName());
-            return this.withoutTooltipTitleLine(fallback, safe.getHoverName());
+            Component title = snapshot.getHoverName();
+            return this.withoutTooltipTitleLine(List.of(title), title);
         }
     }
 
@@ -876,18 +875,10 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
             return List.of();
         }
         String titleText = title == null ? "" : title.getString();
-        if (titleText.isBlank()) {
+        if (titleText.isBlank() || !lines.getFirst().getString().equals(titleText)) {
             return List.copyOf(lines);
         }
-
-        Component first = lines.getFirst();
-        if (!first.getString().equals(titleText)) {
-            return List.copyOf(lines);
-        }
-        if (lines.size() == 1) {
-            return List.of();
-        }
-        return List.copyOf(lines.subList(1, lines.size()));
+        return lines.size() == 1 ? List.of() : List.copyOf(lines.subList(1, lines.size()));
     }
 
     private ChatFormatting applyModeColor() {
@@ -911,9 +902,9 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
 
     public void restorePanelScroll(double scrollAmount) {
         long request = ++this.panelScrollRestoreRequest;
-        ScrollStateUtil.restore(this.panelScroll, scrollAmount);
+        ScrollStateUtil.restore(this.panelScroll(), scrollAmount);
         this.minecraft.execute(() -> {
-            if (request == this.panelScrollRestoreRequest) ScrollStateUtil.restore(this.panelScroll, scrollAmount);
+            if (request == this.panelScrollRestoreRequest) ScrollStateUtil.restore(this.panelScroll(), scrollAmount);
         });
     }
 
@@ -928,34 +919,42 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     }
 
     public double panelScrollOffset() {
-        return ScrollStateUtil.offset(this.panelScroll);
+        return ScrollStateUtil.offset(this.panelScroll());
     }
 
     double panelScrollOffsetToRemember() {
         return this.deferredPanelScrollOffset == null ? this.panelScrollOffset() : this.deferredPanelScrollOffset;
     }
 
-    private int previewTextContentWidth() {
-        int hinted = this.previewTextWidthHint;
-        int measured = 0;
-        if (this.tooltipScroll != null && this.tooltipScroll.width() > 0) {
-            measured = Math.max(measured, this.tooltipScroll.width() - UiFactory.scrollContentInset(PREVIEW_SCROLLBAR_BASE_THICKNESS));
-        }
-        if (this.messageScroll != null && this.messageScroll.width() > 0) {
-            measured = Math.max(measured, this.messageScroll.width() - UiFactory.scrollContentInset(PREVIEW_SCROLLBAR_BASE_THICKNESS));
-        }
-        if (measured > 0) {
-            return measured;
-        }
-        return hinted;
+    private ScrollContainer<FlowLayout> panelScroll() {
+        return this.layout == null ? null : this.layout.panelScroll();
+    }
+
+    private ScrollContainer<FlowLayout> tooltipScroll() {
+        return this.layout == null ? null : this.layout.tooltipScroll();
+    }
+
+    private ScrollContainer<FlowLayout> messageScroll() {
+        return this.layout == null ? null : this.layout.messageScroll();
+    }
+
+    private int previewTextContentWidth(ItemEditorLayoutBuilder.BuildResult layout) {
+        int width = Math.max(componentWidth(layout.tooltipScroll()), componentWidth(layout.messageScroll()));
+        int measured = width > 0 ? width - UiFactory.scrollContentInset(PREVIEW_SCROLLBAR_BASE_THICKNESS) : 0;
+        return measured > 0 ? measured : layout.previewTextWidthHint();
+    }
+
+    private static int componentWidth(ScrollContainer<FlowLayout> component) {
+        return component == null ? 0 : component.width();
     }
 
     public int editorContentWidthHint() {
-        if (this.panelScroll != null && this.panelScroll.width() > 0) {
+        var panelScroll = this.panelScroll();
+        if (panelScroll != null && panelScroll.width() > 0) {
             int contentGutterReserve = UiFactory.scrollContentInset(PANEL_SCROLLBAR_BASE_THICKNESS);
             int chromeReserve = UiFactory.scaledPixels(EDITOR_CONTENT_HINT_CHROME_BASE);
-            int measuredHint = this.panelScroll.width() - contentGutterReserve - chromeReserve;
-            return Math.min(this.panelScroll.width(), measuredHint);
+            int measuredHint = panelScroll.width() - contentGutterReserve - chromeReserve;
+            return Math.min(panelScroll.width(), measuredHint);
         }
 
         int shellWidth = this.estimatedShellWidth();
@@ -985,8 +984,9 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     }
 
     public int editorContentHeightHint() {
-        if (this.panelScroll != null && this.panelScroll.height() > 0) {
-            return this.panelScroll.height();
+        var panelScroll = this.panelScroll();
+        if (panelScroll != null && panelScroll.height() > 0) {
+            return panelScroll.height();
         }
 
         int viewportFloor = (int) Math.round(this.screenHeight() * EDITOR_CONTENT_HEIGHT_VIEWPORT_RATIO);
@@ -1041,7 +1041,7 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
         if (this.deferredPanelScrollOffset == null || this.deferredPanelScrollRestoreTicks <= 0) {
             return;
         }
-        ScrollStateUtil.restore(this.panelScroll, this.deferredPanelScrollOffset);
+        ScrollStateUtil.restore(this.panelScroll(), this.deferredPanelScrollOffset);
         this.deferredPanelScrollRestoreTicks--;
         if (this.deferredPanelScrollRestoreTicks <= 0) {
             this.deferredPanelScrollOffset = null;
@@ -1051,9 +1051,9 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     private int responsiveWidthSignature() {
         int tabsWidth = this.categoryController.measuredTabsWidth();
         int panelWidth = this.categoryController.measuredPanelWidth();
-        int panelScrollWidth = this.panelScroll == null ? 0 : this.panelScroll.width();
-        int tooltipScrollWidth = this.tooltipScroll == null ? 0 : this.tooltipScroll.width();
-        int validationScrollWidth = this.messageScroll == null ? 0 : this.messageScroll.width();
+        int panelScrollWidth = componentWidth(this.panelScroll());
+        int tooltipScrollWidth = componentWidth(this.tooltipScroll());
+        int validationScrollWidth = componentWidth(this.messageScroll());
         int signature = RESPONSIVE_SIGNATURE_SEED;
         signature = (signature * RESPONSIVE_SIGNATURE_MULTIPLIER) + tabsWidth;
         signature = (signature * RESPONSIVE_SIGNATURE_MULTIPLIER) + panelWidth;
@@ -1066,4 +1066,6 @@ public final class ItemEditorScreen extends BaseOwoScreen<StackLayout> {
     int estimatedShellWidth() {
         return ItemEditorLayoutBuilder.estimatedShellWidth(this.width, this.height);
     }
+
+    private record RawEditorBinding(RawTextAreaComponent editor, Runnable requestValidation) {}
 }

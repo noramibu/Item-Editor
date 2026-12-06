@@ -47,10 +47,6 @@ public final class PanelBindings {
         return value -> mutate(screen, () -> updater.accept(value));
     }
 
-    static <T> Consumer<T> value(ItemEditorScreen screen, Consumer<T> updater) {
-        return value -> mutate(screen, () -> updater.accept(value));
-    }
-
     static <T> Consumer<T> value(ItemEditorScreen screen, Consumer<T> updater, Runnable afterRebuild) {
         return value -> mutate(screen, () -> updater.accept(value), afterRebuild);
     }

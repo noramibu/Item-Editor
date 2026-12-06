@@ -6,12 +6,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import me.noramibu.itemeditor.util.RawTextScan;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.TagParser;
 
 public final class CommandTextTools {
     public static final int MAX_PARSE_LENGTH = 32_768;
+    private static final String COMMAND_KEY = "Command";
 
     private CommandTextTools() {}
 
@@ -72,27 +71,29 @@ public final class CommandTextTools {
                 depth--;
                 continue;
             }
-            String key;
+            int keyStart;
+            int keyLength;
             if (c == '\'' || c == '"') {
                 int end = RawTextScan.quotedEnd(text, i + 1, c);
                 if (end < 0) break;
-                key = text.substring(i + 1, end);
+                keyStart = i + 1;
+                keyLength = end - keyStart;
                 i = end;
             } else if (Character.isLetter(c) && depth > 0) {
-                int start = i;
+                keyStart = i;
                 while (i + 1 < text.length() && Character.isJavaIdentifierPart(text.charAt(i + 1)))
                     i++;
-                key = text.substring(start, i + 1);
+                keyLength = i + 1 - keyStart;
             } else continue;
-            if (depth <= 0 || !key.equals("Command")) continue;
-            int colon = whitespace(text, i + 1);
+            if (depth <= 0 || keyLength != COMMAND_KEY.length() || !text.startsWith(COMMAND_KEY, keyStart)) continue;
+            int colon = RawTextScan.skipWhitespaceForward(text, i + 1);
             if (colon >= text.length() || text.charAt(colon) != ':') continue;
-            int start = whitespace(text, colon + 1);
+            int start = RawTextScan.skipWhitespaceForward(text, colon + 1);
             if (start >= text.length() || (text.charAt(start) != '"' && text.charAt(start) != '\'')) continue;
             int end = RawTextScan.quotedEnd(text, start + 1, text.charAt(start));
             if (end < 0) break;
             try {
-                if (TagParser.create(NbtOps.INSTANCE).parseFully(text.substring(start, end + 1)) instanceof StringTag(String value))
+                if (RawEmbeddedString.SNBT_PARSER.parseFully(text.substring(start, end + 1)) instanceof StringTag(String value))
                     commands.add(new RawEmbeddedString.Slice(start, end + 1, value));
             } catch (Exception ignored) {
             }
@@ -101,16 +102,10 @@ public final class CommandTextTools {
         return List.copyOf(commands);
     }
 
-    private static int whitespace(String text, int offset) {
-        while (offset < text.length() && Character.isWhitespace(text.charAt(offset)))
-            offset++;
-        return offset;
-    }
-
     public static String compactData(String value) {
         if (value.length() > RawEmbeddedString.MAX_LENGTH) throw new IllegalArgumentException("too_large");
         try {
-            TagParser.create(NbtOps.INSTANCE).parseFully(value);
+            RawEmbeddedString.SNBT_PARSER.parseFully(value);
         } catch (Exception error) {
             throw new IllegalArgumentException("invalid", error);
         }

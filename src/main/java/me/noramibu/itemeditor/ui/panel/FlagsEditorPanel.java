@@ -93,7 +93,7 @@ public final class FlagsEditorPanel implements EditorPanel {
             left.horizontalSizing(Sizing.expand(50));
             right.horizontalSizing(Sizing.expand(50));
 
-            int columnWidth = Math.max(1, Math.max(OPTION_COLUMN_WIDTH_MIN, (contentWidth - UiFactory.scaledPixels(OPTION_COLUMN_RESERVE)) / 2));
+            int columnWidth = Math.max(OPTION_COLUMN_WIDTH_MIN, (contentWidth - UiFactory.scaledPixels(OPTION_COLUMN_RESERVE)) / 2);
             int labelWidth = this.clampLabelWidth(columnWidth);
             for (int index = 0; index < OPTIONS.size(); index++) {
                 UIComponent checkbox = this.checkboxForOption(state, OPTIONS.get(index), labelWidth);

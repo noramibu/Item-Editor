@@ -47,7 +47,8 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
             return;
         }
 
-        EntityType<?> entityType = this.resolveEntityType(context, context.special().spawnEggEntity.entityId);
+        Identifier entityId = IdFieldNormalizer.parse(context.special().spawnEggEntity.entityId);
+        EntityType<?> entityType = BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
         if (entityType == null) {
             context.messages()
                     .add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed", ItemEditorText.str("special.spawn_egg.entity"))));
@@ -64,30 +65,6 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
 
     private boolean supportsSpawnEggData(SpecialDataApplyContext context) {
         return context.previewStack().getItem() instanceof SpawnEggItem || context.originalStack().getItem() instanceof SpawnEggItem;
-    }
-
-    private EntityType<?> resolveEntityType(SpecialDataApplyContext context, String rawId) {
-        String normalized = rawId == null ? "" : rawId.trim();
-        if (!normalized.isBlank()) {
-            Identifier identifier = IdFieldNormalizer.parse(normalized);
-            if (identifier == null) {
-                return null;
-            }
-            return BuiltInRegistries.ENTITY_TYPE.getOptional(identifier).orElse(null);
-        }
-
-        if (context.previewStack().getItem() instanceof SpawnEggItem) {
-            return SpawnEggItem.getType(context.previewStack());
-        }
-        if (context.originalStack().getItem() instanceof SpawnEggItem) {
-            return SpawnEggItem.getType(context.originalStack());
-        }
-        TypedEntityData<EntityType<?>> previewData = context.previewStack().get(DataComponents.ENTITY_DATA);
-        if (previewData != null) {
-            return previewData.type();
-        }
-        TypedEntityData<EntityType<?>> originalData = context.originalStack().get(DataComponents.ENTITY_DATA);
-        return originalData == null ? null : originalData.type();
     }
 
     private boolean applyVillagerDataAndTrades(CompoundTag entityTag, EntityType<?> entityType, SpecialDataApplyContext context) {
@@ -140,11 +117,11 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
 
     private boolean applyVillagerData(CompoundTag entityTag, SpecialDataApplyContext context) {
         ItemEditorState.SpecialData special = context.special();
-        String typeId = normalizeId(special.spawnEggVillagerTypeId);
-        String professionId = normalizeId(special.spawnEggVillagerProfessionId);
+        String typeId = IdFieldNormalizer.normalize(special.spawnEggVillagerTypeId);
+        String professionId = IdFieldNormalizer.normalize(special.spawnEggVillagerProfessionId);
         String rawLevel = special.spawnEggVillagerLevel == null ? "" : special.spawnEggVillagerLevel.trim();
 
-        CompoundTag villagerDataTag = entityTag.getCompoundOrEmpty("VillagerData").copy();
+        CompoundTag villagerDataTag = entityTag.getCompoundOrEmpty("VillagerData");
         villagerDataTag.remove("type");
         villagerDataTag.remove("profession");
         villagerDataTag.remove("level");
@@ -195,7 +172,7 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
 
     private boolean applyVillagerTrades(CompoundTag entityTag, SpecialDataApplyContext context) {
         List<ItemEditorState.VillagerTradeDraft> trades = context.special().spawnEggVillagerTrades;
-        CompoundTag offersTag = entityTag.getCompoundOrEmpty("Offers").copy();
+        CompoundTag offersTag = entityTag.getCompoundOrEmpty("Offers");
         if (trades.isEmpty()) {
             offersTag.remove("Recipes");
             if (offersTag.isEmpty()) entityTag.remove("Offers");
@@ -268,7 +245,7 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
             return templateTag;
         }
 
-        String itemId = normalizeId(stackDraft.itemId);
+        String itemId = IdFieldNormalizer.normalize(stackDraft.itemId);
         if (itemId.isBlank()) {
             context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.component_failed",
                     ItemEditorText.str("special.spawn_egg.villager.trade") + " " + (tradeIndex + 1) + " - " + label)));
@@ -306,10 +283,6 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
         return encoded.result().filter(CompoundTag.class::isInstance).map(CompoundTag.class::cast).orElse(null);
     }
 
-    private static String normalizeId(String raw) {
-        return raw == null ? "" : IdFieldNormalizer.normalize(raw);
-    }
-
     private boolean sameSpawnEggData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {
         return EntitySpawnDataUtil.sameEntity(current.spawnEggEntity, baseline.spawnEggEntity)
                 && Objects.equals(current.spawnEggVillagerTypeId, baseline.spawnEggVillagerTypeId)
@@ -333,10 +306,6 @@ final class SpawnEggSpecialDataApplier extends AbstractPreviewApplierSupport imp
     private static boolean tradeStackDiffers(ItemEditorState.TradeStackDraft left, ItemEditorState.TradeStackDraft right) {
         return !Objects.equals(left.itemId, right.itemId) || !Objects.equals(left.count, right.count)
                 || !ItemStack.isSameItemSameComponents(left.templateStack, right.templateStack)
-                || safeCount(left.templateStack) != safeCount(right.templateStack);
-    }
-
-    private static int safeCount(ItemStack stack) {
-        return stack == null || stack.isEmpty() ? 0 : stack.getCount();
+                || left.templateStack.getCount() != right.templateStack.getCount();
     }
 }

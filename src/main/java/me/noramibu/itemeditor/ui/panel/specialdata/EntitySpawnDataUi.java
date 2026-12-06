@@ -31,6 +31,7 @@ import me.noramibu.itemeditor.ui.component.RichTextHorizontalScrollbarComponent;
 import me.noramibu.itemeditor.ui.component.StyledTextFieldSection;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.ui.component.UnifiedColorPickerDialog;
+import me.noramibu.itemeditor.util.BlockStateField;
 import me.noramibu.itemeditor.util.IdFieldNormalizer;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RegistryUtil;
@@ -52,8 +53,6 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Property;
 
 final class EntitySpawnDataUi {
     private static final SpecialDataSearch.Field ADD_EFFECT = () -> "special.entity.effects.add";
@@ -72,11 +71,11 @@ final class EntitySpawnDataUi {
             result.addAll(displayAxisTargets(context, draft, path, scope, expand));
             result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, () -> {
                 expand.run();
-                draft.uiDisplayTransformCollapsed = false;
+                draft.ui.displayTransformCollapsed = false;
             }, TransformField.values()));
             result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, () -> {
                 expand.run();
-                draft.uiDisplayRenderingCollapsed = false;
+                draft.ui.displayRenderingCollapsed = false;
             }, RenderingField.values()));
             switch (EntitySpawnDataUtil.displayType(draft.entityId)) {
                 case "text" -> result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, expand, TextField.values()));
@@ -86,14 +85,8 @@ final class EntitySpawnDataUi {
                 }
                 case "block" -> {
                     result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, path, scope, expand, DISPLAY_BLOCK));
-                    String blockId = EntitySpawnDataUtil.displayValue(draft, "block", "minecraft:air");
-                    Identifier id = IdFieldNormalizer.parse(blockId);
-                    Block block = id == null ? null : BuiltInRegistries.BLOCK.getOptional(id).orElse(null);
-                    if (block != null) {
-                        for (Property<?> property : block.getStateDefinition().getProperties()) {
-                            result.add(searchTarget(context, path, property.getName(), property.getName(), scope, "display-property:" + property.getName(),
-                                    expand));
-                        }
+                    for (String propertyName : BlockStateField.namesForBlock(displayBlock(draft))) {
+                        result.add(SpecialDataSearch.target(context, path, propertyName, propertyName, scope, "display-property:" + propertyName, expand));
                     }
                 }
                 default -> {
@@ -103,19 +96,19 @@ final class EntitySpawnDataUi {
             result.addAll(healthSearchTargets(context, draft.entityId, draft.attributes, path, scope, expand));
             result.addAll(attributeSearchTargets(context, draft.entityId, draft.attributes, path, scope, () -> {
                 expand.run();
-                draft.uiAttributesCollapsed = false;
+                draft.ui.attributesCollapsed = false;
             }, Set.of()));
             result.addAll(equipmentSearchTargets(context, draft.equipment, EquipmentSlot.VALUES, true, path, expand));
         }
         if (living || !draft.effects.isEmpty()) {
             Runnable showEffects = () -> {
                 expand.run();
-                draft.uiEffectsCollapsed = false;
+                draft.ui.effectsCollapsed = false;
             };
             var effectPath = new ArrayList<>(path);
             effectPath.add(ItemEditorText.str("special.entity.effects"));
             result.addAll(SpecialDataSearch.targets(context, EditorCategory.SPECIAL_DATA, effectPath, scope, showEffects, ADD_EFFECT));
-            result.addAll(PotionSpecialDataSection.effectSearchTargets(context, draft.effects, EditorCategory.SPECIAL_DATA, effectPath, showEffects));
+            result.addAll(PotionSpecialDataSection.effectSearchTargets(context, draft.effects, effectPath, showEffects));
         }
         if (draft.entityId.equals("minecraft:sulfur_cube")) {
             result.addAll(equipmentSearchTargets(context, draft.equipment, List.of(EquipmentSlot.BODY), false, path, expand));
@@ -141,7 +134,7 @@ final class EntitySpawnDataUi {
         for (String id : attributeIds(context, entityId, attributes, excludedIds)) {
             var attributePath = new ArrayList<>(path);
             attributePath.add(ItemEditorText.str("category.attributes.title"));
-            result.add(searchTarget(context, attributePath, attributeLabel(context, id).getString(), id, scope, "entity-attribute:" + id, expand));
+            result.add(SpecialDataSearch.target(context, attributePath, attributeLabel(context, id).getString(), id, scope, "entity-attribute:" + id, expand));
         }
         return result;
     }
@@ -175,18 +168,6 @@ final class EntitySpawnDataUi {
         return result;
     }
 
-    private static EditorSearchDialog.Target searchTarget(SpecialDataPanelContext context, List<String> path, String label, String terms, String scope,
-            String field, Runnable expand) {
-        var fullPath = new ArrayList<String>();
-        fullPath.add(SpecialDataSearch.categoryTitle(context, EditorCategory.SPECIAL_DATA));
-        fullPath.addAll(path);
-        fullPath.add(label);
-        return new EditorSearchDialog.Target(fullPath, terms, () -> {
-            expand.run();
-            context.screen().revealSearchTarget(EditorCategory.SPECIAL_DATA, new EditorSearchDialog.Location(scope, field));
-        });
-    }
-
     private static final int NAME_EDITOR_HEIGHT = 54;
     private static final int DISPLAY_PICK_BUTTON_WIDTH = 96;
 
@@ -196,7 +177,7 @@ final class EntitySpawnDataUi {
             String colorTitleKey, String gradientTitleKey) {
         StyledTextFieldSection.BoundEditor nameSection = StyledTextFieldSection.create(context.screen(), RichTextDocument.fromMarkup(draft.customName),
                 Sizing.fill(100), UiFactory.fixed(NAME_EDITOR_HEIGHT), ItemEditorText.str(placeholderKey), StyledTextFieldSection.StylePreset.name(),
-                ItemEditorText.str(colorTitleKey), ItemEditorText.str(gradientTitleKey), "", "", null,
+                ItemEditorText.str(colorTitleKey), ItemEditorText.str(gradientTitleKey),
                 document -> document.logicalLineCount() > 1 ? ItemEditorText.str("special.spawn_egg.name.single_line") : null,
                 document -> context.mutate(() -> draft.customName = TextComponentUtil.serializeEditorDocument(document)));
 
@@ -209,10 +190,10 @@ final class EntitySpawnDataUi {
 
     static FlowLayout flags(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, EntityTagFieldsUi tags) {
         FlowLayout group = UiFactory.column().gap(2);
-        boolean expanded = draft.uiExpandedTagGroups.contains("flags");
+        boolean expanded = draft.ui.expandedTagGroups.contains("flags");
         group.child(UiFactory.collapsibleHeader(UiFactory.title(ItemEditorText.tr("special.entity.flags")), !expanded, () -> context.mutateRefresh(() -> {
-            if (expanded) draft.uiExpandedTagGroups.remove("flags");
-            else draft.uiExpandedTagGroups.add("flags");
+            if (expanded) draft.ui.expandedTagGroups.remove("flags");
+            else draft.ui.expandedTagGroups.add("flags");
         })));
         if (!expanded) return group;
 
@@ -231,10 +212,10 @@ final class EntitySpawnDataUi {
         title.tooltip(List.of(ItemEditorText.tr("special.entity.effects.tooltip")));
         header.child(title.horizontalSizing(Sizing.expand(100)));
         header.child(UiFactory.muted(EditorSectionSummary.configuredCount(draft.effects.size())));
-        header.child(UiFactory.collapseToggleButton(draft.uiEffectsCollapsed,
-                () -> context.mutateRefresh(() -> draft.uiEffectsCollapsed = !draft.uiEffectsCollapsed)));
+        header.child(UiFactory.collapseToggleButton(draft.ui.effectsCollapsed,
+                () -> context.mutateRefresh(() -> draft.ui.effectsCollapsed = !draft.ui.effectsCollapsed)));
         group.child(header);
-        if (draft.uiEffectsCollapsed) {
+        if (draft.ui.effectsCollapsed) {
             return group;
         }
         if (draft.effects.isEmpty()) {
@@ -360,9 +341,9 @@ final class EntitySpawnDataUi {
 
     private static FlowLayout displayTransform(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft) {
         FlowLayout group = UiFactory.column().gap(2);
-        group.child(displayHeader(context, "special.entity.display.transform", draft.uiDisplayTransformCollapsed,
-                value -> draft.uiDisplayTransformCollapsed = value));
-        if (draft.uiDisplayTransformCollapsed) {
+        group.child(displayHeader(context, "special.entity.display.transform", draft.ui.displayTransformCollapsed,
+                value -> draft.ui.displayTransformCollapsed = value));
+        if (draft.ui.displayTransformCollapsed) {
             return group;
         }
 
@@ -374,9 +355,9 @@ final class EntitySpawnDataUi {
 
     private static FlowLayout displayRendering(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft) {
         FlowLayout group = UiFactory.column().gap(2);
-        group.child(displayHeader(context, "special.entity.display.rendering", draft.uiDisplayRenderingCollapsed,
-                value -> draft.uiDisplayRenderingCollapsed = value));
-        if (draft.uiDisplayRenderingCollapsed) {
+        group.child(displayHeader(context, "special.entity.display.rendering", draft.ui.displayRenderingCollapsed,
+                value -> draft.ui.displayRenderingCollapsed = value));
+        if (draft.ui.displayRenderingCollapsed) {
             return group;
         }
 
@@ -398,7 +379,7 @@ final class EntitySpawnDataUi {
         FlowLayout group = UiFactory.column().gap(2);
         group.child(UiFactory.muted(ItemEditorText.tr("special.entity.display.block_state")));
         String blockId = EntitySpawnDataUtil.displayValue(draft, "block", "minecraft:air");
-        Block block = displayBlock(draft);
+        FlowLayout properties = UiFactory.column().gap(2);
         Component contextTitle = ItemEditorText.tr("special.entity.display.title").copy().append(" > ").append(DISPLAY_BLOCK.text());
         Consumer<ItemStack> applyBlockItem = stack -> setDisplayBlock(draft, stack);
         ButtonComponent edit = context.itemEditButton(() -> displayBlockItem(draft), applyBlockItem, contextTitle);
@@ -406,20 +387,24 @@ final class EntitySpawnDataUi {
                 .filter(id -> BuiltInRegistries.BLOCK.getValue(Identifier.parse(id)).asItem() instanceof BlockItem).toList();
         ButtonComponent pick = context.itemPickButton(ItemEditorText.str("special.entity.display.block_picker"), blockItemIds, applyBlockItem, contextTitle);
         group.child(PickerFieldFactory.textFieldWithActions(context, DISPLAY_BLOCK.text(), blockId, value -> {
-            setDisplayBlock(draft, value);
-            context.updateItemEditButton(edit, displayBlockItem(draft));
+            if (setDisplayBlock(draft, value)) {
+                context.updateItemEditButton(edit, displayBlockItem(draft));
+                refreshBlockProperties(context, draft, properties);
+            }
         }, DISPLAY_PICK_BUTTON_WIDTH, edit, pick));
-
-        if (block == null) {
-            return group;
-        }
-        Map<String, String> selected = EntitySpawnDataUtil.parseDisplayProperties(EntitySpawnDataUtil.displayValue(draft, "block_properties", ""));
-        List<Property<?>> properties = new ArrayList<>(block.getStateDefinition().getProperties());
-        properties.sort(Comparator.comparing(Property::getName));
-        for (Property<?> property : properties) {
-            group.child(blockProperty(context, draft, block.defaultBlockState(), property, selected));
-        }
+        group.child(properties);
+        refreshBlockProperties(context, draft, properties);
         return group;
+    }
+
+    private static void refreshBlockProperties(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, FlowLayout fields) {
+        fields.clearChildren();
+        List<BlockStateField> properties = BlockStateField.forBlock(displayBlock(draft));
+        if (properties.isEmpty()) return;
+        Map<String, String> selected = EntitySpawnDataUtil.parseDisplayProperties(EntitySpawnDataUtil.displayValue(draft, "block_properties", ""));
+        for (BlockStateField property : properties) {
+            fields.child(blockProperty(context, draft, property, selected));
+        }
     }
 
     private static FlowLayout itemDisplay(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft) {
@@ -450,7 +435,7 @@ final class EntitySpawnDataUi {
                 RichTextDocument.fromMarkup(EntitySpawnDataUtil.displayValue(draft, "text", "")), Sizing.fill(100),
                 Sizing.fixed(Math.clamp(context.screen().height / 2, 86, 320)), ItemEditorText.str("special.entity.display.text_placeholder"),
                 StyledTextFieldSection.StylePreset.name(), ItemEditorText.str("special.entity.display.text_color_title"),
-                ItemEditorText.str("special.entity.display.text_gradient_title"), "", "", null, document -> null,
+                ItemEditorText.str("special.entity.display.text_gradient_title"), document -> null,
                 document -> context.mutate(() -> draft.displayValues.put("text", TextComponentUtil.serializeEditorDocument(document))));
         editor.editor().lineWrapWidthOverride(Math.max(2, ValidationUtil.parseIntOrDefault(EntitySpawnDataUtil.displayValue(draft, "line_width", "200"), 200)));
         FlowLayout frame = UiFactory.framedEditorCard();
@@ -511,7 +496,7 @@ final class EntitySpawnDataUi {
         var result = new ArrayList<EditorSearchDialog.Target>();
         Runnable show = () -> {
             expand.run();
-            draft.uiDisplayTransformCollapsed = false;
+            draft.ui.displayTransformCollapsed = false;
         };
         for (TransformField vector : TransformField.values()) {
             var vectorPath = new ArrayList<>(path);
@@ -611,18 +596,21 @@ final class EntitySpawnDataUi {
         return flag(context, labelKey, EntitySpawnDataUtil.displayFlag(draft, key), value -> draft.displayValues.put(key, Boolean.toString(value)));
     }
 
-    private static UIComponent blockProperty(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, BlockState defaultState,
-            Property<?> property, Map<String, String> selected) {
-        List<String> values = SpecialDataPanelContext.propertyValues(property, true);
-        String current = selected.getOrDefault(property.getName(), propertyValue(defaultState, property));
+    private static UIComponent blockProperty(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft, BlockStateField property,
+            Map<String, String> selected) {
+        List<String> values = property.sortedValues();
+        String current = selected.getOrDefault(property.name(), property.defaultValue());
         ButtonComponent button = UiFactory.button(Component.literal(current), UiFactory.ButtonTextPreset.STANDARD, anchor -> context.openDropdown(anchor,
-                values, value -> value, value -> context.mutateRefresh(() -> setDisplayProperty(draft, property.getName(), value))));
-        return CompactFieldLayout.selectorRow(Component.literal(property.getName()), button).id("display-property:" + property.getName());
+                values, value -> value, value -> context.mutateRefresh(() -> setDisplayProperty(draft, property.name(), value))));
+        return CompactFieldLayout.selectorRow(Component.literal(property.name()), button).id("display-property:" + property.name());
     }
 
-    private static void setDisplayBlock(ItemEditorState.EntitySpawnDraft draft, String blockId) {
-        draft.displayValues.put("block", IdFieldNormalizer.normalize(blockId));
+    private static boolean setDisplayBlock(ItemEditorState.EntitySpawnDraft draft, String blockId) {
+        String normalized = IdFieldNormalizer.normalize(blockId);
+        if (normalized.equals(EntitySpawnDataUtil.displayValue(draft, "block", "minecraft:air"))) return false;
+        draft.displayValues.put("block", normalized);
         draft.displayValues.remove("block_properties");
+        return true;
     }
 
     private static Block displayBlock(ItemEditorState.EntitySpawnDraft draft) {
@@ -655,15 +643,11 @@ final class EntitySpawnDataUi {
         draft.displayValues.put("block_properties", EntitySpawnDataUtil.serializeDisplayProperties(properties));
     }
 
-    private static <T extends Comparable<T>> String propertyValue(BlockState state, Property<T> property) {
-        return property.getName(state.getValue(property));
-    }
-
     record DisplayField(String key, String fallback, Component label, double step) {}
 
     static FlowLayout attributes(SpecialDataPanelContext context, ItemEditorState.EntitySpawnDraft draft) {
-        return attributes(context, draft.entityId, draft.attributes, draft.uiAttributesCollapsed,
-                () -> context.mutateRefresh(() -> draft.uiAttributesCollapsed = !draft.uiAttributesCollapsed), Set.of());
+        return attributes(context, draft.entityId, draft.attributes, draft.ui.attributesCollapsed,
+                () -> context.mutateRefresh(() -> draft.ui.attributesCollapsed = !draft.ui.attributesCollapsed), Set.of());
     }
 
     static FlowLayout attributes(SpecialDataPanelContext context, String entityId, List<ItemEditorState.EntityAttributeDraft> attributes, boolean collapsed,
@@ -743,7 +727,7 @@ final class EntitySpawnDataUi {
         if (editDropChances) {
             Component label = DROP_CHANCE.text();
             group.child(compactValueField(label, UiFactory.textBox(draft.dropChance(slot), context.bindText(value -> draft.setDropChance(slot, value))),
-                    Math.max(1, context.panelWidthHint()), textWidth(label)));
+                    context.panelWidthHint(), textWidth(label)));
         }
         return group;
     }

@@ -4,6 +4,7 @@ import static me.noramibu.itemeditor.util.ItemEditorTypes.*;
 import static me.noramibu.itemeditor.util.ValidationUtil.trimTrailingZeros;
 
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.DynamicOps;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -11,9 +12,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import me.noramibu.itemeditor.editor.EntityVariantFields;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.util.AdventurePredicateUtil;
 import me.noramibu.itemeditor.util.InstrumentDetails;
+import me.noramibu.itemeditor.util.CommandBlockVariant;
 import me.noramibu.itemeditor.util.ItemEditorCapabilities;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
@@ -23,7 +26,6 @@ import net.minecraft.advancements.predicates.MinMaxBounds;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -72,7 +74,6 @@ import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.Fireworks;
 import net.minecraft.world.item.component.InstrumentComponent;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.component.LodestoneTracker;
@@ -115,8 +116,6 @@ import net.minecraft.world.level.saveddata.maps.MapId;
 import org.jetbrains.annotations.Nullable;
 
 public final class ItemEditorStateMapper {
-
-    private static final Identifier DYE_COMPONENT_ID = Identifier.tryParse("minecraft:dye");
 
     public ItemEditorState map(ItemStack stack, RegistryAccess registryAccess) {
         ItemEditorState state = new ItemEditorState();
@@ -177,8 +176,8 @@ public final class ItemEditorStateMapper {
             });
         }
 
-        DataComponentType<?> dyeComponentType = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(DYE_COMPONENT_ID).orElse(null);
-        if (dyeComponentType != null && stack.get(dyeComponentType) instanceof DyeColor dyeColor) {
+        DyeColor dyeColor = stack.get(DataComponents.DYE);
+        if (dyeColor != null) {
             state.special.dyeColor = dyeColor.name();
         }
 
@@ -459,20 +458,7 @@ public final class ItemEditorStateMapper {
             }
         }
 
-        ItemContainerContents containerContents = stack.get(DataComponents.CONTAINER);
-        if (containerContents != null) {
-            var containerStacks = containerContents.allItemsCopyStream().toList();
-            for (int slot = 0; slot < containerStacks.size(); slot++) {
-                ItemStack entryStack = containerStacks.get(slot);
-                if (!entryStack.isEmpty()) {
-                    state.special.containerEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(slot, entryStack));
-                }
-            }
-            if (!state.special.containerEntries.isEmpty()) {
-                state.special.selectedContainerSlot = state.special.containerEntries.stream().map(draft -> parseSlotOrMinusOne(draft.slot))
-                        .filter(slot -> slot >= 0).findFirst().orElse(0);
-            }
-        }
+        state.special.loadContainerContents(stack.get(DataComponents.CONTAINER));
 
         LockCode lockCode = stack.get(DataComponents.LOCK);
         if (lockCode != null && !LockCode.NO_LOCK.equals(lockCode)) {
@@ -513,25 +499,23 @@ public final class ItemEditorStateMapper {
             int index = 0;
             for (ItemStackTemplate template : bundleContents.items()) {
                 ItemStack entryStack = template.create();
-                if (entryStack.isEmpty() || entryStack.is(Items.AIR)) {
+                if (entryStack.isEmpty()) {
                     continue;
                 }
-                state.special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(index, entryStack.copyWithCount(Math.max(1, template.count()))));
+                state.special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(index, entryStack));
                 index++;
             }
 
             if (!state.special.bundleEntries.isEmpty()) {
                 int preferred = bundleContents.getSelectedItemIndex();
-                if (preferred == BundleContents.NO_SELECTED_ITEM_INDEX) {
-                    preferred = 0;
-                }
                 state.special.selectedBundleIndex = Math.clamp(preferred, 0, state.special.bundleEntries.size() - 1);
             }
         }
 
         TypedEntityData<BlockEntityType<?>> blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        if (ItemEditorCapabilities.supportsCommandBlockData(stack)) {
-            state.special.commandBlockItemId = commandBlockItemId(stack);
+        CommandBlockVariant commandBlock = CommandBlockVariant.forEditor(stack);
+        if (commandBlock != null) {
+            state.special.commandBlockItemId = commandBlock.itemId();
         }
         if (blockEntityData != null && (blockEntityData.type() == SIGN || blockEntityData.type() == HANGING_SIGN)) {
             var blockTag = blockEntityData.copyTagWithoutId();
@@ -657,29 +641,9 @@ public final class ItemEditorStateMapper {
         DyeColor tropicalPatternColor = stack.get(DataComponents.TROPICAL_FISH_PATTERN_COLOR);
         setEnumName(tropicalPatternColor, name -> state.special.bucketTropicalPatternColor = name);
 
-        setSerializedName(stack.get(DataComponents.CAT_COLLAR), name -> state.special.entityCatCollar = name);
-        setIdFromHolder(stack.get(DataComponents.CAT_VARIANT), id -> state.special.entityCatVariant = id);
-        setIdFromHolder(stack.get(DataComponents.CAT_SOUND_VARIANT), id -> state.special.entityCatSoundVariant = id);
-        setIdFromHolder(stack.get(DataComponents.CHICKEN_VARIANT), id -> state.special.entityChickenVariant = id);
-        setIdFromHolder(stack.get(DataComponents.CHICKEN_SOUND_VARIANT), id -> state.special.entityChickenSoundVariant = id);
-        setIdFromHolder(stack.get(DataComponents.COW_VARIANT), id -> state.special.entityCowVariant = id);
-        setIdFromHolder(stack.get(DataComponents.COW_SOUND_VARIANT), id -> state.special.entityCowSoundVariant = id);
-        setSerializedName(stack.get(DataComponents.FOX_VARIANT), name -> state.special.entityFoxVariant = name);
-        setIdFromHolder(stack.get(DataComponents.FROG_VARIANT), id -> state.special.entityFrogVariant = id);
-        setSerializedName(stack.get(DataComponents.HORSE_VARIANT), name -> state.special.entityHorseVariant = name);
-        setSerializedName(stack.get(DataComponents.LLAMA_VARIANT), name -> state.special.entityLlamaVariant = name);
-        setSerializedName(stack.get(DataComponents.MOOSHROOM_VARIANT), name -> state.special.entityMooshroomVariant = name);
-        setSerializedName(stack.get(DataComponents.PARROT_VARIANT), name -> state.special.entityParrotVariant = name);
-        setIdFromHolder(stack.get(DataComponents.PIG_VARIANT), id -> state.special.entityPigVariant = id);
-        setIdFromHolder(stack.get(DataComponents.PIG_SOUND_VARIANT), id -> state.special.entityPigSoundVariant = id);
-        setSerializedName(stack.get(DataComponents.RABBIT_VARIANT), name -> state.special.entityRabbitVariant = name);
-        setSerializedName(stack.get(DataComponents.SHEEP_COLOR), name -> state.special.entitySheepColor = name);
-        setSerializedName(stack.get(DataComponents.SHULKER_COLOR), name -> state.special.entityShulkerColor = name);
-        setIdFromHolder(stack.get(DataComponents.VILLAGER_VARIANT), id -> state.special.entityVillagerVariant = id);
-        setSerializedName(stack.get(DataComponents.WOLF_COLLAR), name -> state.special.entityWolfCollar = name);
-        setIdFromHolder(stack.get(DataComponents.WOLF_SOUND_VARIANT), id -> state.special.entityWolfSoundVariant = id);
-        setIdFromHolder(stack.get(DataComponents.WOLF_VARIANT), id -> state.special.entityWolfVariant = id);
-        setIdFromHolder(stack.get(DataComponents.ZOMBIE_NAUTILUS_VARIANT), id -> state.special.entityZombieNautilusVariant = id);
+        for (EntityVariantFields.Field<?> variant : EntityVariantFields.ALL) {
+            variant.read(stack, state);
+        }
 
         CustomData bucketEntityData = stack.get(DataComponents.BUCKET_ENTITY_DATA);
         if (bucketEntityData != null) {
@@ -793,22 +757,17 @@ public final class ItemEditorStateMapper {
         }
     }
 
-    private static int parseSlotOrMinusOne(String rawSlot) {
-        try {
-            return Integer.parseInt(rawSlot.trim());
-        } catch (NumberFormatException ignored) {
-            return -1;
-        }
-    }
-
     private void readSignSide(SignText signText, ItemEditorState.SignSideDraft sideDraft) {
         sideDraft.lines.clear();
         sideDraft.filteredLines.clear();
         int baseColor = signText.getColor().getTextColor();
         for (int index = 0; index < 4; index++) {
             Component line = signText.getMessages(false)[index];
-            sideDraft.lines.add(TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(line, baseColor)));
-            sideDraft.filteredLines.add(TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(signText.getMessage(index, true), baseColor)));
+            Component filteredLine = signText.getMessage(index, true);
+            String markup = TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(line, baseColor));
+            sideDraft.lines.add(markup);
+            sideDraft.filteredLines
+                    .add(line == filteredLine ? markup : TextComponentUtil.toMarkup(TextComponentUtil.stripBaseSignColor(filteredLine, baseColor)));
         }
         if (sideDraft.filteredLines.equals(sideDraft.lines)
                 && IntStream.range(0, 4).allMatch(index -> signText.getMessage(index, false).equals(signText.getMessage(index, true))))
@@ -985,12 +944,14 @@ public final class ItemEditorStateMapper {
         special.spawnEggVillagerTrades.clear();
         CompoundTag offersTag = entityTag.getCompoundOrEmpty("Offers");
         ListTag recipesTag = offersTag.getListOrEmpty("Recipes");
+        if (recipesTag.isEmpty()) return;
+        var ops = registryAccess.createSerializationContext(NbtOps.INSTANCE);
         for (int index = 0; index < recipesTag.size(); index++) {
             CompoundTag recipeTag = recipesTag.getCompoundOrEmpty(index);
             ItemEditorState.VillagerTradeDraft draft = new ItemEditorState.VillagerTradeDraft();
-            this.readTradeStack(recipeTag, "buy", draft.buy, registryAccess);
-            this.readTradeStack(recipeTag, "buyB", draft.buyB, registryAccess);
-            this.readTradeStack(recipeTag, "sell", draft.sell, registryAccess);
+            this.readTradeStack(recipeTag, "buy", draft.buy, ops);
+            this.readTradeStack(recipeTag, "buyB", draft.buyB, ops);
+            this.readTradeStack(recipeTag, "sell", draft.sell, ops);
             draft.maxUses = Integer.toString(recipeTag.getIntOr("maxUses", 4));
             draft.uses = readOptionalInt(recipeTag, "uses");
             draft.villagerXp = readOptionalInt(recipeTag, "xp");
@@ -1002,23 +963,13 @@ public final class ItemEditorStateMapper {
         }
     }
 
-    private void readTradeStack(CompoundTag recipeTag, String key, ItemEditorState.TradeStackDraft stackDraft, RegistryAccess registryAccess) {
+    private void readTradeStack(CompoundTag recipeTag, String key, ItemEditorState.TradeStackDraft stackDraft, DynamicOps<Tag> ops) {
         CompoundTag stackTag = recipeTag.getCompoundOrEmpty(key);
         stackDraft.itemId = stackTag.getStringOr("id", "");
         stackTag.getInt("count").ifPresent(value -> stackDraft.count = Integer.toString(value));
         stackTag.getByte("count").ifPresent(value -> stackDraft.count = Integer.toString(value));
-        DataResult<ItemStack> decoded = ItemStack.CODEC.parse(registryAccess.createSerializationContext(NbtOps.INSTANCE), stackTag);
+        DataResult<ItemStack> decoded = ItemStack.CODEC.parse(ops, stackTag);
         decoded.result().ifPresent(stack -> stackDraft.templateStack = stack.copy());
-    }
-
-    private static String commandBlockItemId(ItemStack stack) {
-        if (stack.is(Items.REPEATING_COMMAND_BLOCK)) {
-            return "minecraft:repeating_command_block";
-        }
-        if (stack.is(Items.CHAIN_COMMAND_BLOCK)) {
-            return "minecraft:chain_command_block";
-        }
-        return "minecraft:command_block";
     }
 
     private void readConsumableEffects(List<ConsumeEffect> effects, List<ItemEditorState.ConsumableEffectDraft> target) {

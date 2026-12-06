@@ -1,9 +1,7 @@
 package me.noramibu.itemeditor.service;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import me.noramibu.itemeditor.editor.ValidationMessage;
@@ -34,8 +32,7 @@ final class ContainerSpecialDataApplier extends AbstractPreviewApplierSupport im
             return;
         }
 
-        Map<Integer, ItemStack> slotStacks = new HashMap<>();
-        int maxSlot = -1;
+        List<ItemStack> slots = new ArrayList<>();
 
         for (ItemEditorState.ContainerEntryDraft draft : context.special().containerEntries) {
             if (draft.itemId.isBlank()) {
@@ -68,24 +65,17 @@ final class ContainerSpecialDataApplier extends AbstractPreviewApplierSupport im
             }
 
             entryStack.setCount(count);
-            if (!entryStack.isEmpty()) {
-                slotStacks.put(slot, entryStack);
-                maxSlot = Math.max(maxSlot, slot);
+            while (slots.size() <= slot) {
+                slots.add(ItemStack.EMPTY);
             }
+            slots.set(slot, entryStack);
         }
 
-        if (slotStacks.isEmpty()) {
+        if (slots.isEmpty()) {
             this.clearToPrototype(context.previewStack(), DataComponents.CONTAINER);
             return;
         }
 
-        List<ItemStack> slots = new ArrayList<>(maxSlot + 1);
-        for (int slot = 0; slot <= maxSlot; slot++) {
-            slots.add(ItemStack.EMPTY);
-        }
-        slotStacks.forEach(slots::set);
-
-        ItemContainerContents contents = ItemContainerContents.fromItems(slots);
-        this.setOrClearComponent(context.previewStack(), DataComponents.CONTAINER, contents, contents.equals(ItemContainerContents.EMPTY));
+        context.previewStack().set(DataComponents.CONTAINER, ItemContainerContents.fromItems(slots));
     }
 }

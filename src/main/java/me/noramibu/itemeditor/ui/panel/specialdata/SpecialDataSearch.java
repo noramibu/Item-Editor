@@ -38,29 +38,36 @@ public final class SpecialDataSearch {
             Consumer<EditorSearchDialog.Location> reveal, Field... fields) {
         var result = new ArrayList<EditorSearchDialog.Target>();
         for (Field field : fields) {
-            var fieldPath = new ArrayList<String>();
-            fieldPath.add(category);
-            fieldPath.addAll(path);
-            fieldPath.add(field.text().getString());
-            result.add(new EditorSearchDialog.Target(fieldPath, field.key() + " " + field.text().getString() + " " + EditorSearchDialog.english(field.key()),
-                    () -> {
-                        expand.run();
-                        reveal.accept(new EditorSearchDialog.Location(scope, ItemEditorText.key(field.key())));
-                    }));
+            String label = field.text().getString();
+            String terms = field.key() + " " + label + " " + EditorSearchDialog.english(field.key());
+            result.add(target(category, path, label, terms, new EditorSearchDialog.Location(scope, ItemEditorText.key(field.key())), expand, reveal));
         }
         return result;
     }
 
+    static EditorSearchDialog.Target target(SpecialDataPanelContext context, List<String> path, String label, String terms, String scope, String id,
+            Runnable expand) {
+        EditorCategory category = EditorCategory.SPECIAL_DATA;
+        return target(categoryTitle(context, category), path, label, terms, new EditorSearchDialog.Location(scope, id), expand,
+                location -> context.screen().revealSearchTarget(category, location));
+    }
+
+    static EditorSearchDialog.Target target(String category, List<String> parents, String label, String terms, EditorSearchDialog.Location location,
+            Runnable expand, Consumer<EditorSearchDialog.Location> reveal) {
+        var path = new ArrayList<String>(parents.size() + 2);
+        path.add(category);
+        path.addAll(parents);
+        path.add(label);
+        return new EditorSearchDialog.Target(path, terms, () -> {
+            expand.run();
+            reveal.accept(location);
+        });
+    }
+
     record Control(String id, Component label, String terms) {
         EditorSearchDialog.Target target(String category, List<String> parents, String scope, Runnable expand, Consumer<EditorSearchDialog.Location> reveal) {
-            var path = new ArrayList<String>();
-            path.add(category);
-            path.addAll(parents);
-            path.add(label.getString());
-            return new EditorSearchDialog.Target(path, terms + " " + label.getString(), () -> {
-                expand.run();
-                reveal.accept(new EditorSearchDialog.Location(scope, id));
-            });
+            String text = label.getString();
+            return SpecialDataSearch.target(category, parents, text, terms + " " + text, new EditorSearchDialog.Location(scope, id), expand, reveal);
         }
 
         EditorSearchDialog.Target target(SpecialDataPanelContext context, List<String> parents, String scope, Runnable expand) {

@@ -33,17 +33,15 @@ public final class ItemFrameSpecialDataSection {
     }
 
     private static final List<EntityEditorField<ItemEditorState.SpecialData, Boolean>> FLAGS = List.of(
-            new EntityEditorField<>("special.entity.flags", "special.entity.invisible", d -> d.itemFrameInvisible, (d, v) -> d.itemFrameInvisible = v),
-            new EntityEditorField<>("special.entity.flags", "special.item_frame.fixed", d -> d.itemFrameFixed, (d, v) -> d.itemFrameFixed = v),
-            new EntityEditorField<>("special.entity.flags", "special.entity.no_gravity", d -> d.itemFrameNoGravity, (d, v) -> d.itemFrameNoGravity = v),
-            new EntityEditorField<>("special.entity.flags", "special.entity.invulnerable", d -> d.itemFrameInvulnerable, (d, v) -> d.itemFrameInvulnerable = v),
-            new EntityEditorField<>("special.entity.flags", "special.entity.name_visible", d -> d.itemFrameCustomNameVisible,
-                    (d, v) -> d.itemFrameCustomNameVisible = v));
+            new EntityEditorField<>("special.entity.invisible", d -> d.itemFrameInvisible, (d, v) -> d.itemFrameInvisible = v),
+            new EntityEditorField<>("special.item_frame.fixed", d -> d.itemFrameFixed, (d, v) -> d.itemFrameFixed = v),
+            new EntityEditorField<>("special.entity.no_gravity", d -> d.itemFrameNoGravity, (d, v) -> d.itemFrameNoGravity = v),
+            new EntityEditorField<>("special.entity.invulnerable", d -> d.itemFrameInvulnerable, (d, v) -> d.itemFrameInvulnerable = v),
+            new EntityEditorField<>("special.entity.name_visible", d -> d.itemFrameCustomNameVisible, (d, v) -> d.itemFrameCustomNameVisible = v));
     private static final List<EntityEditorField<ItemEditorState.SpecialData, String>> VALUES = List.of(
-            new EntityEditorField<>("special.entity.values", "special.item_frame.item_rotation", d -> d.itemFrameRotation, (d, v) -> d.itemFrameRotation = v),
-            new EntityEditorField<>("special.entity.values", "special.item_frame.item_drop_chance", d -> d.itemFrameDropChance,
-                    (d, v) -> d.itemFrameDropChance = v),
-            new EntityEditorField<>("special.entity.values", "special.item_frame.facing", d -> d.itemFrameFacing, (d, v) -> d.itemFrameFacing = v));
+            new EntityEditorField<>("special.item_frame.item_rotation", d -> d.itemFrameRotation, (d, v) -> d.itemFrameRotation = v),
+            new EntityEditorField<>("special.item_frame.item_drop_chance", d -> d.itemFrameDropChance, (d, v) -> d.itemFrameDropChance = v),
+            new EntityEditorField<>("special.item_frame.facing", d -> d.itemFrameFacing, (d, v) -> d.itemFrameFacing = v));
 
     private ItemFrameSpecialDataSection() {}
 

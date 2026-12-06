@@ -77,7 +77,7 @@ final class InstrumentSpecialDataApplier extends AbstractPreviewApplierSupport i
             return Holder.direct(SoundEvent.createFixedRangeEvent(id, range));
         }
 
-        Holder<SoundEvent> registrySound = RegistryUtil.resolveHolder(context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT), id.toString());
+        Holder<SoundEvent> registrySound = context.registryAccess().lookupOrThrow(Registries.SOUND_EVENT).get(id).orElse(null);
         if (registrySound != null) {
             return registrySound;
         }
