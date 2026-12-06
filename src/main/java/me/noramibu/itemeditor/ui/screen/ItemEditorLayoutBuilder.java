@@ -125,6 +125,7 @@ final class ItemEditorLayoutBuilder {
     private ItemComponent previewItem;
     private ButtonComponent applyButton;
     private ButtonComponent resetButton;
+    private ButtonComponent changedOnlyButton;
     private int previewCardHeightHint;
 
     ItemEditorLayoutBuilder(ItemEditorScreen screen) {
@@ -135,7 +136,7 @@ final class ItemEditorLayoutBuilder {
         UIComponent shell = this.buildShell();
         return new BuildResult(shell, this.tabs, this.panelHost, this.panelScroll, this.tooltipScroll, this.messageScroll, this.tooltipLines, this.messages,
                 this.selectedCategoryLabel, this.applyModeLabel, this.applyModeTextWidthHint, this.previewNameLabel, this.previewItem, this.applyButton,
-                this.resetButton, this.previewTextWidthHint);
+                this.resetButton, this.changedOnlyButton, this.previewTextWidthHint);
     }
 
     private UIComponent buildShell() {
@@ -277,7 +278,6 @@ final class ItemEditorLayoutBuilder {
                 PANEL_SCROLLBAR_THICKNESS);
 
         if (this.screen.rawFocusMode()) {
-            this.screen.bindChangedOnlyButton(null);
             card.padding(Insets.of(UiFactory.scaledPixels(2)));
             card.child(this.panelScroll);
             return card;
@@ -288,7 +288,7 @@ final class ItemEditorLayoutBuilder {
         ButtonComponent changesButton = UiFactory.button(this.screen.changedOnlyButtonText(), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.screen.toggleChangedOnly());
         changesButton.tooltip(List.of(ItemEditorText.tr("changes.tooltip")));
-        this.screen.bindChangedOnlyButton(changesButton);
+        this.changedOnlyButton = changesButton;
         header.child(changesButton.horizontalSizing(UiFactory.fixed(72)));
         var searchButton = UiFactory.positiveButton(ItemEditorText.tr("dialog.searchable_picker.search"), UiFactory.ButtonTextPreset.COMPACT,
                 button -> this.screen.openEditorSearch());
@@ -376,7 +376,7 @@ final class ItemEditorLayoutBuilder {
     private FlowLayout buildPreviewLeadRow(int textWidth, boolean collapsed, Consumer<Boolean> setter) {
         FlowLayout row = UiFactory.row();
         row.child(this.previewItem);
-        Component fullName = this.screen.session().previewStack().getHoverName();
+        Component fullName = this.previewItem.stack().getHoverName();
         int toggleWidth = this.previewSectionToggleSize();
         int rowGap = this.tightSpacingFloor2();
         int iconSlotWidth = UiFactory.scaledPixels(PREVIEW_LEAD_ICON_SLOT_BASE);
@@ -836,7 +836,7 @@ final class ItemEditorLayoutBuilder {
     record BuildResult(UIComponent shell, FlowLayout tabs, FlowLayout panelHost, ScrollContainer<FlowLayout> panelScroll,
             ScrollContainer<FlowLayout> tooltipScroll, ScrollContainer<FlowLayout> messageScroll, FlowLayout tooltipLines, FlowLayout messages,
             LabelComponent selectedCategoryLabel, LabelComponent applyModeLabel, int applyModeTextWidthHint, LabelComponent previewNameLabel,
-            ItemComponent previewItem, ButtonComponent applyButton, ButtonComponent resetButton, int previewTextWidthHint) {}
+            ItemComponent previewItem, ButtonComponent applyButton, ButtonComponent resetButton, ButtonComponent changedOnlyButton, int previewTextWidthHint) {}
 
     private record WideLayoutMetrics(int tabsWidth, int editorWidth, int previewWidth) {}
 }

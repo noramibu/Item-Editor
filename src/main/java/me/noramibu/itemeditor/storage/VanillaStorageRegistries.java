@@ -20,20 +20,26 @@ import net.minecraft.tags.TagLoader;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 
-final class VanillaStorageRegistries {
+public final class VanillaStorageRegistries {
 
     private static CompletableFuture<RegistryAccess.Frozen> cached;
 
     private VanillaStorageRegistries() {}
 
-    static synchronized CompletableFuture<RegistryAccess.Frozen> load() {
+    public static synchronized CompletableFuture<RegistryAccess.Frozen> load() {
         if (cached == null || cached.isCompletedExceptionally()) {
             cached = CompletableFuture.supplyAsync(VanillaStorageRegistries::create, Util.backgroundExecutor());
         }
         return cached;
     }
 
-    static ItemStack preview(ItemStack stack, RegistryAccess registries) {
+    public static void bindUninitializedItemComponents(RegistryAccess registries) {
+        var items = registries.lookupOrThrow(Registries.ITEM);
+        BuiltInRegistries.ITEM.listElements().filter(item -> !item.areComponentsBound())
+                .forEach(item -> item.bindComponents(items.getOrThrow(item.key()).components()));
+    }
+
+    public static ItemStack preview(ItemStack stack, RegistryAccess registries) {
         return new ItemStack(registries.lookupOrThrow(Registries.ITEM).getOrThrow(stack.typeHolder().unwrapKey().orElseThrow()), stack.getCount(),
                 stack.getComponentsPatch());
     }

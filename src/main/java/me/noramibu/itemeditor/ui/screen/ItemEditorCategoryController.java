@@ -179,7 +179,7 @@ final class ItemEditorCategoryController {
         if (index < 0 || index >= this.modules.size()) return;
         EditorModule module = this.modules.get(index);
         if (module == this.screen.selectedModule() || !this.switchModule(module)) return;
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, .25f));
     }
 
     void selectAdjacentCategory(int direction) {

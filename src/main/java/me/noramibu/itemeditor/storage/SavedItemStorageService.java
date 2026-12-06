@@ -5,7 +5,6 @@ import static me.noramibu.itemeditor.storage.model.SavedIndexEntryUtil.copy;
 import static me.noramibu.itemeditor.util.AsyncDispatchUtil.unwrapCompletion;
 
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -26,7 +25,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +36,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.storage.SavedChunkCodec.DecodeKey;
 import me.noramibu.itemeditor.storage.model.SavedIndexFileModel;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
@@ -51,6 +50,7 @@ import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import me.noramibu.itemeditor.util.ItemStackMigration;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -58,8 +58,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
-import net.minecraft.util.datafix.DataFixers;
-import net.minecraft.util.datafix.fixes.References;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +66,9 @@ public final class SavedItemStorageService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SavedItemStorageService.class);
     private static final String CHUNK_PREFIX = "chunk-";
+    private static final Pattern RECOVERY_BACKUP_ID = Pattern.compile("[a-f0-9-]+\\.nbt");
+    private static final Pattern DATA_CHUNK_FILE_NAME = Pattern.compile("[A-Za-z0-9_-]+\\.nbt");
+    private static final Pattern RAW_IMPORT_ITEM_ID = Pattern.compile("(?:[a-z0-9_.-]+:)?[a-z0-9/._-]+");
     private static final String DEFAULT_PAGE_NAME = "";
     private static final int COMPLETE_PAGE_LIST_LIMIT = 64;
     private static final int FIRST_PAGES_SHOWN = 16;
@@ -103,10 +104,7 @@ public final class SavedItemStorageService {
     private final Object writeQueueLock = new Object();
     private CompletableFuture<Void> writeQueue = CompletableFuture.completedFuture(null);
     private Throwable queuedWriteFailure;
-    private final Object pendingMutationLock = new Object();
-    private final Map<Integer, Map<Integer, PendingSlotMutation>> pendingMutationsByPage = new HashMap<>();
     private final Map<TransferReceipt, Boolean> pendingTransfers = new ConcurrentHashMap<>();
-    private long pendingMutationSequence;
     private final Map<String, CarriedRecovery> carriedRecoveries = new ConcurrentHashMap<>();
     private int lastPrefetchedPage = -1;
     private long lastPrefetchAt;
@@ -131,11 +129,6 @@ public final class SavedItemStorageService {
                 HOT_PAGE_CACHE_SIZE);
         this.backupService = new StorageItemBackupService(foundation.paths().storageBackupsDirectory());
         this.decodeExecutor = Executors.newFixedThreadPool(computeDecodeThreadCount(), AsyncDispatchUtil.daemonThreadFactory("itemeditor-storage-decode"));
-    }
-
-    public Map<String, ItemStack> loadItems(List<SavedIndexItemEntry> entries, RegistryAccess registryAccess) {
-        RegistryAccess access = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
-        return availableStacks(this.loadStoredItems(entries, access, this.captureRegistryContext(access)));
     }
 
     private Map<String, StoredItem> loadStoredItems(List<SavedIndexItemEntry> entries, RegistryAccess registryAccess, long generation) {
@@ -252,10 +245,6 @@ public final class SavedItemStorageService {
         return path;
     }
 
-    public CompletableFuture<ItemLocation> enqueueSaveRawRepair(String itemId, int dataVersion, CompoundTag original, CompoundTag edited, boolean replace) {
-        return this.enqueueSaveRawRepair(itemId, dataVersion, original, edited, replace, RegistryAccess.EMPTY);
-    }
-
     public CompletableFuture<ItemLocation> enqueueSaveRawRepair(String itemId, int dataVersion, CompoundTag original, CompoundTag edited, boolean replace,
             RegistryAccess registryAccess) {
         CompoundTag expected = original.copy();
@@ -318,11 +307,6 @@ public final class SavedItemStorageService {
         });
     }
 
-    public CompletableFuture<StoredItem> validateItemAsync(String itemId, RegistryAccess access) {
-        RegistryAccess registries = access == null ? RegistryAccess.EMPTY : access;
-        return this.readIndexAsync(() -> this.validateItem(itemId, registries));
-    }
-
     private PageResult page(SavedIndexFileModel index, int requestedPage, StorageSortMode sortMode, boolean reverseSort) {
         if (sortMode != StorageSortMode.REGULAR) {
             return this.pagedResult(this.orderedEntries(index, "", new StorageSearchQuery(), sortMode, reverseSort), requestedPage, false);
@@ -330,7 +314,6 @@ public final class SavedItemStorageService {
 
         int requested = Math.max(1, requestedPage);
         SavedPageEntry pageEntry = this.pageByNumberOrVirtual(index, requested);
-        int maxPage = Math.max(requested, this.maxKnownPage(index));
         int page = pageEntry.order + 1;
 
         List<SavedIndexItemEntry> pageEntries = new ArrayList<>();
@@ -343,7 +326,7 @@ public final class SavedItemStorageService {
             }
         }
         pageEntries.sort(Comparator.comparingInt((SavedIndexItemEntry entry) -> entry.slotInPage));
-        return new PageResult(pageEntries, page, maxPage, false, index.items.size(), pageEntry.id, pageEntry.chunkId, pageEntry.name, pageEntry.namePlain);
+        return new PageResult(pageEntries, page, false, index.items.size(), pageEntry.id, pageEntry.name, pageEntry.namePlain);
     }
 
     private PageResult search(SavedIndexFileModel index, String rawQuery, StorageSearchQuery query, int requestedPage, StorageSortMode sortMode,
@@ -374,10 +357,6 @@ public final class SavedItemStorageService {
         return this.withIndexRead(() -> this.pageStatsCache);
     }
 
-    public List<PageInfo> listPages(int includePage) {
-        return this.withIndexRead(() -> this.listPageSnapshot(includePage, this.decodedCacheGeneration.get()).pages());
-    }
-
     private PageListSnapshot listPageSnapshot(int includePage, long generation) {
         int requestedPage = Math.max(1, includePage);
         int maxPage = Math.max(requestedPage, this.maxStoredPage(this.indexCache));
@@ -399,13 +378,6 @@ public final class SavedItemStorageService {
             pages.computeIfAbsent(order, missing -> this.pageInfo(virtualPage(missing + 1), true, empty));
         }
         return new PageListSnapshot(List.copyOf(pages.values()), maxPage, generation);
-    }
-
-    public CompletableFuture<List<PageInfo>> listPagesAsync(int includePage) {
-        return CompletableFuture.supplyAsync(() -> {
-            this.refreshExternalChanges();
-            return this.listPages(includePage);
-        }, this.readExecutor);
     }
 
     public record PageListSnapshot(List<PageInfo> pages, int totalPages, long generation) {}
@@ -431,7 +403,7 @@ public final class SavedItemStorageService {
             page.createdAt = now;
             page.updatedAt = now;
             this.onPagesChanged();
-            return this.pageInfo(this.indexCache, page, false);
+            return this.pageInfo(this.indexCache, page);
         });
     }
 
@@ -505,7 +477,7 @@ public final class SavedItemStorageService {
         return this.enqueueWriteResult(() -> {
             this.ensureIndexLoaded();
             SavedPageEntry page = this.pageById(this.indexCache, targetPageId);
-            return page != null && this.deletePage(page, page.order);
+            return page != null && this.deletePage(page);
         });
     }
 
@@ -584,7 +556,7 @@ public final class SavedItemStorageService {
                 candidate.put(entry.slotInPage, new DecodeKey(stored.itemTag(), entry.dataVersion));
             }
             if (complete && candidate.equals(target)) {
-                return Optional.of(this.pageInfo(this.indexCache, page, false));
+                return Optional.of(this.pageInfo(this.indexCache, page));
             }
         }
         return Optional.empty();
@@ -655,13 +627,6 @@ public final class SavedItemStorageService {
             }
             SavedPageEntry page = this.indexCache.pages.get(pageIndex);
             BitSet occupied = this.occupiedSlots(page);
-            for (Map.Entry<Integer, SlotMutation> pending : this.pendingMutationsForPage(page.order + 1).entrySet()) {
-                if (pending.getValue().targetStack().isEmpty()) {
-                    occupied.clear(pending.getKey());
-                } else {
-                    occupied.set(pending.getKey());
-                }
-            }
             int slot = occupied.nextClearBit(0);
             return slot < StorageConstants.PAGE_SIZE ? slot : -1;
         });
@@ -803,13 +768,6 @@ public final class SavedItemStorageService {
         });
     }
 
-    public CompletableFuture<Integer> enqueueDuplicatePage(int pageNumber) {
-        return this.enqueueWriteResult(() -> {
-            this.ensureIndexLoaded();
-            return this.duplicatePage(this.pageByNumber(this.indexCache, pageNumber));
-        });
-    }
-
     public CompletableFuture<Integer> enqueueDuplicatePage(String pageId) {
         return this.enqueueWriteResult(() -> {
             this.ensureIndexLoaded();
@@ -854,14 +812,10 @@ public final class SavedItemStorageService {
 
     }
 
-    public CompletableFuture<Path> enqueueBackupPage(int pageNumber) {
-        return this.enqueueWriteResult(() -> this.backupPageSnapshot(pageNumber, "storage_page_manual_backup", "Manually backed up by user"));
-    }
-
     public CompletableFuture<Path> enqueueBackupPage(String pageId) {
         return this.enqueueWriteResult(() -> {
             this.ensureIndexLoaded();
-            return this.backupPageSnapshot(this.requirePage(pageId), "storage_page_manual_backup", "Manually backed up by user");
+            return this.backupPageSnapshot(this.requirePage(pageId));
         });
     }
 
@@ -905,32 +859,33 @@ public final class SavedItemStorageService {
     }
 
     private Path saveCarriedRecovery(String id, CarriedRecovery recovery) {
+        ListTag items = new ListTag();
+        items.add(recoveryItem(0, StorageMetadataUtil.currentDataVersion(), this.encodeItemTag(recovery.stack, recovery.registries)));
+        CompoundTag root = recoveryPage("Recovered cursor item", "Recovered cursor item after storage closed", items);
+        return this.writeRecoveryBackup(id, root);
+    }
+
+    private static CompoundTag recoveryItem(int slot, int version, CompoundTag raw) {
+        CompoundTag item = new CompoundTag();
+        item.putInt("slotInPage", slot);
+        item.putInt("dataVersion", version);
+        item.put("item", raw);
+        return item;
+    }
+
+    private static CompoundTag recoveryPage(String name, String note, ListTag items) {
         CompoundTag root = new CompoundTag();
         root.putInt("schemaVersion", 1);
         root.putString("backupType", "storage_page");
-        root.putString("note", "Recovered cursor item after storage closed");
+        root.putString("note", note);
         root.putInt("dataVersion", StorageMetadataUtil.currentDataVersion());
         root.putLong("backupAt", System.currentTimeMillis());
         CompoundTag page = new CompoundTag();
-        page.putString("name", "Recovered cursor item");
-        page.putString("namePlain", "Recovered cursor item");
+        page.putString("name", name);
+        page.putString("namePlain", name);
         root.put("page", page);
-        CompoundTag item = new CompoundTag();
-        item.putInt("slotInPage", 0);
-        item.putInt("dataVersion", StorageMetadataUtil.currentDataVersion());
-        item.put("item", this.encodeItemTag(recovery.stack, recovery.registries));
-        ListTag items = new ListTag();
-        items.add(item);
         root.put("items", items);
-        Path destination = this.recoveryDirectory().resolve(id + ".nbt");
-        AtomicFileUtil.writeNbt(destination, root);
-        try {
-            if (!root.equals(AtomicFileUtil.readNbtStrict(destination))) throw new IOException("Cursor recovery verification failed");
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-        StorageRecoveryCatalog.write(destination, root);
-        return destination;
+        return root;
     }
 
     private static final class CarriedRecovery {
@@ -950,7 +905,7 @@ public final class SavedItemStorageService {
             if (!Files.isDirectory(directory)) return List.of();
             try (var files = Files.list(directory)) {
                 List<RecoveryBackup> backups = new ArrayList<>();
-                files.filter(path -> path.getFileName().toString().matches("[a-f0-9-]+\\.nbt")).forEach(path -> {
+                files.filter(path -> RECOVERY_BACKUP_ID.matcher(path.getFileName().toString()).matches()).forEach(path -> {
                     try {
                         RecoveryBackup backup = StorageRecoveryCatalog.read(path);
                         if (backup != null) backups.add(backup);
@@ -968,7 +923,7 @@ public final class SavedItemStorageService {
 
     public CompletableFuture<Void> deleteRecoveryBackupAsync(String id) {
         return CompletableFuture.runAsync(() -> {
-            if (id == null || !id.matches("[a-f0-9-]+\\.nbt")) throw new IllegalArgumentException("Invalid recovery backup identifier");
+            if (id == null || !RECOVERY_BACKUP_ID.matcher(id).matches()) throw new IllegalArgumentException("Invalid recovery backup identifier");
             Path backup = this.recoveryDirectory().resolve(id);
             try {
                 Files.deleteIfExists(backup);
@@ -989,7 +944,7 @@ public final class SavedItemStorageService {
     public CompletableFuture<StorageImportResult> enqueueRestoreBackup(String id, RegistryAccess registryAccess) {
         RegistryAccess access = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
         return CompletableFuture.supplyAsync(() -> {
-            if (id == null || !id.matches("[a-f0-9-]+\\.nbt")) throw new IllegalArgumentException("Invalid recovery backup identifier");
+            if (id == null || !RECOVERY_BACKUP_ID.matcher(id).matches()) throw new IllegalArgumentException("Invalid recovery backup identifier");
             try {
                 CompoundTag root = AtomicFileUtil.readNbtStrict(this.recoveryDirectory().resolve(id));
                 if (!root.getStringOr("backupType", "").equals("storage_page")) throw new IllegalArgumentException("Not a storage page backup");
@@ -1015,9 +970,12 @@ public final class SavedItemStorageService {
         return this.foundation.paths().storageBackupsDirectory().resolve("recovery");
     }
 
-    private Path createRecoveryBackup(SavedPageEntry page, String reason) {
-        CompoundTag snapshot = this.pageBackupTag(this.indexCache, page, reason);
-        Path path = this.recoveryDirectory().resolve(UUID.randomUUID() + ".nbt");
+    private void createRecoveryBackup(SavedPageEntry page, String reason) {
+        this.writeRecoveryBackup(UUID.randomUUID().toString(), this.pageBackupTag(this.indexCache, page, reason));
+    }
+
+    private Path writeRecoveryBackup(String id, CompoundTag snapshot) {
+        Path path = this.recoveryDirectory().resolve(id + ".nbt");
         AtomicFileUtil.writeNbt(path, snapshot);
         try {
             if (!snapshot.equals(AtomicFileUtil.readNbtStrict(path))) throw new IOException("Recovery backup verification failed");
@@ -1044,8 +1002,8 @@ public final class SavedItemStorageService {
         int current = StorageMetadataUtil.currentDataVersion();
         boolean needsUpgrade = this.indexCache.items.stream().anyMatch(entry -> entry != null && entry.dataVersion > 0 && entry.dataVersion < current);
         if (!needsUpgrade) return new MaintenanceResult(0, 0, null, false);
-        emitMaintenanceProgress(progress, "backup", 0, this.indexCache.items.size(), 0);
-        Path backup = this.foundation.backupSavedStorage("before-upgrade");
+        emitMaintenanceProgress(progress, 0, this.indexCache.items.size(), 0);
+        Path backup = this.foundation.backupBeforeUpgrade();
         Set<String> upgradePages = new HashSet<>();
         for (SavedIndexItemEntry entry : this.indexCache.items) {
             if (entry != null && entry.dataVersion > 0 && entry.dataVersion < current) upgradePages.add(entry.pageId);
@@ -1061,7 +1019,7 @@ public final class SavedItemStorageService {
         for (int position = 0; position < total; position++) {
             if (isCancelled(cancelled)) break;
             SavedIndexItemEntry entry = this.indexCache.items.get(position);
-            emitMaintenanceProgress(progress, "upgrade", position + 1, total, changed);
+            emitMaintenanceProgress(progress, position + 1, total, changed);
             if (entry != null && entry.dataVersion == current) continue;
             if (entry == null || entry.dataVersion <= 0 || entry.dataVersion > current) {
                 skipped++;
@@ -1072,25 +1030,26 @@ public final class SavedItemStorageService {
                 SavedChunkCodec.SavedChunkEntry stored = chunk.entries().get(entry.slotInChunk);
                 if (stored == null || !entry.id.equals(stored.id())) throw new IllegalStateException("Saved item data is missing");
                 CompoundTag original = stored.itemTag();
-                Tag migrated = DataFixers.getDataFixer()
-                        .update(References.ITEM_STACK, new Dynamic<>(NbtOps.INSTANCE, original.copy()), entry.dataVersion, current).getValue();
-                if (!(migrated instanceof CompoundTag upgraded)) {
+                var migration = ItemStackMigration.migrate(original, entry.dataVersion, current);
+                if (migration.failure() != null) throw migration.failure();
+                CompoundTag upgraded = migration.upgraded();
+                if (upgraded == null) {
                     skipped++;
                     continue;
                 }
-                StoredItem decoded = StorageItemDecoder.decode(upgraded, current, access, false);
+                StoredItem decoded = StorageItemDecoder.decode(upgraded, migration.effectiveVersion(), access, false);
                 if (!decoded.available()) {
                     skipped++;
                     continue;
                 }
                 long now = System.currentTimeMillis();
                 SavedIndexItemEntry replacement = copy(entry);
-                replacement.dataVersion = current;
+                replacement.dataVersion = migration.effectiveVersion();
                 replacement.minecraftVersion = StorageMetadataUtil.currentMinecraftVersion();
                 replacement.updatedAt = now;
                 replacement.nbtBytes = nbtByteSize(upgraded);
                 replacement.itemRegistryKey = upgraded.getStringOr("id", entry.itemRegistryKey);
-                replacement.stackCount = Math.max(1, decoded.preview().getCount());
+                replacement.stackCount = decoded.preview().getCount();
                 updateSearchMetadata(replacement, decoded.preview());
                 updateContentHashes(replacement, upgraded);
                 chunk.entries().put(entry.slotInChunk, new SavedChunkCodec.SavedChunkEntry(entry.id, entry.savedAt, now, upgraded.copy()));
@@ -1110,12 +1069,12 @@ public final class SavedItemStorageService {
     public CompletableFuture<MaintenanceResult> enqueueRebuildIndex(Consumer<MaintenanceProgress> progress, BooleanSupplier cancelled) {
         return this.enqueueWriteResult(() -> {
             if (isCancelled(cancelled)) return new MaintenanceResult(0, 0, null, true);
-            emitMaintenanceProgress(progress, "rebuild", 0, 1, 0);
+            emitMaintenanceProgress(progress, 0, 1, 0);
             this.indexCache = this.foundation.rebuildSavedIndex();
             this.syncPageMetadata(this.indexCache);
             this.rebuildPageStats(this.indexCache.items);
             this.duplicateLookup = null;
-            emitMaintenanceProgress(progress, "rebuild", 1, 1, this.indexCache.items.size());
+            emitMaintenanceProgress(progress, 1, 1, this.indexCache.items.size());
             return new MaintenanceResult(this.indexCache.items.size(), 0, this.foundation.lastRebuildBackup(), false);
         }, true);
     }
@@ -1124,8 +1083,8 @@ public final class SavedItemStorageService {
         return cancelled != null && cancelled.getAsBoolean();
     }
 
-    private static void emitMaintenanceProgress(Consumer<MaintenanceProgress> progress, String phase, int current, int total, int items) {
-        if (progress != null) progress.accept(new MaintenanceProgress(phase, current, total, items));
+    private static void emitMaintenanceProgress(Consumer<MaintenanceProgress> progress, int current, int total, int items) {
+        if (progress != null) progress.accept(new MaintenanceProgress(current, total, items));
     }
 
     public CompletableFuture<StorageImportResult> enqueueImportPages(List<ExternalPageImport> pages, RegistryAccess registryAccess,
@@ -1281,48 +1240,29 @@ public final class SavedItemStorageService {
         });
     }
 
-    public CompletableFuture<Boolean> enqueueDeletePageNumber(int pageNumber) {
-        int targetOrder = Math.max(0, pageNumber - 1);
-        return this.enqueueWriteResult(() -> {
-            this.ensureIndexLoaded();
-            SavedPageEntry page = this.pageByNumber(this.indexCache, targetOrder + 1);
-            if ((page == null || this.isPlaceholderPage(this.indexCache, page)) && targetOrder >= this.maxStoredPage(this.indexCache)) {
-                return false;
-            }
-            return this.deletePage(page, targetOrder);
-        });
-    }
-
-    private boolean deletePage(@Nullable SavedPageEntry page, int targetOrder) {
-        if (page != null) {
-            this.createRecoveryBackup(page, "Deleted page");
-            if (!this.isPlaceholderPage(this.indexCache, page)) {
-                List<String> removedIds = this.indexCache.items.stream().filter(entry -> entry != null && page.id.equals(entry.pageId)).map(entry -> entry.id)
-                        .toList();
-                SavedChunkCodec.SavedChunkData chunk = this.readChunk(page.chunkId);
-                chunk.entries().values().removeIf(entry -> removedIds.contains(entry.id()));
-                this.indexCache.items.removeIf(entry -> entry != null && page.id.equals(entry.pageId));
-                this.withItemCacheWrite(() -> removedIds.forEach(this.itemCache::remove));
-                if (chunk.entries().isEmpty()) {
-                    this.foundation.deleteSavedChunk(chunk.chunkId());
-                    this.chunkCache.remove(chunk.chunkId());
-                } else {
-                    this.writeChunk(chunk);
-                }
+    private boolean deletePage(SavedPageEntry page) {
+        this.createRecoveryBackup(page, "Deleted page");
+        if (!this.isPlaceholderPage(this.indexCache, page)) {
+            List<String> removedIds = this.indexCache.items.stream().filter(entry -> entry != null && page.id.equals(entry.pageId)).map(entry -> entry.id)
+                    .toList();
+            SavedChunkCodec.SavedChunkData chunk = this.readChunk(page.chunkId);
+            chunk.entries().values().removeIf(entry -> removedIds.contains(entry.id()));
+            this.indexCache.items.removeIf(entry -> entry != null && page.id.equals(entry.pageId));
+            this.withItemCacheWrite(() -> removedIds.forEach(this.itemCache::remove));
+            if (chunk.entries().isEmpty()) {
+                this.foundation.deleteSavedChunk(chunk.chunkId());
+                this.chunkCache.remove(chunk.chunkId());
             } else {
-                this.deleteEmptyChunk(page.chunkId);
+                this.writeChunk(chunk);
             }
-            this.indexCache.pages.removeIf(candidate -> candidate != null && page.id.equals(candidate.id));
+        } else {
+            this.deleteEmptyChunk(page.chunkId);
         }
-        boolean shifted = false;
+        this.indexCache.pages.removeIf(candidate -> candidate != null && page.id.equals(candidate.id));
         for (SavedPageEntry candidate : this.indexCache.pages) {
-            if (candidate != null && candidate.order > targetOrder) {
+            if (candidate != null && candidate.order > page.order) {
                 candidate.order--;
-                shifted = true;
             }
-        }
-        if (page == null && !shifted) {
-            return false;
         }
         this.onPagesChanged();
         return true;
@@ -1342,7 +1282,7 @@ public final class SavedItemStorageService {
         try (var files = Files.list(directory)) {
             for (Path file : files.toList()) {
                 String name = file.getFileName().toString();
-                if (!name.matches("[A-Za-z0-9_-]+\\.nbt") || Files.isSymbolicLink(file)) continue;
+                if (!DATA_CHUNK_FILE_NAME.matcher(name).matches() || Files.isSymbolicLink(file)) continue;
                 String id = name.substring(0, name.length() - 4);
                 if (referenced.contains(id)) continue;
                 try {
@@ -1364,48 +1304,8 @@ public final class SavedItemStorageService {
         }
     }
 
-    public void enqueueApplySlotMutations(int page, List<SlotMutation> mutations, RegistryAccess registryAccess) {
-        this.enqueueApplySlotMutations(null, page, mutations, registryAccess);
-    }
-
-    public CompletableFuture<Void> enqueueApplySlotMutations(@Nullable String pageId, int page, List<SlotMutation> mutations, RegistryAccess registryAccess) {
-        if (mutations == null || mutations.isEmpty()) return CompletableFuture.completedFuture(null);
-        RegistryAccess access = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
-        int targetPage = Math.max(1, page);
-        List<SlotMutation> sanitized = new ArrayList<>();
-        Set<Integer> slots = new HashSet<>();
-        for (SlotMutation mutation : mutations) {
-            if (mutation == null || !isValidSlot(mutation.slotInPage()) || !slots.add(mutation.slotInPage())) {
-                return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid or duplicate storage slot mutation."));
-            }
-            sanitized.add(new SlotMutation(mutation.slotInPage(), mutation.entryId(), mutation.targetStack(), mutation.originalEntry()));
-        }
-        PendingMutationToken token = this.registerPendingMutations(targetPage, sanitized);
-        return this.enqueueWriteResult(() -> {
-            try {
-                this.ensureIndexLoaded();
-                int resolvedPage = targetPage;
-                if (pageId != null) {
-                    SavedPageEntry persistent = this.pageById(this.indexCache, pageId);
-                    if (persistent != null) resolvedPage = persistent.order + 1;
-                    else if (!pageId.equals("virtual-page-" + targetPage) || this.pageByNumber(this.indexCache, targetPage) != null) {
-                        throw new IllegalStateException("The storage page changed; reload before saving.");
-                    }
-                }
-                this.applySlotMutations(resolvedPage, sanitized, access);
-                return null;
-            } finally {
-                this.clearPendingMutations(token);
-            }
-        });
-    }
-
-    public TransferReceipt enqueueTransferSlotMutations(String pageId, int pageNumber, List<SlotMutation> mutations, RegistryAccess registryAccess) {
-        return this.enqueueTransferSlotMutations(pageId, pageNumber, mutations, registryAccess, ItemStack.EMPTY, ItemStack.EMPTY);
-    }
-
     public TransferReceipt enqueueTransferSlotMutations(String pageId, int pageNumber, List<SlotMutation> mutations, RegistryAccess registryAccess,
-            ItemStack carriedBefore, ItemStack carriedAfter) {
+            ItemStack carriedBefore, ItemStack carriedAfter, boolean backupRemoteWithdrawal) {
         TransferReceipt receipt = new TransferReceipt(this, carriedBefore, carriedAfter, registryAccess);
         RegistryAccess access = registryAccess == null ? RegistryAccess.EMPTY : registryAccess;
         List<SlotMutation> copied = mutations.stream()
@@ -1416,6 +1316,9 @@ public final class SavedItemStorageService {
             if (copied.isEmpty()) {
                 receipt.before = new TransferSnapshot(null, Map.of());
                 receipt.after = new TransferSnapshot(null, Map.of());
+                if (backupRemoteWithdrawal) {
+                    this.backupRemoteWithdrawal(receipt);
+                }
                 return null;
             }
             this.ensureIndexLoaded();
@@ -1430,12 +1333,36 @@ public final class SavedItemStorageService {
                     throw new IllegalArgumentException("Invalid or duplicate storage transfer slot.");
             }
             receipt.before = this.captureTransferSnapshot(page, slots);
-            this.applySlotMutations(resolvedPage, copied, access);
+            if (backupRemoteWithdrawal) {
+                this.backupRemoteWithdrawal(receipt);
+            }
+            this.applySlotMutations(resolvedPage, copied, access, backupRemoteWithdrawal);
             SavedPageEntry afterPage = page == null ? this.pageByNumber(this.indexCache, resolvedPage) : this.pageById(this.indexCache, page.id);
             receipt.after = this.captureTransferSnapshot(afterPage, slots);
             return null;
         });
         return receipt;
+    }
+
+    private void backupRemoteWithdrawal(TransferReceipt receipt) {
+        ListTag items = new ListTag();
+        List<TransferSlot> stored = receipt.before.slots.values().stream().filter(slot -> slot.raw != null)
+                .sorted(Comparator.comparingInt(slot -> slot.entry.slotInPage)).toList();
+        for (TransferSlot slot : stored) {
+            items.add(recoveryItem(items.size(), slot.entry.dataVersion, slot.raw.itemTag()));
+        }
+        String title = "Multiplayer withdrawal";
+        String note = "Saved before withdrawing a Storage item to an unconfirmed multiplayer destination";
+        if (!receipt.carriedBefore.isEmpty()) {
+            if (items.size() == StorageConstants.PAGE_SIZE) {
+                this.writeRecoveryBackup(UUID.randomUUID().toString(), recoveryPage(title, note, items));
+                items = new ListTag();
+            }
+            items.add(recoveryItem(items.size(), StorageMetadataUtil.currentDataVersion(), this.encodeItemTag(receipt.carriedBefore, receipt.registries)));
+        }
+        if (!items.isEmpty()) {
+            this.writeRecoveryBackup(UUID.randomUUID().toString(), recoveryPage(title, note, items));
+        }
     }
 
     public CompletableFuture<Void> enqueueCompensateTransfer(TransferReceipt receipt) {
@@ -1698,18 +1625,6 @@ public final class SavedItemStorageService {
         });
     }
 
-    public void flushQueuedWrites() {
-        try {
-            this.writeBarrier().join();
-        } catch (CompletionException failure) {
-            Throwable cause = unwrapCompletion(failure);
-            if (cause instanceof RuntimeException runtime) throw runtime;
-            if (cause instanceof Error error) throw error;
-            throw failure;
-        }
-        this.withIndexWrite(this::flushIndexNow);
-    }
-
     private CompletableFuture<Void> writeBarrier() {
         CompletableFuture<Void> future;
         synchronized (this.writeQueueLock) {
@@ -1747,14 +1662,14 @@ public final class SavedItemStorageService {
         }, this.readExecutor);
     }
 
-    private static SavedIndexItemEntry buildEntry(String id, String chunkId, String pageId, int page, int slotInChunk, long savedAt, long updatedAt,
-            ItemStack stack, int nbtBytes) {
+    private static SavedIndexItemEntry buildEntry(String id, SavedPageEntry page, int slotInChunk, long savedAt, long updatedAt, ItemStack stack,
+            int nbtBytes) {
         SavedIndexItemEntry entry = new SavedIndexItemEntry();
         entry.id = id;
-        entry.pageId = pageId == null ? "" : pageId;
-        entry.chunkId = chunkId;
+        entry.pageId = page.id == null ? "" : page.id;
+        entry.chunkId = page.chunkId;
         entry.slotInChunk = slotInChunk;
-        entry.page = Math.max(1, page);
+        entry.page = Math.max(1, page.order + 1);
         entry.slotInPage = slotInChunk;
         entry.savedAt = savedAt;
         entry.updatedAt = updatedAt;
@@ -1777,11 +1692,6 @@ public final class SavedItemStorageService {
                 entry.lorePlain.add(line.getString());
             }
         }
-    }
-
-    private static SavedIndexItemEntry buildEntry(String id, SavedPageEntry page, int slotInChunk, long savedAt, long updatedAt, ItemStack stack,
-            int nbtBytes) {
-        return buildEntry(id, page.chunkId, page.id, page.order + 1, slotInChunk, savedAt, updatedAt, stack, nbtBytes);
     }
 
     private @Nullable SavedIndexItemEntry findEntry(List<SavedIndexItemEntry> entries, String id) {
@@ -1832,7 +1742,7 @@ public final class SavedItemStorageService {
             entry.slotInPage = index - from;
             pageEntries.add(entry);
         }
-        return new PageResult(pageEntries, page, maxPage, searchMode, total, "", "", "", "");
+        return new PageResult(pageEntries, page, searchMode, total, "", "", "");
     }
 
     private static int clampSlot(int slotInPage) {
@@ -1854,11 +1764,8 @@ public final class SavedItemStorageService {
         return occupied;
     }
 
-    private PageSnapshot loadSnapshot(int requestedPage, String queryRaw, StorageSortMode sortMode, boolean reverseSort, RegistryAccess registryAccess,
+    private PageSnapshot loadSnapshot(int requestedPage, String normalizedQuery, StorageSortMode mode, boolean reverseSort, RegistryAccess registryAccess,
             long generation) {
-        this.ensureIndexLoaded();
-        String normalizedQuery = queryRaw == null ? "" : queryRaw.trim();
-        StorageSortMode mode = sortMode == null ? StorageSortMode.REGULAR : sortMode;
         PageResult result = this.withIndexWrite(() -> {
             this.ensureIndexLoaded();
             StorageSearchQuery query = StorageSearchParser.parse(normalizedQuery);
@@ -1881,15 +1788,18 @@ public final class SavedItemStorageService {
         }
         Map<String, StoredItem> snapshotItems = items;
         return this.withIndexRead(() -> {
-            PageResult overlayResult = this.applyPendingOverlay(result, normalizedQuery, mode, snapshotItems);
             if (generation == this.decodedCacheGeneration.get()) {
-                this.scheduleNeighborPrefetch(overlayResult.currentPage(), normalizedQuery, mode, registryAccess, generation);
+                this.scheduleNeighborPrefetch(result.currentPage(), normalizedQuery, mode, registryAccess, generation);
             }
-            return new PageSnapshot(overlayResult, snapshotItems, this.pageStatsCache, generation);
+            return new PageSnapshot(result, snapshotItems, this.pageStatsCache, generation);
         });
     }
 
     private void applySlotMutations(int page, List<SlotMutation> mutations, RegistryAccess registryAccess) {
+        this.applySlotMutations(page, mutations, registryAccess, false);
+    }
+
+    private void applySlotMutations(int page, List<SlotMutation> mutations, RegistryAccess registryAccess, boolean originalSlotsBackedUp) {
         if (mutations.isEmpty()) {
             return;
         }
@@ -1933,7 +1843,7 @@ public final class SavedItemStorageService {
 
         boolean chunkChanged = false;
         boolean indexChanged = false;
-        boolean recoverySaved = false;
+        boolean recoverySaved = originalSlotsBackedUp;
         for (SlotMutation mutation : latestBySlot.values()) {
             int slot = clampSlot(mutation.slotInPage);
             ItemStack targetStack = mutation.targetStack;
@@ -1968,29 +1878,19 @@ public final class SavedItemStorageService {
                 continue;
             }
 
-            CompoundTag encodedItemTag = this.encodeItemTag(targetStack, registryAccess);
-            int encodedNbtBytes = nbtByteSize(encodedItemTag);
-            long now = System.currentTimeMillis();
+            SlotWrite write = this.prepareSlotWrite(targetStack, registryAccess);
             if (existing != null) {
                 SavedChunkCodec.SavedChunkData existingChunk = this.readChunk(existing.chunkId);
                 SavedChunkCodec.SavedChunkEntry current = existingChunk.entries().get(existing.slotInChunk);
                 long savedAt = current == null ? existing.savedAt : current.savedAt();
-                if (savedAt == 0L) {
-                    savedAt = now;
-                }
-                existingChunk.entries().put(existing.slotInChunk, new SavedChunkCodec.SavedChunkEntry(existing.id, savedAt, now, encodedItemTag.copy()));
-                if (existing.chunkId.equals(targetChunkId)) {
+                SavedPageEntry existingPage = this.pageById(index, existing.pageId);
+                boolean deferred = existing.chunkId.equals(targetChunkId);
+                this.writeItemSlot(index, existingPage == null ? targetPageEntry : existingPage, existingChunk, existing.slotInChunk, existing, savedAt, write,
+                        !deferred);
+                if (deferred) {
                     chunk = existingChunk;
                     chunkChanged = true;
-                } else {
-                    this.writeChunk(existingChunk);
                 }
-                SavedPageEntry existingPage = this.pageById(index, existing.pageId);
-                SavedIndexItemEntry refreshed = buildEntry(existing.id, existingPage == null ? targetPageEntry : existingPage, existing.slotInChunk, savedAt,
-                        now, targetStack, encodedNbtBytes);
-                updateContentHashes(refreshed, encodedItemTag);
-                this.replaceEntry(index.items, refreshed);
-                this.withItemCacheWrite(() -> this.itemCache.remove(existing.id));
                 indexChanged = true;
                 continue;
             }
@@ -1998,11 +1898,7 @@ public final class SavedItemStorageService {
             if (chunk.entries().containsKey(slot)) {
                 throw new IllegalStateException("Saved slot contains unindexed item data");
             }
-            String id = UUID.randomUUID().toString();
-            chunk.entries().put(slot, new SavedChunkCodec.SavedChunkEntry(id, now, now, encodedItemTag.copy()));
-            SavedIndexItemEntry created = buildEntry(id, targetPageEntry, slot, now, now, targetStack, encodedNbtBytes);
-            updateContentHashes(created, encodedItemTag);
-            index.items.add(created);
+            this.writeItemSlot(index, targetPageEntry, chunk, slot, null, write.updatedAt(), write, false);
             chunkChanged = true;
             indexChanged = true;
         }
@@ -2035,28 +1931,42 @@ public final class SavedItemStorageService {
         if (pageEntry == null) {
             pageEntry = this.ensurePersistentPageByNumber(index, existing.page);
         }
-        CompoundTag encodedItemTag = this.encodeItemTag(replacement, registryAccess);
-        int encodedNbtBytes = nbtByteSize(encodedItemTag);
-        long now = System.currentTimeMillis();
+        SlotWrite write = this.prepareSlotWrite(replacement, registryAccess);
         SavedChunkCodec.SavedChunkData existingChunk = this.readChunk(existing.chunkId);
         SavedChunkCodec.SavedChunkEntry current = existingChunk.entries().get(existing.slotInChunk);
         if (current == null || !Objects.equals(current.id(), existing.id)) {
             return StorageReplaceResult.failure("Original saved item data is missing.");
         }
-        long savedAt = current.savedAt();
-        if (savedAt == 0L) {
-            savedAt = now;
-        }
-        existingChunk.entries().put(existing.slotInChunk, new SavedChunkCodec.SavedChunkEntry(existing.id, savedAt, now, encodedItemTag.copy()));
-        this.writeChunk(existingChunk);
-        SavedIndexItemEntry refreshed = buildEntry(existing.id, pageEntry, existing.slotInChunk, savedAt, now, replacement, encodedNbtBytes);
-        updateContentHashes(refreshed, encodedItemTag);
-        this.replaceEntry(index.items, refreshed);
-        this.withItemCacheWrite(() -> this.itemCache.remove(existing.id));
+        this.writeItemSlot(index, pageEntry, existingChunk, existing.slotInChunk, existing, current.savedAt(), write, true);
         this.markIndexDirty();
         this.runtimeCaches.invalidateHotPageCache();
         return StorageReplaceResult.ok();
     }
+
+    private SlotWrite prepareSlotWrite(ItemStack stack, RegistryAccess registryAccess) {
+        CompoundTag encoded = this.encodeItemTag(stack, registryAccess);
+        return new SlotWrite(stack, encoded, nbtByteSize(encoded), System.currentTimeMillis());
+    }
+
+    private void writeItemSlot(SavedIndexFileModel index, SavedPageEntry page, SavedChunkCodec.SavedChunkData chunk, int slot,
+            @Nullable SavedIndexItemEntry existing, long savedAt, SlotWrite write, boolean writeChunkImmediately) {
+        String id = existing == null ? UUID.randomUUID().toString() : existing.id;
+        long firstSavedAt = savedAt == 0L ? write.updatedAt() : savedAt;
+        chunk.entries().put(slot, new SavedChunkCodec.SavedChunkEntry(id, firstSavedAt, write.updatedAt(), write.tag().copy()));
+        if (writeChunkImmediately) {
+            this.writeChunk(chunk);
+        }
+        SavedIndexItemEntry entry = buildEntry(id, page, slot, firstSavedAt, write.updatedAt(), write.stack(), write.nbtBytes());
+        updateContentHashes(entry, write.tag());
+        if (existing == null) {
+            index.items.add(entry);
+        } else {
+            this.replaceEntry(index.items, entry);
+            this.withItemCacheWrite(() -> this.itemCache.remove(id));
+        }
+    }
+
+    private record SlotWrite(ItemStack stack, CompoundTag tag, int nbtBytes, long updatedAt) {}
 
     private static boolean sameSavedContents(SavedIndexItemEntry original, SavedIndexItemEntry current) {
         return original.dataVersion == current.dataVersion && original.updatedAt == current.updatedAt
@@ -2125,10 +2035,10 @@ public final class SavedItemStorageService {
             if (page.id == null || page.id.isBlank()) {
                 page.id = page.chunkId;
             }
-            if (StorageMetadataUtil.isGeneratedDefaultName(page.name, page.order)) {
+            if (StorageMetadataUtil.isGeneratedDefaultName(page.name)) {
                 page.name = DEFAULT_PAGE_NAME;
             }
-            if (page.namePlain == null || StorageMetadataUtil.isGeneratedDefaultName(page.namePlain, page.order)) {
+            if (StorageMetadataUtil.isGeneratedDefaultName(page.namePlain)) {
                 page.namePlain = page.name.isBlank() ? "" : TextComponentUtil.parseMarkup(page.name).getString();
             }
         }
@@ -2312,12 +2222,7 @@ public final class SavedItemStorageService {
         this.pageOccupancy.clear();
         this.maxTrackedPage = 0;
         for (SavedIndexItemEntry entry : entries) {
-            if (entry == null) {
-                continue;
-            }
-            int page = Math.max(1, entry.page);
-            this.pageOccupancy.merge(page, 1, Integer::sum);
-            this.maxTrackedPage = Math.max(this.maxTrackedPage, page);
+            if (entry != null) this.addPageOccupancy(entry.page);
         }
         this.updatePageStatsCache();
     }
@@ -2326,10 +2231,14 @@ public final class SavedItemStorageService {
         if (entry == null) {
             return;
         }
-        int page = Math.max(1, entry.page);
+        this.addPageOccupancy(entry.page);
+        this.updatePageStatsCache();
+    }
+
+    private void addPageOccupancy(int rawPage) {
+        int page = Math.max(1, rawPage);
         this.pageOccupancy.merge(page, 1, Integer::sum);
         this.maxTrackedPage = Math.max(this.maxTrackedPage, page);
-        this.updatePageStatsCache();
     }
 
     private void updatePageStatsCache() {
@@ -2339,12 +2248,12 @@ public final class SavedItemStorageService {
         this.pageStatsCache = new PageStats(storedPages, occupiedPages, emptyPages);
     }
 
-    private PageInfo pageInfo(SavedIndexFileModel index, SavedPageEntry page, boolean virtualPage) {
+    private PageInfo pageInfo(SavedIndexFileModel index, SavedPageEntry page) {
         PageTotals totals = new PageTotals();
-        if (!virtualPage) for (SavedIndexItemEntry entry : index.items) {
+        for (SavedIndexItemEntry entry : index.items) {
             if (entry != null && page.id.equals(entry.pageId)) totals.add(entry);
         }
-        return this.pageInfo(page, virtualPage, totals);
+        return this.pageInfo(page, false, totals);
     }
 
     private PageInfo pageInfo(SavedPageEntry page, boolean virtualPage, PageTotals totals) {
@@ -2421,98 +2330,6 @@ public final class SavedItemStorageService {
         this.indexDirty = false;
     }
 
-    private PendingMutationToken registerPendingMutations(int page, List<SlotMutation> mutations) {
-        Map<Integer, Long> sequenceBySlot = new HashMap<>();
-        synchronized (this.pendingMutationLock) {
-            Map<Integer, PendingSlotMutation> pagePending = this.pendingMutationsByPage.computeIfAbsent(page, ignored -> new HashMap<>());
-            for (SlotMutation mutation : mutations) {
-                long sequence = ++this.pendingMutationSequence;
-                int slot = clampSlot(mutation.slotInPage);
-                pagePending.put(slot, new PendingSlotMutation(sequence, mutation));
-                sequenceBySlot.put(slot, sequence);
-            }
-        }
-        return new PendingMutationToken(page, sequenceBySlot);
-    }
-
-    private void clearPendingMutations(PendingMutationToken token) {
-        if (token == null || token.slotSequences() == null || token.slotSequences().isEmpty()) {
-            return;
-        }
-        synchronized (this.pendingMutationLock) {
-            Map<Integer, PendingSlotMutation> pagePending = this.pendingMutationsByPage.get(token.page());
-            if (pagePending == null) {
-                return;
-            }
-            for (Map.Entry<Integer, Long> slotEntry : token.slotSequences().entrySet()) {
-                PendingSlotMutation pending = pagePending.get(slotEntry.getKey());
-                if (pending != null && pending.sequence() == slotEntry.getValue()) {
-                    pagePending.remove(slotEntry.getKey());
-                }
-            }
-            if (pagePending.isEmpty()) {
-                this.pendingMutationsByPage.remove(token.page());
-            }
-        }
-    }
-
-    private Map<Integer, SlotMutation> pendingMutationsForPage(int page) {
-        synchronized (this.pendingMutationLock) {
-            Map<Integer, PendingSlotMutation> pending = this.pendingMutationsByPage.get(page);
-            if (pending == null || pending.isEmpty()) {
-                return Map.of();
-            }
-            Map<Integer, SlotMutation> copy = new HashMap<>();
-            for (Map.Entry<Integer, PendingSlotMutation> entry : pending.entrySet()) {
-                copy.put(entry.getKey(), entry.getValue().mutation());
-            }
-            return copy;
-        }
-    }
-
-    private PageResult applyPendingOverlay(PageResult base, String queryRaw, StorageSortMode sortMode, Map<String, StoredItem> loadedStacks) {
-        if (base == null || sortMode != StorageSortMode.REGULAR || (queryRaw != null && !queryRaw.isBlank())) {
-            return base;
-        }
-        Map<Integer, SlotMutation> pending = this.pendingMutationsForPage(base.currentPage());
-        if (pending.isEmpty()) {
-            return base;
-        }
-
-        Map<Integer, SavedIndexItemEntry> bySlot = new HashMap<>();
-        for (SavedIndexItemEntry entry : base.entries()) {
-            bySlot.put(clampSlot(entry.slotInPage), copy(entry));
-        }
-
-        for (Map.Entry<Integer, SlotMutation> pendingEntry : pending.entrySet()) {
-            int slot = clampSlot(pendingEntry.getKey());
-            SlotMutation mutation = pendingEntry.getValue();
-            ItemStack stack = mutation.targetStack.copy();
-            SavedIndexItemEntry existing = bySlot.get(slot);
-            if (existing != null) {
-                StoredItem item = loadedStacks.get(existing.id);
-                if (!Objects.equals(existing.id, mutation.entryId) || item == null || !item.available()) continue;
-            }
-            if (stack.isEmpty()) {
-                if (existing != null) {
-                    bySlot.remove(slot);
-                    loadedStacks.remove(existing.id);
-                }
-                continue;
-            }
-            String id = (existing != null && existing.id != null && !existing.id.isBlank()) ? existing.id : pendingId(base.currentPage(), slot);
-            SavedIndexItemEntry overlay = buildEntry(id, base.pageChunkId(), base.pageId(), base.currentPage(), slot, System.currentTimeMillis(),
-                    System.currentTimeMillis(), stack, existing == null ? 0 : existing.nbtBytes);
-            bySlot.put(slot, overlay);
-            loadedStacks.put(id, StoredItem.available(stack));
-        }
-
-        List<SavedIndexItemEntry> entries = new ArrayList<>(bySlot.values());
-        entries.sort(Comparator.comparingInt(entry -> entry.slotInPage));
-        return new PageResult(entries, base.currentPage(), base.maxPage(), base.searchMode(), base.totalResults(), base.pageId(), base.pageChunkId(),
-                base.pageName(), base.pageNamePlain());
-    }
-
     private void scheduleNeighborPrefetch(int currentPage, String queryRaw, StorageSortMode sortMode, RegistryAccess registryAccess, long cacheGeneration) {
         if (sortMode != StorageSortMode.REGULAR || (queryRaw != null && !queryRaw.isBlank())) {
             return;
@@ -2571,10 +2388,6 @@ public final class SavedItemStorageService {
         if (!result.entries().isEmpty()) {
             this.loadStoredItems(result.entries(), registryAccess, cacheGeneration);
         }
-    }
-
-    private static String pendingId(int page, int slotInPage) {
-        return "pending-" + page + "-" + slotInPage;
     }
 
     private Map<String, StoredItem> decodeRequestsParallel(List<DecodeRequest> requests, RegistryAccess registryAccess, long generation) {
@@ -2733,16 +2546,11 @@ public final class SavedItemStorageService {
         throw new IllegalStateException(encoded.error().map(DataResult.Error::message).orElse("Failed to encode item stack"));
     }
 
-    private Path backupPageSnapshot(int pageNumber, String reason, String note) {
-        this.ensureIndexLoaded();
-        SavedPageEntry page = this.pageByNumberOrVirtual(this.indexCache, pageNumber);
-        return this.backupPageSnapshot(page, reason, note);
-    }
-
-    private Path backupPageSnapshot(SavedPageEntry page, String reason, String note) {
+    private Path backupPageSnapshot(SavedPageEntry page) {
+        String note = "Manually backed up by user";
         CompoundTag pageTag = this.pageBackupTag(this.indexCache, page, note);
-        return this.backupService.backup(new StorageItemBackupService.BackupEvent("pages", reason, "storage_page", page.order + 1, -1, page.chunkId, -1,
-                page.id, this.pageSourceDataVersion(page), StorageMetadataUtil.currentDataVersion(), "", "", -1, -1, note), pageTag);
+        return this.backupService.backup(new StorageItemBackupService.BackupEvent("pages", "storage_page_manual_backup", "storage_page", page.order + 1, -1,
+                page.chunkId, -1, page.id, this.pageSourceDataVersion(page), StorageMetadataUtil.currentDataVersion(), "", "", -1, -1, note), pageTag);
     }
 
     private CompoundTag pageBackupTag(SavedIndexFileModel index, SavedPageEntry page, String note) {
@@ -2820,8 +2628,8 @@ public final class SavedItemStorageService {
         return new PageSummary(page.id, page.order + 1, page.name, page.namePlain, this.pageOccupancy.getOrDefault(page.order + 1, 0));
     }
 
-    public record PageResult(List<SavedIndexItemEntry> entries, int currentPage, int maxPage, boolean searchMode, int totalResults, String pageId,
-            String pageChunkId, String pageName, String pageNamePlain) {}
+    public record PageResult(List<SavedIndexItemEntry> entries, int currentPage, boolean searchMode, int totalResults, String pageId, String pageName,
+            String pageNamePlain) {}
 
     public record PageStats(int storedPages, int occupiedPages, int emptyPages) {}
 
@@ -2865,20 +2673,12 @@ public final class SavedItemStorageService {
             if (!this.stack.isEmpty()) return true;
             if (this.itemTag == null) return false;
             String id = this.itemTag.getStringOr("id", "");
-            return id.matches("(?:[a-z0-9_.-]+:)?[a-z0-9/._-]+") && !id.equals("minecraft:air") && !id.equals("air")
+            return RAW_IMPORT_ITEM_ID.matcher(id).matches() && !id.equals("minecraft:air") && !id.equals("air")
                     && this.itemTag.getIntOr("count", this.itemTag.getIntOr("Count", 1)) > 0;
         }
     }
 
-    public record StorageImportResult(int pages, int items, List<PageInfo> duplicates, List<String> createdPageIds) {
-        public StorageImportResult(int pages, int items, List<PageInfo> duplicates) {
-            this(pages, items, duplicates, List.of());
-        }
-
-        public StorageImportResult(int pages, int items) {
-            this(pages, items, List.of());
-        }
-    }
+    public record StorageImportResult(int pages, int items, List<PageInfo> duplicates, List<String> createdPageIds) {}
 
     public record DuplicateItem(String pageId, int pageNumber, int slot, String itemId) {}
 
@@ -2892,7 +2692,7 @@ public final class SavedItemStorageService {
 
     public record RecoveryBackup(String id, String label, long createdAt, int items) {}
 
-    public record MaintenanceProgress(String phase, int current, int total, int items) {}
+    public record MaintenanceProgress(int current, int total, int items) {}
 
     public record MaintenanceResult(int changed, int skipped, @Nullable Path backupDirectory, boolean cancelled) {}
 
@@ -2909,10 +2709,6 @@ public final class SavedItemStorageService {
     private record DecodeRequest(String id, DecodeKey key) {}
 
     private record PageCacheKey(int page, String query, StorageSortMode sortMode, boolean reverseSort) {}
-
-    private record PendingSlotMutation(long sequence, SlotMutation mutation) {}
-
-    private record PendingMutationToken(int page, Map<Integer, Long> slotSequences) {}
 
     private void enqueueWrite(Runnable task) {
         this.enqueueWriteResult(() -> {

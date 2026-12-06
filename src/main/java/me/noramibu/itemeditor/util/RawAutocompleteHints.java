@@ -1,6 +1,7 @@
 package me.noramibu.itemeditor.util;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -8,7 +9,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.editor.ItemEditorState;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -19,7 +22,8 @@ import net.minecraft.resources.ResourceKey;
 final class RawAutocompleteHints {
     private static final RawRuntimeSuggestionProvider RUNTIME = new RawRuntimeSuggestionProvider();
     private static final RawAutocompleteCatalog CATALOG = new RawAutocompleteCatalog();
-    private static final ThreadLocal<List<String>> EXTERNAL_LOOT_TABLE_IDS = ThreadLocal.withInitial(List::of);
+    private static final AtomicLong SOURCE_GENERATION = new AtomicLong();
+    private static final ThreadLocal<ExternalIds> EXTERNAL_IDS = new ThreadLocal<>();
     private static final int RUNTIME_PROBE_MAX_TEXT_LENGTH = 20000;
     private static final int REGISTRY_BINDING_PROBE_MAX_TEXT_LENGTH = 18000;
     private static final int REGISTRY_BINDING_SAMPLE_LIMIT = 4;
@@ -32,6 +36,8 @@ final class RawAutocompleteHints {
     private static final Map<String, List<RegistryHint>> REGISTRY_HINT_PROBE_CACHE = LruCacheUtil.create(REGISTRY_HINT_PROBE_CACHE_LIMIT + 1,
             REGISTRY_HINT_PROBE_CACHE_LIMIT);
 
+    private static final Pattern INTEGER_HINT_PATTERN = Pattern.compile("^-?\\d+[bsil]?$");
+    private static final Pattern FLOAT_HINT_PATTERN = Pattern.compile("^-?\\d+(?:\\.\\d+[fd]?|[fd])$");
     private static final List<String> INTEGER_NUMBER_VALUES = List.of("0", "1", "2", "5", "10", "20", "64", "128", "200");
     private static final List<String> FLOAT_NUMBER_VALUES = List.of("0.0f", "0.1f", "0.5f", "1.0f", "2.0f", "4.0f", "10.0f", "0.0d", "1.0d", "Infinityf");
     private static final List<String> NUMBER_VALUES = List.of("0", "1", "0b", "1b", "0s", "1s", "0L", "1L", "0.0f", "1.0f", "0.0d", "1.0d", "Infinityf",
@@ -47,9 +53,10 @@ final class RawAutocompleteHints {
     private static final List<String> TEXT_COLORS = List.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
             "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white", "magenta");
     private static final List<String> COLOR_EXAMPLES = List.of("#ffffff", "#8219F3", "#ff0000", "#00ff00", "#0000ff");
-    private static final List<String> HOVER_EVENT_ACTIONS = List.of("show_text", "show_item", "show_entity");
-    private static final List<String> CLICK_EVENT_ACTIONS = List.of("open_url", "open_file", "run_command", "suggest_command", "change_page",
-            "copy_to_clipboard");
+    private static final List<String> HOVER_EVENT_ACTIONS = List.of(TextEventAction.SHOW_TEXT, TextEventAction.SHOW_ITEM, TextEventAction.SHOW_ENTITY).stream()
+            .map(TextEventAction::id).toList();
+    private static final List<String> CLICK_EVENT_ACTIONS = List.of(TextEventAction.OPEN_URL, TextEventAction.OPEN_FILE, TextEventAction.RUN_COMMAND,
+            TextEventAction.SUGGEST_COMMAND, TextEventAction.CHANGE_PAGE, TextEventAction.COPY_TO_CLIPBOARD).stream().map(TextEventAction::id).toList();
 
     private static final Set<String> BOOLEAN_EXACT_KEYS = Set.of("ambient", "can_always_eat", "custom_name_visible", "customnamevisible", "glowing",
             "has_consume_particles", "invulnerable", "auto", "conditionmet", "nogravity", "no_gravity", "powered", "resolved", "show_icon", "show_particles",
@@ -82,6 +89,7 @@ final class RawAutocompleteHints {
             Map.entry("minecraft:lore", "[\n  {\n    text: \"\"\n  }\n]"), Map.entry("minecraft:map_decorations", "{decorations: []}"),
             Map.entry("minecraft:potion_contents", "{}"), Map.entry("minecraft:profile", "{name: \"Steve\"}"),
             Map.entry("minecraft:block_entity_data", "{id: \"minecraft:chest\"}"),
+            Map.entry("minecraft:dispense_behavior", "[{type: \"minecraft:drop_item\"}]"),
             Map.entry("minecraft:bundle_contents", "[{id: \"minecraft:stone\", count: 1}]"), Map.entry("minecraft:use_cooldown", "{seconds: 1.0f}"),
             Map.entry("minecraft:use_effects", "{can_sprint: true, speed_multiplier: 1.0f, interact_vibrations: true}"),
             Map.entry("minecraft:use_remainder", "{id: \"minecraft:stick\", count: 1}"));
@@ -190,15 +198,35 @@ final class RawAutocompleteHints {
         return CATALOG.componentIds(registryAccess);
     }
 
-    static <T> T withExternalLootTableIds(List<String> lootTableIds, Supplier<T> action) {
-        List<String> previous = EXTERNAL_LOOT_TABLE_IDS.get();
-        EXTERNAL_LOOT_TABLE_IDS.set(cleanExternalIds(lootTableIds));
+    static long sourceGeneration() {
+        return SOURCE_GENERATION.get();
+    }
+
+    static void invalidateSources() {
+        SOURCE_GENERATION.incrementAndGet();
+    }
+
+    static long contextGeneration() {
+        ExternalIds sources = EXTERNAL_IDS.get();
+        return sources == null ? sourceGeneration() : sources.generation();
+    }
+
+    static <T> T withExternalIds(List<String> lootTableIds, List<String> dimensionIds, long generation, Supplier<T> action) {
+        ExternalIds previous = EXTERNAL_IDS.get();
+        List<String> loot = lootTableIds == null ? null : cleanExternalIds(lootTableIds);
+        EXTERNAL_IDS.set(new ExternalIds(loot, cleanExternalIds(dimensionIds), generation));
         try {
             return action.get();
         } finally {
-            EXTERNAL_LOOT_TABLE_IDS.set(previous);
+            if (previous == null) {
+                EXTERNAL_IDS.remove();
+            } else {
+                EXTERNAL_IDS.set(previous);
+            }
         }
     }
+
+    private record ExternalIds(List<String> lootTableIds, List<String> dimensionIds, long generation) {}
 
     static List<String> topLevelKeys() {
         return CATALOG.topLevelKeys();
@@ -303,10 +331,7 @@ final class RawAutocompleteHints {
             return values;
         }
 
-        return values.stream().filter(value -> {
-            String normalized = normalize(value);
-            return normalized.matches("^-?\\d+$") || normalized.matches("^-?\\d+[bsil]$");
-        }).toList();
+        return values.stream().filter(value -> INTEGER_HINT_PATTERN.matcher(normalize(value)).matches()).toList();
     }
 
     static List<String> filterFloatHints(List<String> values) {
@@ -316,8 +341,8 @@ final class RawAutocompleteHints {
 
         return values.stream().filter(value -> {
             String normalized = normalize(value);
-            return normalized.matches("^-?\\d+\\.\\d+(?:[fd])?$") || normalized.matches("^-?\\d+(?:[fd])$") || normalized.equals("infinityf")
-                    || normalized.equals("infinityd") || normalized.equals("nanf") || normalized.equals("nand");
+            return FLOAT_HINT_PATTERN.matcher(normalized).matches() || normalized.equals("infinityf") || normalized.equals("infinityd")
+                    || normalized.equals("nanf") || normalized.equals("nand");
         }).toList();
     }
 
@@ -415,6 +440,15 @@ final class RawAutocompleteHints {
             return List.of();
         }
 
+        ExternalIds sources = EXTERNAL_IDS.get();
+        if (sources != null && sources.lootTableIds() != null
+                && registryCandidates(currentKey, containerKey, containerPath).equals(List.of(RegistryHint.LOOT_TABLE))) {
+            return List.of();
+        }
+        if (sources != null && !sources.dimensionIds().isEmpty() && "dimension".equalsIgnoreCase(currentKey)) {
+            return List.of();
+        }
+
         for (RegistryHint hint : validatedRegistryCandidates(text, replaceStart, cursor, insideQuote, currentKey, containerKey, containerPath,
                 registryAccess)) {
             List<String> values = ids(hint, registryAccess);
@@ -505,21 +539,21 @@ final class RawAutocompleteHints {
         String path = normalize(containerPath);
         String action = normalizedSiblingValue(siblingValues, "action");
         if ("hover_event".equals(container) || path.endsWith("hover_event")) {
-            return switch (action) {
-                case "show_text" -> List.of("value");
-                case "show_item" -> List.of("id", "count", "components");
-                case "show_entity" -> List.of("id", "name", "uuid");
-                default -> List.of();
+            return switch (TextEventAction.byId(action)) {
+                case SHOW_TEXT -> List.of("value");
+                case SHOW_ITEM -> List.of("id", "count", "components");
+                case SHOW_ENTITY -> List.of("id", "name", "uuid");
+                case null, default -> List.of();
             };
         }
         if ("click_event".equals(container) || path.endsWith("click_event")) {
-            return switch (action) {
-                case "open_url" -> List.of("url");
-                case "open_file" -> List.of("path");
-                case "run_command", "suggest_command" -> List.of("command");
-                case "change_page" -> List.of("page");
-                case "copy_to_clipboard" -> List.of("value");
-                default -> List.of();
+            return switch (TextEventAction.byId(action)) {
+                case OPEN_URL -> List.of("url");
+                case OPEN_FILE -> List.of("path");
+                case RUN_COMMAND, SUGGEST_COMMAND -> List.of("command");
+                case CHANGE_PAGE -> List.of("page");
+                case COPY_TO_CLIPBOARD -> List.of("value");
+                case null, default -> List.of();
             };
         }
         return List.of();
@@ -544,6 +578,9 @@ final class RawAutocompleteHints {
         }
         if ("explosions".equals(container) && pathEndsWith(path, "components", "minecraft:fireworks", "explosions")) {
             return CATALOG.objectKeyHints("explosions", path, "", List.of(), null);
+        }
+        if ("minecraft:dispense_behavior".equals(container) && pathEndsWith(path, "components", "minecraft:dispense_behavior")) {
+            return List.of("type");
         }
         if ("minecraft:container".equals(container) && pathEndsWith(path, "components", "minecraft:container")) {
             return CATALOG.objectKeyHints("container_entry", path, "", List.of(), null);
@@ -655,7 +692,7 @@ final class RawAutocompleteHints {
         String key = normalize(currentKey);
         String path = normalize(containerPath);
         String type = normalizedSiblingValue(siblingValues, "type");
-        String action = normalizedSiblingValue(siblingValues, "action");
+        var action = TextEventAction.byId(normalizedSiblingValue(siblingValues, "action"));
         if ("effects".equals(key) && "minecraft:apply_effects".equals(type)) {
             return List.of("[{id: \"minecraft:speed\", amplifier: 0, duration: 200}]");
         }
@@ -666,10 +703,10 @@ final class RawAutocompleteHints {
                 || siblingValues.containsKey("attributename") || path.contains("attribute_modifiers"))) {
             return MODERN_ATTRIBUTE_OPERATIONS;
         }
-        if ("value".equals(key) && "show_text".equals(action)) {
+        if ("value".equals(key) && action == TextEventAction.SHOW_TEXT) {
             return List.of("{text: \"\"}");
         }
-        if ("name".equals(key) && "show_entity".equals(action)) {
+        if ("name".equals(key) && action == TextEventAction.SHOW_ENTITY) {
             return List.of("{text: \"\"}");
         }
         String siblingExample = valueExampleFromSibling(siblingValues.get(key));
@@ -686,12 +723,12 @@ final class RawAutocompleteHints {
 
         String key = normalize(currentKey);
         String path = normalize(containerPath);
-        String action = normalizedSiblingValue(siblingValues, "action");
+        var action = TextEventAction.byId(normalizedSiblingValue(siblingValues, "action"));
         if ("id".equals(key) && path.endsWith("hover_event")) {
-            if ("show_item".equals(action)) {
+            if (action == TextEventAction.SHOW_ITEM) {
                 return ids(RegistryHint.ITEM, registryAccess);
             }
-            if ("show_entity".equals(action)) {
+            if (action == TextEventAction.SHOW_ENTITY) {
                 return ids(RegistryHint.ENTITY, registryAccess);
             }
         }
@@ -747,7 +784,7 @@ final class RawAutocompleteHints {
         String key = normalize(currentKey);
         String path = normalize(containerPath);
         String type = normalizedSiblingValue(siblingValues, "type");
-        String action = normalizedSiblingValue(siblingValues, "action");
+        var action = TextEventAction.byId(normalizedSiblingValue(siblingValues, "action"));
         if ("effects".equals(key) && "minecraft:apply_effects".equals(type)) {
             return EnumSet.of(RawValueMode.NONE);
         }
@@ -757,11 +794,11 @@ final class RawAutocompleteHints {
         if ("operation".equals(key) && (siblingValues.containsKey("amount") || siblingValues.containsKey("type") || path.contains("attribute_modifiers"))) {
             return EnumSet.of(RawValueMode.STRING);
         }
-        if ("components".equals(key) && "show_item".equals(action) || "name".equals(key) && "show_entity".equals(action)
-                || "value".equals(key) && "show_text".equals(action)) {
+        if ("components".equals(key) && action == TextEventAction.SHOW_ITEM || "name".equals(key) && action == TextEventAction.SHOW_ENTITY
+                || "value".equals(key) && action == TextEventAction.SHOW_TEXT) {
             return EnumSet.of(RawValueMode.NONE);
         }
-        if (("count".equals(key) && "show_item".equals(action)) || ("page".equals(key) && path.endsWith("click_event"))) {
+        if (("count".equals(key) && action == TextEventAction.SHOW_ITEM) || ("page".equals(key) && path.endsWith("click_event"))) {
             return EnumSet.of(RawValueMode.NUMBER);
         }
         RawValueMode siblingMode = RawValueClassifier.classify(siblingValues.get(key));
@@ -983,6 +1020,15 @@ final class RawAutocompleteHints {
         }
         List<String> registryIds = ids(registryCandidates(currentKey, containerKey, containerPath), registryAccess);
         return mergeUnique(registryIds, tagHints);
+    }
+
+    static List<String> dispenseRegistryIds(String field, RegistryAccess registryAccess) {
+        return switch (field) {
+            case "minecraft:dispense_behavior" -> ids(RegistryHint.DISPENSE_BEHAVIOR, registryAccess);
+            case "type" -> ids(RegistryHint.DISPENSE_BEHAVIOR_TYPE, registryAccess);
+            case "transformer" -> ids(RegistryHint.BLOCK_TRANSFORMER, registryAccess);
+            default -> List.of();
+        };
     }
 
     private static List<String> tagValueHints(String key, String path, RegistryAccess registryAccess) {
@@ -1210,7 +1256,7 @@ final class RawAutocompleteHints {
     private static String registryHintProbeCacheKey(String text, int replaceStart, int cursor, boolean insideQuote, String currentKey, String containerKey,
             String containerPath, RegistryAccess registryAccess) {
         TextWindow window = textWindow(text, replaceStart, cursor);
-        return System.identityHashCode(registryAccess) + ":" + insideQuote + ":" + normalize(currentKey) + ":" + normalize(containerKey) + ":"
+        return registryContextKey(registryAccess) + ":" + insideQuote + ":" + normalize(currentKey) + ":" + normalize(containerKey) + ":"
                 + normalize(containerPath) + ":" + window.left() + ":" + window.right() + ":" + window.safeStart() + ":" + window.safeCursor() + ":"
                 + window.value();
     }
@@ -1252,8 +1298,10 @@ final class RawAutocompleteHints {
     }
 
     private static List<RegistryHint> directRegistryHintFromKeyAndPath(String key, String path) {
+        String normalizedKey = normalize(key);
+        String normalizedPath = normalize(path);
         for (DirectRegistryRule rule : DIRECT_REGISTRY_RULES) {
-            if (rule.matches(key, path)) {
+            if (rule.matches(normalizedKey, normalizedPath)) {
                 return List.of(rule.hint());
             }
         }
@@ -1328,7 +1376,7 @@ final class RawAutocompleteHints {
         }
         int safeStart = Math.clamp(replaceStart, 0, text.length());
         int safeCursor = Math.clamp(cursor, safeStart, text.length());
-        String cacheKey = runtimeProbeCacheKey(text, safeStart, safeCursor);
+        String cacheKey = registryContextKey(registryAccess) + ":" + runtimeProbeCacheKey(text, safeStart, safeCursor);
         synchronized (RUNTIME_PROBE_CACHE_LOCK) {
             EnumSet<RawValueMode> cached = RUNTIME_PROBE_CACHE.get(cacheKey);
             if (cached != null) {
@@ -1371,7 +1419,11 @@ final class RawAutocompleteHints {
 
     private static String runtimePathProbeCacheKey(String currentKey, String containerPath, RegistryAccess registryAccess) {
         String path = buildFullPath(containerPath, currentKey);
-        return path.contains("components/") ? System.identityHashCode(registryAccess) + ":" + path : "";
+        return path.contains("components/") ? registryContextKey(registryAccess) + ":" + path : "";
+    }
+
+    private static String registryContextKey(RegistryAccess registryAccess) {
+        return contextGeneration() + ":" + System.identityHashCode(registryAccess);
     }
 
     private static boolean hasCompositeSnippet(String currentKey) {
@@ -1513,18 +1565,24 @@ final class RawAutocompleteHints {
     }
 
     private static boolean pathEndsWith(String path, String... segments) {
-        if (path == null || path.isBlank() || segments == null || segments.length == 0) {
-            return false;
-        }
-        String[] pathSegments = path.toLowerCase(Locale.ROOT).split("/");
-        if (pathSegments.length < segments.length) {
-            return false;
-        }
-        int offset = pathSegments.length - segments.length;
-        for (int index = 0; index < segments.length; index++) {
-            if (!normalize(segments[index]).equals(pathSegments[offset + index])) {
+        return segments != null && pathEndsWith(path, Arrays.asList(segments));
+    }
+
+    private static boolean pathEndsWith(String path, List<String> segments) {
+        if (path == null || path.isBlank() || segments.isEmpty()) return false;
+        String lowerPath = path.toLowerCase(Locale.ROOT);
+        int end = lowerPath.length();
+        while (end > 0 && lowerPath.charAt(end - 1) == '/')
+            end--;
+        if (end == 0) return false;
+        for (int index = segments.size() - 1; index >= 0; index--) {
+            if (end < 0) return false;
+            int start = lowerPath.lastIndexOf('/', end - 1) + 1;
+            String segment = normalize(segments.get(index));
+            if (end - start != segment.length() || !lowerPath.startsWith(segment, start)) {
                 return false;
             }
+            end = start - 1;
         }
         return true;
     }
@@ -1571,30 +1629,36 @@ final class RawAutocompleteHints {
     }
 
     private enum RegistryHint {
-        ATTRIBUTE(Registries.ATTRIBUTE, BuiltInRegistries.ATTRIBUTE), BANNER_PATTERN(Registries.BANNER_PATTERN), BLOCK(Registries.BLOCK,
-                BuiltInRegistries.BLOCK), BLOCK_ENTITY(Registries.BLOCK_ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE), CAT_SOUND_VARIANT(
-                        Registries.CAT_SOUND_VARIANT), CAT_VARIANT(Registries.CAT_VARIANT), CHICKEN_VARIANT(Registries.CHICKEN_VARIANT), COMPONENT(
-                                Registries.DATA_COMPONENT_TYPE,
-                                BuiltInRegistries.DATA_COMPONENT_TYPE), COW_VARIANT(Registries.COW_VARIANT), DAMAGE_TYPE(Registries.DAMAGE_TYPE), DIMENSION(
-                                        Registries.DIMENSION), EFFECT(Registries.MOB_EFFECT, BuiltInRegistries.MOB_EFFECT), ENCHANTMENT(
-                                                Registries.ENCHANTMENT), ENTITY(Registries.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE), FROG_VARIANT(
-                                                        Registries.FROG_VARIANT), INSTRUMENT(Registries.INSTRUMENT), ITEM(Registries.ITEM,
-                                                                BuiltInRegistries.ITEM), LOOT_TABLE(Registries.LOOT_TABLE), MAP_DECORATION(
-                                                                        Registries.MAP_DECORATION_TYPE), PAINTING_VARIANT(
-                                                                                Registries.PAINTING_VARIANT), PIG_VARIANT(Registries.PIG_VARIANT), POTION(
-                                                                                        Registries.POTION,
-                                                                                        BuiltInRegistries.POTION), SONG(Registries.JUKEBOX_SONG), SOUND(
-                                                                                                Registries.SOUND_EVENT,
-                                                                                                BuiltInRegistries.SOUND_EVENT), TRIM_MATERIAL(
-                                                                                                        Registries.TRIM_MATERIAL), TRIM_PATTERN(
-                                                                                                                Registries.TRIM_PATTERN), VILLAGER_PROFESSION(
-                                                                                                                        Registries.VILLAGER_PROFESSION,
-                                                                                                                        BuiltInRegistries.VILLAGER_PROFESSION), VILLAGER_VARIANT(
-                                                                                                                                Registries.VILLAGER_TYPE,
-                                                                                                                                BuiltInRegistries.VILLAGER_TYPE), WOLF_SOUND_VARIANT(
-                                                                                                                                        Registries.WOLF_SOUND_VARIANT), WOLF_VARIANT(
-                                                                                                                                                Registries.WOLF_VARIANT), ZOMBIE_NAUTILUS_VARIANT(
-                                                                                                                                                        Registries.ZOMBIE_NAUTILUS_VARIANT);
+        DISPENSE_BEHAVIOR(Registries.DISPENSE_BEHAVIOR), DISPENSE_BEHAVIOR_TYPE(Registries.DISPENSE_BEHAVIOR_TYPE,
+                BuiltInRegistries.DISPENSE_BEHAVIOR_TYPE), BLOCK_TRANSFORMER(Registries.BLOCK_TRANSFORMER), ATTRIBUTE(Registries.ATTRIBUTE,
+                        BuiltInRegistries.ATTRIBUTE), BANNER_PATTERN(Registries.BANNER_PATTERN), BLOCK(Registries.BLOCK, BuiltInRegistries.BLOCK), BLOCK_ENTITY(
+                                Registries.BLOCK_ENTITY_TYPE,
+                                BuiltInRegistries.BLOCK_ENTITY_TYPE), CAT_SOUND_VARIANT(Registries.CAT_SOUND_VARIANT), CAT_VARIANT(
+                                        Registries.CAT_VARIANT), CHICKEN_VARIANT(Registries.CHICKEN_VARIANT), COMPONENT(Registries.DATA_COMPONENT_TYPE,
+                                                BuiltInRegistries.DATA_COMPONENT_TYPE), COW_VARIANT(Registries.COW_VARIANT), DAMAGE_TYPE(
+                                                        Registries.DAMAGE_TYPE), DIMENSION(Registries.DIMENSION), EFFECT(Registries.MOB_EFFECT,
+                                                                BuiltInRegistries.MOB_EFFECT), ENCHANTMENT(Registries.ENCHANTMENT), ENTITY(
+                                                                        Registries.ENTITY_TYPE, BuiltInRegistries.ENTITY_TYPE), FROG_VARIANT(
+                                                                                Registries.FROG_VARIANT), INSTRUMENT(Registries.INSTRUMENT), ITEM(
+                                                                                        Registries.ITEM, BuiltInRegistries.ITEM), LOOT_TABLE(
+                                                                                                Registries.LOOT_TABLE), MAP_DECORATION(
+                                                                                                        Registries.MAP_DECORATION_TYPE), PAINTING_VARIANT(
+                                                                                                                Registries.PAINTING_VARIANT), PIG_VARIANT(
+                                                                                                                        Registries.PIG_VARIANT), POTION(
+                                                                                                                                Registries.POTION,
+                                                                                                                                BuiltInRegistries.POTION), SONG(
+                                                                                                                                        Registries.JUKEBOX_SONG), SOUND(
+                                                                                                                                                Registries.SOUND_EVENT,
+                                                                                                                                                BuiltInRegistries.SOUND_EVENT), TRIM_MATERIAL(
+                                                                                                                                                        Registries.TRIM_MATERIAL), TRIM_PATTERN(
+                                                                                                                                                                Registries.TRIM_PATTERN), VILLAGER_PROFESSION(
+                                                                                                                                                                        Registries.VILLAGER_PROFESSION,
+                                                                                                                                                                        BuiltInRegistries.VILLAGER_PROFESSION), VILLAGER_VARIANT(
+                                                                                                                                                                                Registries.VILLAGER_TYPE,
+                                                                                                                                                                                BuiltInRegistries.VILLAGER_TYPE), WOLF_SOUND_VARIANT(
+                                                                                                                                                                                        Registries.WOLF_SOUND_VARIANT), WOLF_VARIANT(
+                                                                                                                                                                                                Registries.WOLF_VARIANT), ZOMBIE_NAUTILUS_VARIANT(
+                                                                                                                                                                                                        Registries.ZOMBIE_NAUTILUS_VARIANT);
 
         private final ResourceKey<? extends Registry<?>> registryKey;
         private final Registry<?> builtinFallback;
@@ -1610,8 +1674,18 @@ final class RawAutocompleteHints {
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         private List<String> ids(RegistryAccess registryAccess) {
+            ExternalIds sources = EXTERNAL_IDS.get();
+            if (this == DIMENSION && sources != null && !sources.dimensionIds().isEmpty()) {
+                return sources.dimensionIds();
+            }
+            if (this == LOOT_TABLE && sources != null && sources.lootTableIds() != null) {
+                return sources.lootTableIds();
+            }
             List<String> ids = RUNTIME.registryIds(registryAccess, (ResourceKey) this.registryKey, (Registry) this.builtinFallback);
-            return this == LOOT_TABLE ? mergeUnique(ids, EXTERNAL_LOOT_TABLE_IDS.get()) : ids;
+            if (this == DIMENSION && ids.isEmpty()) {
+                return RUNTIME.registryIds(registryAccess, Registries.LEVEL_STEM, null);
+            }
+            return ids;
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
@@ -1633,9 +1707,7 @@ final class RawAutocompleteHints {
             return new DirectRegistryRule(hint, "", keyContains, "", pathContains, "");
         }
 
-        private boolean matches(String key, String path) {
-            String normalizedKey = normalize(key);
-            String normalizedPath = normalize(path);
+        private boolean matches(String normalizedKey, String normalizedPath) {
             return (!this.exactKey.isBlank() && this.exactKey.equals(normalizedKey))
                     || (!this.keyContains.isBlank() && normalizedKey.contains(this.keyContains))
                     || (!this.keySuffix.isBlank() && normalizedKey.endsWith(this.keySuffix))
@@ -1696,7 +1768,7 @@ final class RawAutocompleteHints {
         }
 
         private boolean matches(String path) {
-            return this.contains.isBlank() ? pathEndsWith(path, this.suffix.toArray(String[]::new)) : path.contains(this.contains);
+            return this.contains.isBlank() ? pathEndsWith(path, this.suffix) : path.contains(this.contains);
         }
 
         private List<String> values(RegistryAccess registryAccess) {

@@ -112,7 +112,7 @@ public final class SignSpecialDataSection {
         AtomicReference<StyledTextFieldSection.BoundEditor> editorRef = new AtomicReference<>();
         StyledTextFieldSection.BoundEditor editorSection = StyledTextFieldSection.create(context.screen(), documentFromSideDraft(sideDraft), Sizing.fill(100),
                 Sizing.fixed(signEditorHeight()), ItemEditorText.str("special.sign.placeholder"), StyledTextFieldSection.StylePreset.signContent(),
-                ItemEditorText.str("special.sign.color_dialog"), ItemEditorText.str("special.sign.gradient_dialog"), "", "", null,
+                ItemEditorText.str("special.sign.color_dialog"), ItemEditorText.str("special.sign.gradient_dialog"),
                 SignSpecialDataSection::validateSignDocument, document -> {
                     if (normalizingDocument.get()) {
                         return;
@@ -122,7 +122,7 @@ public final class SignSpecialDataSection {
                         StyledTextFieldSection.BoundEditor editor = editorRef.get();
                         if (editor != null) {
                             normalizingDocument.set(true);
-                            editor.editor().document(normalized);
+                            editor.editor().setDocument(normalized);
                             normalizingDocument.set(false);
                         }
                     }
@@ -187,7 +187,7 @@ public final class SignSpecialDataSection {
         List<Component> lines = document.toLineComponents();
         for (int index = SIGN_LINE_COUNT; index < lines.size(); index++) {
             Component overflow = lines.get(index);
-            if (overflow != null && !overflow.getString().isBlank()) {
+            if (!overflow.getString().isBlank()) {
                 return ItemEditorText.str("special.sign.lines_limit", SIGN_LINE_COUNT);
             }
         }
@@ -196,14 +196,15 @@ public final class SignSpecialDataSection {
     }
 
     private static RichTextDocument normalizeSignDocument(RichTextDocument document) {
-        List<Component> lines = new ArrayList<>(document.toLineComponents());
-        if (lines.size() > SIGN_LINE_COUNT) {
-            lines = new ArrayList<>(lines.subList(0, SIGN_LINE_COUNT));
+        List<Component> lines = document.toLineComponents();
+        if (lines.size() >= SIGN_LINE_COUNT) {
+            return RichTextDocument.fromLines(lines.subList(0, SIGN_LINE_COUNT));
         }
-        while (lines.size() < SIGN_LINE_COUNT) {
-            lines.add(Component.empty());
+        List<Component> padded = new ArrayList<>(lines);
+        while (padded.size() < SIGN_LINE_COUNT) {
+            padded.add(Component.empty());
         }
-        return RichTextDocument.fromLines(lines);
+        return RichTextDocument.fromLines(padded);
     }
 
     private static RichTextDocument documentFromSideDraft(ItemEditorState.SignSideDraft sideDraft) {

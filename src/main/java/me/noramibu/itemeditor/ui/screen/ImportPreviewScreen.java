@@ -14,6 +14,7 @@ import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -37,6 +38,7 @@ final class ImportPreviewScreen extends ContainerScreen {
     private final List<ItemStack> items;
     private final List<Button> controls = new ArrayList<>();
     private int page;
+    private int occupiedSlots;
     private Button previous;
     private Button next;
     private Button confirm;
@@ -59,12 +61,13 @@ final class ImportPreviewScreen extends ContainerScreen {
         SimpleContainer excluded = new SimpleContainer(36);
         for (int i = 54; i < this.menu.slots.size(); i++) {
             Slot original = this.menu.slots.get(i);
-            Slot replacement = new Slot(excluded, i - 54, original.x, original.y);
+            Slot replacement = new Slot(excluded, i - 54, original.x, original.y, original.getSection());
             replacement.index = i;
             this.menu.slots.set(i, replacement);
         }
         this.container = container;
         this.items = new ArrayList<>(slots(preview));
+        this.occupiedSlots = (int) this.items.stream().filter(item -> !item.isEmpty()).count();
         this.backupItems = preview.page() == null || this.rawPreview ? null : new BackupItems(preview.page().items(), this.items);
         while (this.items.size() < 54 || this.items.size() % 54 != 0)
             this.items.add(ItemStack.EMPTY);
@@ -124,8 +127,7 @@ final class ImportPreviewScreen extends ContainerScreen {
         this.confirm.active &= this.menu.getCarried().isEmpty();
         this.tooltip(this.confirm, this.source.page() == null ? "import.confirm_items" : "import.confirm_page",
                 this.rawPreview ? ItemEditorText.tr("storage.import_raw_preview") : this.owner.importStatus());
-        Component count = ItemEditorText.tr("imported_items.page", this.page + 1, this.items.size() / 54,
-                this.items.stream().filter(item -> !item.isEmpty()).count());
+        Component count = ItemEditorText.tr("imported_items.page", this.page + 1, this.items.size() / 54, this.occupiedSlots);
         this.tooltip(this.previous, "common.prev", count);
         this.tooltip(this.next, "common.next", count);
     }
@@ -135,8 +137,10 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     private void changePage(int delta) {
+        int targetPage = Math.clamp(this.page + delta, 0, this.items.size() / 54 - 1);
+        if (targetPage == this.page) return;
         this.savePage();
-        this.page = Math.clamp(this.page + delta, 0, Math.max(0, (this.items.size() - 1) / 54));
+        this.page = targetPage;
         this.fillPage();
         this.updateControls();
     }
@@ -144,12 +148,12 @@ final class ImportPreviewScreen extends ContainerScreen {
     private void fillPage() {
         for (int slot = 0; slot < 54; slot++) {
             int index = this.page * 54 + slot;
-            this.container.setItem(slot, index < this.items.size() ? this.items.get(index).copy() : ItemStack.EMPTY);
+            this.container.setItem(slot, this.items.get(index).copy());
         }
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor graphics) {
         graphics.text(this.font, this.font.plainSubstrByWidth(this.title.getString(), 160), 8, 6, 0xFF404040, false);
         graphics.text(this.font, this.font.plainSubstrByWidth(ItemEditorText.str("import.excluded_items"), 160), 8, this.inventoryLabelY, 0xFF404040, false);
         if (!this.owner.importStatus().getString().isBlank()) {
@@ -184,7 +188,8 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     @Override
-    protected void slotClicked(Slot slot, int slotId, int button, ContainerInput type) {
+    protected void slotClicked(SlotWidget widget, int slotId, int button, ContainerInput type) {
+        Slot slot = widget == null ? null : widget.slot();
         if (this.rawPreview || this.owner.importBusy() || this.minecraft.player == null || type == ContainerInput.SWAP) return;
         if (slot != null) slotId = slot.index;
         if (type == ContainerInput.THROW) {
@@ -197,8 +202,16 @@ final class ImportPreviewScreen extends ContainerScreen {
     }
 
     private void savePage() {
-        for (int i = 0; i < 54; i++)
-            this.items.set(this.page * 54 + i, this.container.getItem(i).copy());
+        for (int slot = 0; slot < 54; slot++) {
+            int index = this.page * 54 + slot;
+            ItemStack previous = this.items.get(index);
+            ItemStack current = this.container.getItem(slot);
+            if (ItemStack.matches(previous, current) && previous.getComponentsPatch().equals(current.getComponentsPatch())) continue;
+            if (previous.isEmpty() != current.isEmpty()) {
+                this.occupiedSlots += current.isEmpty() ? -1 : 1;
+            }
+            this.items.set(index, current.copy());
+        }
     }
 
     private void confirmImport() {
@@ -220,10 +233,7 @@ final class ImportPreviewScreen extends ContainerScreen {
         } else {
             List<ItemStack> remaining = this.items.stream().filter(item -> !item.isEmpty()).toList();
             if (remaining.isEmpty()) return;
-            var result = remaining.size() == 1
-                    ? ItemImportService.ImportResult.success(remaining.getFirst(), "")
-                    : ItemImportService.ImportResult.successMany(remaining, "");
-            edited = new FileImportService.Preview(null, result);
+            edited = new FileImportService.Preview(null, ItemImportService.ImportResult.successMany(remaining));
         }
         this.owner.confirmPreview(edited);
     }

@@ -21,7 +21,7 @@ public abstract class MouseHandlerMixin {
     private Minecraft minecraft;
 
     @Inject(method = "onDrop", at = @At("TAIL"))
-    private void itemeditor$importDroppedFiles(long window, List<String> files, CallbackInfo callback) {
+    private void itemeditor$importDroppedFiles(List<String> files, CallbackInfo callback) {
         List<Path> paths = new ArrayList<>(files.size());
         for (String file : files) {
             try {

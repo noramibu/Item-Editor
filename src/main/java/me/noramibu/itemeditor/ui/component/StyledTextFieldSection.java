@@ -20,62 +20,41 @@ public final class StyledTextFieldSection {
     private StyledTextFieldSection() {}
 
     public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
-            RichTextStyle defaultStyle, boolean displayCharCount, int initialColor, int palettePrimary, int paletteSecondary, int paletteSelection,
-            int palettePlaceholder, int chromeFill, int chromeOutline, List<RichTextToolbarUtil.ToolAction> actions, String colorDialogTitle,
-            String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply, boolean includeColorPicker,
-            boolean includeGradient, Function<RichTextDocument, String> validator, Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar,
-            int toolbarWidthHint) {
+            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, Function<RichTextDocument, String> validator,
+            Consumer<RichTextDocument> onDocumentChanged) {
+        return create(screen, initialDocument, width, height, placeholder, preset, colorDialogTitle, gradientDialogTitle, validator, onDocumentChanged,
+                DEFAULT_COMPACT_TOOLBAR, DEFAULT_TOOLBAR_WIDTH_HINT);
+    }
+
+    public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
+            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, Function<RichTextDocument, String> validator,
+            Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar) {
+        return create(screen, initialDocument, width, height, placeholder, preset, colorDialogTitle, gradientDialogTitle, validator, onDocumentChanged,
+                compactToolbar, DEFAULT_TOOLBAR_WIDTH_HINT);
+    }
+
+    public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
+            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, Function<RichTextDocument, String> validator,
+            Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar, int toolbarWidthHint) {
         int effectiveToolbarWidthHint = toolbarWidthHint > 1 ? toolbarWidthHint : screen.editorContentWidthHint();
         boolean effectiveCompactToolbar = compactToolbar || effectiveToolbarWidthHint < UiFactory.scaledPixels(COMPACT_TOOLBAR_CONTENT_WIDTH_THRESHOLD);
         RichTextAreaComponent editor = new RichTextAreaComponent(width, height, initialDocument);
         editor.placeholder(placeholder);
-        editor.displayCharCount(displayCharCount);
-        if (defaultStyle != null) {
-            editor.defaultStyle(defaultStyle);
+        editor.displayCharCount(preset.displayCharCount());
+        if (preset.defaultStyle() != null) {
+            editor.defaultStyle(preset.defaultStyle());
         }
-        editor.palette(palettePrimary, paletteSecondary, paletteSelection, palettePlaceholder);
-        editor.chrome(chromeFill, chromeOutline);
+        editor.palette(preset.palettePrimary(), preset.paletteSecondary(), preset.paletteSelection(), preset.palettePlaceholder());
+        editor.chrome(preset.chromeFill(), preset.chromeOutline());
 
-        AtomicInteger selectedColor = TextStylingController.initialColor(editor, initialColor);
+        Integer initialColor = editor.initialStyle().color();
+        AtomicInteger selectedColor = new AtomicInteger(initialColor == null ? preset.initialColor() : initialColor);
         LabelComponent validation = UiFactory.message("", 0xF2C26B);
-        FlowLayout toolbar = RichTextToolbarUtil.buildToolbar(screen, editor, selectedColor, actions, colorDialogTitle, gradientDialogTitle, colorTooltip,
-                gradientTooltip, prepareStyledApply, includeColorPicker, includeGradient, effectiveCompactToolbar, toolbarWidthHint);
-
+        FlowLayout toolbar = RichTextToolbarUtil.buildToolbar(screen, editor, selectedColor, preset.actions(), colorDialogTitle, gradientDialogTitle,
+                preset.includeColorPicker(), preset.includeGradient(), effectiveCompactToolbar, toolbarWidthHint);
         TextStylingController.bindValidatedDocument(editor, validation, validator, onDocumentChanged);
-
+        editor.renderStructuredObjects(preset.renderStructuredObjectsByDefault());
         return new BoundEditor(editor, toolbar, validation);
-    }
-
-    public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
-            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply,
-            Function<RichTextDocument, String> validator, Consumer<RichTextDocument> onDocumentChanged) {
-        return createPresetField(screen, initialDocument, width, height, placeholder, preset, colorDialogTitle, gradientDialogTitle, colorTooltip,
-                gradientTooltip, prepareStyledApply, validator, onDocumentChanged, DEFAULT_COMPACT_TOOLBAR, DEFAULT_TOOLBAR_WIDTH_HINT);
-    }
-
-    public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
-            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply,
-            Function<RichTextDocument, String> validator, Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar) {
-        return createPresetField(screen, initialDocument, width, height, placeholder, preset, colorDialogTitle, gradientDialogTitle, colorTooltip,
-                gradientTooltip, prepareStyledApply, validator, onDocumentChanged, compactToolbar, DEFAULT_TOOLBAR_WIDTH_HINT);
-    }
-
-    public static BoundEditor create(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
-            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply,
-            Function<RichTextDocument, String> validator, Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar, int toolbarWidthHint) {
-        return createPresetField(screen, initialDocument, width, height, placeholder, preset, colorDialogTitle, gradientDialogTitle, colorTooltip,
-                gradientTooltip, prepareStyledApply, validator, onDocumentChanged, compactToolbar, toolbarWidthHint);
-    }
-
-    private static BoundEditor createPresetField(ItemEditorScreen screen, RichTextDocument initialDocument, Sizing width, Sizing height, String placeholder,
-            StylePreset preset, String colorDialogTitle, String gradientDialogTitle, String colorTooltip, String gradientTooltip, Runnable prepareStyledApply,
-            Function<RichTextDocument, String> validator, Consumer<RichTextDocument> onDocumentChanged, boolean compactToolbar, int toolbarWidthHint) {
-        BoundEditor boundEditor = create(screen, initialDocument, width, height, placeholder, preset.defaultStyle(), preset.displayCharCount(),
-                preset.initialColor(), preset.palettePrimary(), preset.paletteSecondary(), preset.paletteSelection(), preset.palettePlaceholder(),
-                preset.chromeFill(), preset.chromeOutline(), preset.actions(), colorDialogTitle, gradientDialogTitle, colorTooltip, gradientTooltip,
-                prepareStyledApply, preset.includeColorPicker(), preset.includeGradient(), validator, onDocumentChanged, compactToolbar, toolbarWidthHint);
-        boundEditor.editor().renderStructuredObjects(preset.renderStructuredObjectsByDefault());
-        return boundEditor;
     }
 
     public record StylePreset(RichTextStyle defaultStyle, boolean displayCharCount, int initialColor, int palettePrimary, int paletteSecondary,
@@ -88,7 +67,7 @@ public final class StyledTextFieldSection {
 
         public static StylePreset lore(int baseColor, RichTextStyle defaultStyle) {
             return new StylePreset(defaultStyle, true, baseColor, baseColor, 0x90786692, 0xCC8D7BFF, 0xFFF6EEFF, 0xD0121723, 0xFF4B5670,
-                    RichTextToolbarUtil.EXTENDED_ACTIONS, true, true, true);
+                    RichTextToolbarUtil.BASIC_ACTIONS, true, true, true);
         }
 
         public static StylePreset bookPage() {
@@ -99,11 +78,11 @@ public final class StyledTextFieldSection {
         public static StylePreset writableBookPage() {
             return new StylePreset(RichTextStyle.EMPTY, false, 0x3D2D1F, 0x3D2D1F, 0x9076644E, 0xB99AB7FF, 0xFF3C2E22, 0xFFF3E6C8, 0xFFB29A72,
                     List.of(new RichTextToolbarUtil.ToolAction(ItemEditorText.tr("toolbar.cap"), RichTextToolbarUtil.tooltipFor("toolbar.cap"),
-                            RichTextAreaComponent::capitalizeSelectionOrAll, false),
+                            RichTextAreaComponent::capitalizeSelectionOrAll),
                             new RichTextToolbarUtil.ToolAction(ItemEditorText.tr("toolbar.low"), RichTextToolbarUtil.tooltipFor("toolbar.low"),
-                                    RichTextAreaComponent::lowercaseSelectionOrAll, false),
+                                    RichTextAreaComponent::lowercaseSelectionOrAll),
                             new RichTextToolbarUtil.ToolAction(ItemEditorText.tr("common.reset"), RichTextToolbarUtil.tooltipFor("common.reset"),
-                                    RichTextAreaComponent::clearFormatting, false)),
+                                    RichTextAreaComponent::clearFormatting)),
                     false, false, false);
         }
 

@@ -10,12 +10,8 @@ public final class MenuBackgroundSurface {
     private MenuBackgroundSurface() {}
 
     public static Surface standard() {
-        return tinted(STANDARD_TINT, STANDARD_BLUR_QUALITY);
-    }
-
-    public static Surface tinted(int tint, int blurQuality) {
         int blurRadius = Math.max(0, Minecraft.getInstance().options.getMenuBackgroundBlurriness());
-        Surface tintSurface = Surface.flat(tint);
-        return blurRadius == 0 ? tintSurface : Surface.blur(blurRadius, blurQuality).and(tintSurface);
+        Surface tintSurface = Surface.flat(STANDARD_TINT);
+        return blurRadius == 0 ? tintSurface : Surface.blur(blurRadius, STANDARD_BLUR_QUALITY).and(tintSurface);
     }
 }

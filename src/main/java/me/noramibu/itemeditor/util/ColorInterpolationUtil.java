@@ -23,7 +23,7 @@ public final class ColorInterpolationUtil {
 
         float clamped = Math.clamp(progress, 0f, 1f);
         float scaled = clamped * (colors.size() - 1);
-        int startIndex = Math.min(colors.size() - 2, (int) Math.floor(scaled));
+        int startIndex = Math.min(colors.size() - 2, (int) scaled);
         int endIndex = startIndex + 1;
         float segmentProgress = scaled - startIndex;
         return interpolateRgb(colors.get(startIndex), colors.get(endIndex), segmentProgress);

@@ -6,7 +6,7 @@ public final class StorageMetadataUtil {
 
     private StorageMetadataUtil() {}
 
-    public static boolean isGeneratedDefaultName(String name, int index) {
+    public static boolean isGeneratedDefaultName(String name) {
         return name == null || name.isBlank();
     }
 

@@ -6,6 +6,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class ImageArtGenerationService implements AutoCloseable {
@@ -17,11 +18,13 @@ public final class ImageArtGenerationService implements AutoCloseable {
 
     private final AtomicLong version = new AtomicLong();
     private final Executor delivery;
+    private final BooleanSupplier ownsView;
     private ScheduledFuture<?> pending;
     private boolean closed;
 
-    public ImageArtGenerationService(Executor delivery) {
+    public ImageArtGenerationService(Executor delivery, BooleanSupplier ownsView) {
         this.delivery = delivery;
+        this.ownsView = ownsView;
     }
 
     public void cancel() {
@@ -36,21 +39,21 @@ public final class ImageArtGenerationService implements AutoCloseable {
         if (closed) return;
         long request = version.get();
         pending = WORKER.schedule(() -> {
+            Result result;
             try {
                 var art = generator.generate(width, options);
                 if (request != version.get()) return;
                 int length = art.serializedLength();
                 if (request != version.get()) return;
                 long nbtUsage = textDisplay ? art.textDisplayNbtUsage() : 0;
-                delivery.execute(() -> {
-                    if (request == version.get()) onResult.accept(new Result(art, length, nbtUsage));
-                });
+                result = new Result(art, length, nbtUsage);
             } catch (CancellationException ignored) {
+                return;
             } catch (RuntimeException failure) {
-                delivery.execute(() -> {
-                    if (request == version.get()) onError.accept(failure);
-                });
+                AsyncDispatchUtil.dispatchIfLatest(delivery, version, request, ownsView, () -> onError.accept(failure));
+                return;
             }
+            AsyncDispatchUtil.dispatchIfLatest(delivery, version, request, ownsView, () -> onResult.accept(result));
         }, 200, TimeUnit.MILLISECONDS);
     }
 

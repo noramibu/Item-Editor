@@ -133,47 +133,22 @@ public final class TextComponentUtil {
             }
 
             char character = input.charAt(index);
-            if ((character == '&' || character == SECTION_SIGN) && index + 1 < input.length()) {
-                char next = input.charAt(index + 1);
-                if (next == character) {
+            int length = formattingCodeLengthAt(input, index);
+            if (length > 0) {
+                char code = input.charAt(index + 1);
+                if (code == character) {
                     buffer.append(character);
-                    index++;
-                    continue;
-                }
-                if (next == '$' && index + 9 < input.length()) {
-                    String hex = input.substring(index + 2, index + 10);
-                    if (isShadowHexColor(hex)) {
-                        flushWithEvents(root, buffer, style, clickStack, hoverStack);
-                        style = style.withShadowColor((int) Long.parseLong(hex, 16));
-                        index += 9;
-                        continue;
-                    }
-                }
-                if ((next == 'x' || next == 'X') && index + 13 < input.length()) {
-                    Integer rgb = parseLegacyHex(input, index, character);
-                    if (rgb != null) {
-                        flushWithEvents(root, buffer, style, clickStack, hoverStack);
-                        style = style.withColor(TextColor.fromRgb(rgb));
-                        index += 13;
-                        continue;
-                    }
-                }
-                if (next == '#' && index + 7 < input.length()) {
-                    String hex = input.substring(index + 2, index + 8);
-                    if (ValidationUtil.isHexColor(hex)) {
-                        flushWithEvents(root, buffer, style, clickStack, hoverStack);
-                        style = style.withColor(TextColor.fromRgb(Integer.parseInt(hex, 16)));
-                        index += 7;
-                        continue;
-                    }
-                }
-                ChatFormatting formatting = ChatFormatting.getByCode(next);
-                if (formatting != null) {
+                } else {
                     flushWithEvents(root, buffer, style, clickStack, hoverStack);
-                    style = applyMarkupFormatting(style, formatting);
-                    index++;
-                    continue;
+                    style = switch (code) {
+                        case '$' -> style.withShadowColor((int) Long.parseLong(input, index + 2, index + length, 16));
+                        case '#' -> style.withColor(TextColor.fromRgb(Integer.parseInt(input, index + 2, index + length, 16)));
+                        case 'x', 'X' -> style.withColor(TextColor.fromRgb(repeatedHexColor(input, index)));
+                        default -> applyMarkupFormatting(style, ChatFormatting.getByCode(code));
+                    };
                 }
+                index += length - 1;
+                continue;
             }
 
             buffer.append(character);
@@ -230,16 +205,17 @@ public final class TextComponentUtil {
         return toMarkup(document.toComponent());
     }
 
-    public static Component compactStyleFlags(Component component) {
-        if (component == null) {
-            return Component.empty();
+    public static Component compactItemDisplayText(Component component) {
+        if ("".equals(component.tryCollapseToString())) {
+            return component;
         }
-        MutableComponent copy = MutableComponent.create(component.getContents());
-        copy.setStyle(compactStyle(component.getStyle()));
-        for (Component sibling : component.getSiblings()) {
-            copy.append(compactStyleFlags(sibling));
-        }
-        return copy;
+        Component styled = component.getStyle().isItalic() ? component : component.copy().withStyle(style -> style.withItalic(false));
+        return TextComponentCompactor.compact(styled);
+    }
+
+    public static Component compactItemDisplayEdit(Component original, Component parsed, boolean lore) {
+        Component compact = compactItemDisplayText(parsed);
+        return original == null ? compact : ItemDisplayTextEdit.compactEdit(original, compact, lore);
     }
 
     public static Component stripBaseSignColor(Component line, int baseColor) {
@@ -258,20 +234,30 @@ public final class TextComponentUtil {
     public static boolean sameVisibleContent(Component first, Component second) {
         List<StyledChunk> firstChunks = flatten(first == null ? Component.empty() : first);
         List<StyledChunk> secondChunks = flatten(second == null ? Component.empty() : second);
-        if (firstChunks.size() != secondChunks.size()) {
-            return false;
-        }
-        for (int index = 0; index < firstChunks.size(); index++) {
-            StyledChunk firstChunk = firstChunks.get(index);
-            StyledChunk secondChunk = secondChunks.get(index);
-            if (!Objects.equals(firstChunk.text(), secondChunk.text())) {
+        int i = 0;
+        int j = 0;
+        int firstOffset = 0;
+        int secondOffset = 0;
+        while (i < firstChunks.size() && j < secondChunks.size()) {
+            StyledChunk left = firstChunks.get(i);
+            StyledChunk right = secondChunks.get(j);
+            int length = Math.min(left.text().length() - firstOffset, right.text().length() - secondOffset);
+            if (!left.text().regionMatches(firstOffset, right.text(), secondOffset, length)
+                    || !visibleStyle(left.style()).equals(visibleStyle(right.style()))) {
                 return false;
             }
-            if (!visibleStyle(firstChunk.style()).equals(visibleStyle(secondChunk.style()))) {
-                return false;
+            firstOffset += length;
+            secondOffset += length;
+            if (firstOffset == left.text().length()) {
+                i++;
+                firstOffset = 0;
+            }
+            if (secondOffset == right.text().length()) {
+                j++;
+                secondOffset = 0;
             }
         }
-        return true;
+        return i == firstChunks.size() && j == secondChunks.size();
     }
 
     public static boolean containsStructuredToken(String input) {
@@ -343,25 +329,58 @@ public final class TextComponentUtil {
     }
 
     public static int formattingCodeLengthAt(String input, int index) {
-        if (input == null || index < 0 || index + 1 >= input.length()) {
-            return -1;
-        }
-        char prefix = input.charAt(index);
-        if (prefix != '&' && prefix != SECTION_SIGN) {
-            return -1;
-        }
+        return input == null ? -1 : formattingCodeLengthAt(input, index, input.length(), false);
+    }
+
+    public static int formattingCodeLengthAt(String input, int index, int end, boolean allowUnicodeShortRgb) {
+        if (index < 0 || index >= end - 1) return -1;
+        char marker = input.charAt(index);
+        if (marker != '&' && marker != SECTION_SIGN) return -1;
 
         char code = input.charAt(index + 1);
-        if (code == '$' && index + 9 < input.length() && isShadowHexColor(input.substring(index + 2, index + 10))) {
-            return 10;
+        return switch (code) {
+            case '$' -> end - index >= 10 && hasHexDigits(input, index + 2, index + 10, true) ? 10 : -1;
+            case '#' -> end - index >= 8 && hasHexDigits(input, index + 2, index + 8, allowUnicodeShortRgb) ? 8 : -1;
+            case 'x', 'X' -> end - index >= 14 && hasRepeatedHexDigits(input, index, marker) ? 14 : -1;
+            default -> code == marker || isLegacyColorOrReset(code) || isLegacyDecoration(code) ? 2 : -1;
+        };
+    }
+
+    public static boolean isLegacyColorOrReset(char code) {
+        char normalized = Character.toLowerCase(code);
+        return isAsciiHexDigit(normalized) || normalized == 'r';
+    }
+
+    private static boolean isLegacyDecoration(char code) {
+        char normalized = Character.toLowerCase(code);
+        return normalized >= 'k' && normalized <= 'o';
+    }
+
+    private static boolean isAsciiHexDigit(char ch) {
+        return ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f' || ch >= 'A' && ch <= 'F';
+    }
+
+    private static boolean hasHexDigits(String input, int start, int end, boolean allowUnicode) {
+        for (int index = start; index < end; index++) {
+            char ch = input.charAt(index);
+            if (allowUnicode ? Character.digit(ch, 16) < 0 : !isAsciiHexDigit(ch)) return false;
         }
-        if (code == '#' && index + 7 < input.length() && ValidationUtil.isHexColor(input.substring(index + 2, index + 8))) {
-            return 8;
+        return true;
+    }
+
+    private static boolean hasRepeatedHexDigits(String input, int start, char marker) {
+        for (int index = start + 2; index < start + 14; index += 2) {
+            if (input.charAt(index) != marker || Character.digit(input.charAt(index + 1), 16) < 0) return false;
         }
-        if ((code == 'x' || code == 'X') && index + 13 < input.length() && parseLegacyHex(input, index, prefix) != null) {
-            return 14;
+        return true;
+    }
+
+    private static int repeatedHexColor(String input, int start) {
+        int color = 0;
+        for (int index = start + 3; index < start + 14; index += 2) {
+            color = color * 16 + Character.digit(input.charAt(index), 16);
         }
-        return ChatFormatting.getByCode(code) != null || code == prefix ? 2 : -1;
+        return color;
     }
 
     private static Style applyMarkupFormatting(Style style, ChatFormatting formatting) {
@@ -445,29 +464,6 @@ public final class TextComponentUtil {
         return compact;
     }
 
-    private static Style compactStyle(Style style) {
-        Style compact = styleMetadata(style);
-        if (style.getColor() != null) {
-            compact = compact.withColor(style.getColor());
-        }
-        if (style.isBold()) {
-            compact = compact.withBold(true);
-        }
-        if (style.isItalic()) {
-            compact = compact.withItalic(true);
-        }
-        if (style.isUnderlined()) {
-            compact = compact.withUnderlined(true);
-        }
-        if (style.isStrikethrough()) {
-            compact = compact.withStrikethrough(true);
-        }
-        if (style.isObfuscated()) {
-            compact = compact.withObfuscated(true);
-        }
-        return compact;
-    }
-
     private static char preferredLegacyPrefix(String input) {
         if (input.indexOf(SECTION_SIGN) >= 0) {
             return SECTION_SIGN;
@@ -507,9 +503,11 @@ public final class TextComponentUtil {
 
     private static String toFormattedString(Component component, char prefix, boolean legacyPaletteOnly) {
         StringBuilder out = new StringBuilder();
-        Style previous = Style.EMPTY;
+        Style previousNoEvents = Style.EMPTY;
         ClickEvent activeClick = null;
         HoverEvent activeHover = null;
+        String activeClickOpen = "";
+        String activeHoverOpen = "";
         List<StyledChunk> chunks = flatten(component);
         for (int chunkIndex = 0; chunkIndex < chunks.size(); chunkIndex++) {
             StyledChunk chunk = chunks.get(chunkIndex);
@@ -535,18 +533,19 @@ public final class TextComponentUtil {
                 }
                 activeClick = nextClick;
                 activeHover = nextHover;
+                activeClickOpen = nextClickOpen;
+                activeHoverOpen = nextHoverOpen;
             }
 
             Style styleNoEvents = withoutEvents(style);
-            Style previousNoEvents = withoutEvents(previous);
             if (!styleNoEvents.equals(previousNoEvents)) {
                 appendStyle(out, styleNoEvents, prefix, legacyPaletteOnly, previousNoEvents);
-                previous = style;
+                previousNoEvents = styleNoEvents;
             }
             if (structuredTokenLengthAt(chunk.text(), 0) == chunk.text().length()) {
                 out.append(chunk.text());
             } else {
-                appendEscapedChunkText(out, chunk.text(), prefix, activeClick, activeHover, legacyPaletteOnly);
+                appendEscapedChunkText(out, chunk.text(), prefix, activeClickOpen, activeHoverOpen);
             }
 
             if (chunkIndex + 1 < chunks.size()) {
@@ -558,7 +557,7 @@ public final class TextComponentUtil {
                     if (activeClick != null) {
                         out.append(TOKEN_CLICK_CLOSE);
                     }
-                    appendOpenEvents(out, activeClick, activeHover, prefix, legacyPaletteOnly);
+                    out.append(activeClickOpen).append(activeHoverOpen);
                 }
             }
         }
@@ -583,35 +582,6 @@ public final class TextComponentUtil {
             return false;
         }
         return withoutEvents(current).equals(withoutEvents(next));
-    }
-
-    private static Integer parseLegacyHex(String input, int index, char prefix) {
-        StringBuilder hexBuilder = new StringBuilder(6);
-        for (int offset = 0; offset < 6; offset++) {
-            int prefixIndex = index + 2 + offset * 2;
-            int digitIndex = prefixIndex + 1;
-            if (input.charAt(prefixIndex) != prefix) {
-                return null;
-            }
-            char hexChar = input.charAt(digitIndex);
-            if (Character.digit(hexChar, 16) < 0) {
-                return null;
-            }
-            hexBuilder.append(hexChar);
-        }
-        return Integer.parseInt(hexBuilder.toString(), 16);
-    }
-
-    private static boolean isShadowHexColor(String value) {
-        if (value == null || value.length() != 8) {
-            return false;
-        }
-        for (int index = 0; index < value.length(); index++) {
-            if (Character.digit(value.charAt(index), 16) < 0) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static int tryConsumeToken(String input, int index, MutableComponent root, StringBuilder buffer, Style currentStyle,
@@ -737,7 +707,7 @@ public final class TextComponentUtil {
     }
 
     private static boolean isContentsEmpty(ComponentContents contents) {
-        return contents.visit(chunk -> chunk.isEmpty() ? Optional.empty() : Optional.of(Boolean.TRUE)).isEmpty();
+        return contents.visitUnbounded(chunk -> chunk.isEmpty() ? Optional.empty() : Optional.of(Boolean.TRUE)).isEmpty();
     }
 
     private static boolean isObjectToken(String token) {
@@ -751,47 +721,48 @@ public final class TextComponentUtil {
     private static ClickEvent parseClickToken(String payload) {
         int separator = payload.indexOf(':');
         if (separator < 0) return null;
-        String action = payload.substring(0, separator).trim().toLowerCase(Locale.ROOT);
+        var action = TextEventAction.byId(payload.substring(0, separator).trim().toLowerCase(Locale.ROOT));
+        if (action == null) return null;
         String rawValue = payload.substring(separator + 1);
 
         try {
             return switch (action) {
-                case "open_url" -> {
+                case OPEN_URL -> {
                     String value = unescapeTokenValue(rawValue);
                     if (value.isBlank()) {
                         yield null;
                     }
                     yield new ClickEvent.OpenUrl(URI.create(value));
                 }
-                case "run_command" -> {
+                case RUN_COMMAND -> {
                     String value = unescapeTokenValue(rawValue);
                     if (value.isBlank()) {
                         yield null;
                     }
                     yield new ClickEvent.RunCommand(value);
                 }
-                case "suggest_command" -> {
+                case SUGGEST_COMMAND -> {
                     String value = unescapeTokenValue(rawValue);
                     if (value.isBlank()) {
                         yield null;
                     }
                     yield new ClickEvent.SuggestCommand(value);
                 }
-                case "copy_to_clipboard" -> {
+                case COPY_TO_CLIPBOARD -> {
                     String value = unescapeTokenValue(rawValue);
                     if (value.isBlank()) {
                         yield null;
                     }
                     yield new ClickEvent.CopyToClipboard(value);
                 }
-                case "change_page" -> {
+                case CHANGE_PAGE -> {
                     String value = unescapeTokenValue(rawValue);
                     if (value.isBlank()) {
                         yield null;
                     }
                     yield new ClickEvent.ChangePage(Integer.parseInt(value.trim()));
                 }
-                case "custom" -> parseCustomClickToken(rawValue);
+                case CUSTOM -> parseCustomClickToken(rawValue);
                 default -> null;
             };
         } catch (Throwable ignored) {
@@ -805,16 +776,17 @@ public final class TextComponentUtil {
             String value = unescapeTokenValue(payload);
             return value.isBlank() ? null : new HoverEvent.ShowText(parseMarkup(value));
         }
-        String action = payload.substring(0, separator).trim().toLowerCase(Locale.ROOT);
+        var action = TextEventAction.byId(payload.substring(0, separator).trim().toLowerCase(Locale.ROOT));
+        if (action == null) return null;
         String rawValue = payload.substring(separator + 1);
         try {
             return switch (action) {
-                case "show_text" -> {
+                case SHOW_TEXT -> {
                     String value = unescapeTokenValue(rawValue);
                     yield value.isBlank() ? null : new HoverEvent.ShowText(parseMarkup(value));
                 }
-                case "show_item" -> parseHoverShowItemToken(rawValue);
-                case "show_entity" -> parseHoverShowEntityToken(rawValue);
+                case SHOW_ITEM -> parseHoverShowItemToken(rawValue);
+                case SHOW_ENTITY -> parseHoverShowEntityToken(rawValue);
                 default -> null;
             };
         } catch (Throwable ignored) {
@@ -892,16 +864,16 @@ public final class TextComponentUtil {
             return "";
         }
         return switch (clickEvent) {
-            case ClickEvent.OpenUrl(var uri) -> TOKEN_CLICK_OPEN + "open_url:" + escapeTokenValue(uri.toString()) + TOKEN_SUFFIX;
-            case ClickEvent.RunCommand(var command) -> TOKEN_CLICK_OPEN + "run_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
-            case ClickEvent.SuggestCommand(var command) -> TOKEN_CLICK_OPEN + "suggest_command:" + escapeTokenValue(command) + TOKEN_SUFFIX;
-            case ClickEvent.CopyToClipboard(var value) -> TOKEN_CLICK_OPEN + "copy_to_clipboard:" + escapeTokenValue(value) + TOKEN_SUFFIX;
-            case ClickEvent.ChangePage(var page) -> TOKEN_CLICK_OPEN + "change_page:" + page + TOKEN_SUFFIX;
+            case ClickEvent.OpenUrl(var uri) -> eventToken(TOKEN_CLICK_OPEN, TextEventAction.OPEN_URL, escapeTokenValue(uri.toString()));
+            case ClickEvent.RunCommand(var command) -> eventToken(TOKEN_CLICK_OPEN, TextEventAction.RUN_COMMAND, escapeTokenValue(command));
+            case ClickEvent.SuggestCommand(var command) -> eventToken(TOKEN_CLICK_OPEN, TextEventAction.SUGGEST_COMMAND, escapeTokenValue(command));
+            case ClickEvent.CopyToClipboard(var value) -> eventToken(TOKEN_CLICK_OPEN, TextEventAction.COPY_TO_CLIPBOARD, escapeTokenValue(value));
+            case ClickEvent.ChangePage(var page) -> eventToken(TOKEN_CLICK_OPEN, TextEventAction.CHANGE_PAGE, Integer.toString(page));
             case ClickEvent.Custom(var id, var payload) -> {
                 StringBuilder customPayload = new StringBuilder(escapeEventField(id.toString()));
                 payload.map(TextComponentUtil::serializeTagPayload).filter(text -> !text.isBlank())
                         .ifPresent(text -> customPayload.append('|').append(escapeEventField(text)));
-                yield TOKEN_CLICK_OPEN + "custom:" + customPayload + TOKEN_SUFFIX;
+                yield eventToken(TOKEN_CLICK_OPEN, TextEventAction.CUSTOM, customPayload.toString());
             }
             default -> "";
         };
@@ -914,7 +886,7 @@ public final class TextComponentUtil {
         return switch (hoverEvent) {
             case HoverEvent.ShowText(var component) -> {
                 String value = toFormattedString(component, prefix, legacyPaletteOnly);
-                yield TOKEN_HOVER_OPEN + "show_text:" + escapeTokenValue(value) + TOKEN_SUFFIX;
+                yield eventToken(TOKEN_HOVER_OPEN, TextEventAction.SHOW_TEXT, escapeTokenValue(value));
             }
             case HoverEvent.ShowItem(var itemTemplate) -> {
                 Identifier itemId = BuiltInRegistries.ITEM.getKey(itemTemplate.item().value());
@@ -922,7 +894,7 @@ public final class TextComponentUtil {
                 if (itemTemplate.count() != 1) {
                     encoded.append('|').append(itemTemplate.count());
                 }
-                yield TOKEN_HOVER_OPEN + "show_item:" + encoded + TOKEN_SUFFIX;
+                yield eventToken(TOKEN_HOVER_OPEN, TextEventAction.SHOW_ITEM, encoded.toString());
             }
             case HoverEvent.ShowEntity(var entityInfo) -> {
                 Identifier entityId = BuiltInRegistries.ENTITY_TYPE.getKey(entityInfo.type);
@@ -930,10 +902,14 @@ public final class TextComponentUtil {
                         .append(escapeEventField(entityInfo.uuid.toString()));
                 entityInfo.name.map(component -> toFormattedString(component, prefix, legacyPaletteOnly)).filter(text -> !text.isBlank())
                         .ifPresent(text -> encoded.append('|').append(escapeEventField(text)));
-                yield TOKEN_HOVER_OPEN + "show_entity:" + encoded + TOKEN_SUFFIX;
+                yield eventToken(TOKEN_HOVER_OPEN, TextEventAction.SHOW_ENTITY, encoded.toString());
             }
             default -> "";
         };
+    }
+
+    private static String eventToken(String prefix, TextEventAction action, String payload) {
+        return prefix + action.id() + ":" + payload + TOKEN_SUFFIX;
     }
 
     private static ClickEvent parseCustomClickToken(String rawValue) {
@@ -1152,7 +1128,7 @@ public final class TextComponentUtil {
 
     private static String textFromContents(ComponentContents contents) {
         StringBuilder text = new StringBuilder();
-        contents.visit((String chunk) -> {
+        contents.visitUnbounded((String chunk) -> {
             text.append(chunk);
             return Optional.empty();
         });
@@ -1300,8 +1276,7 @@ public final class TextComponentUtil {
         }
     }
 
-    private static void appendEscapedChunkText(StringBuilder out, String text, char prefix, ClickEvent activeClick, HoverEvent activeHover,
-            boolean legacyPaletteOnly) {
+    private static void appendEscapedChunkText(StringBuilder out, String text, char prefix, String activeClickOpen, String activeHoverOpen) {
         if (text.isEmpty()) {
             return;
         }
@@ -1315,34 +1290,18 @@ public final class TextComponentUtil {
             if (index > segmentStart) {
                 out.append(escape(text.substring(segmentStart, index), prefix));
             }
-            if (activeHover != null) {
+            if (!activeHoverOpen.isEmpty()) {
                 out.append(TOKEN_HOVER_CLOSE);
             }
-            if (activeClick != null) {
+            if (!activeClickOpen.isEmpty()) {
                 out.append(TOKEN_CLICK_CLOSE);
             }
-            out.append('\n');
-            appendOpenEvents(out, activeClick, activeHover, prefix, legacyPaletteOnly);
+            out.append('\n').append(activeClickOpen).append(activeHoverOpen);
             segmentStart = index + 1;
         }
 
         if (segmentStart < text.length()) {
             out.append(escape(text.substring(segmentStart), prefix));
-        }
-    }
-
-    private static void appendOpenEvents(StringBuilder out, ClickEvent activeClick, HoverEvent activeHover, char prefix, boolean legacyPaletteOnly) {
-        if (activeClick != null) {
-            String openClick = openClickToken(activeClick);
-            if (!openClick.isBlank()) {
-                out.append(openClick);
-            }
-        }
-        if (activeHover != null) {
-            String openHover = openHoverToken(activeHover, prefix, legacyPaletteOnly);
-            if (!openHover.isBlank()) {
-                out.append(openHover);
-            }
         }
     }
 

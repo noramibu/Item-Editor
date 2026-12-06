@@ -22,7 +22,7 @@ final class RawCodecShapeIndex {
 
     private final Map<String, List<String>> cache = LruCacheUtil.create(CACHE_LIMIT + 1, CACHE_LIMIT);
 
-    List<String> fieldsFor(String componentId, DataComponentType<?> type) {
+    synchronized List<String> fieldsFor(String componentId, DataComponentType<?> type) {
         if (type == null) {
             return List.of();
         }
@@ -139,7 +139,7 @@ final class RawCodecShapeIndex {
     }
 
     private static boolean shouldInspectFields(Class<?> type) {
-        if (type == null || type.isPrimitive() || type.isEnum()) {
+        if (type.isEnum()) {
             return false;
         }
 

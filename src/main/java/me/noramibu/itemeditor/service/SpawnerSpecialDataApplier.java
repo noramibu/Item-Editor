@@ -25,7 +25,7 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
 
     @Override
     public void apply(SpecialDataApplyContext context) {
-        BlockEntityType<?> spawnerType = this.resolveSpawnerType(context);
+        BlockEntityType<?> spawnerType = context.resolveBlockEntityType(MOB_SPAWNER, context.previewStack().is(Items.SPAWNER));
         if (spawnerType == null) {
             return;
         }
@@ -35,11 +35,8 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
             return;
         }
 
-        CompoundTag blockTag = new CompoundTag();
         TypedEntityData<BlockEntityType<?>> originalData = context.originalStack().get(DataComponents.BLOCK_ENTITY_DATA);
-        if (originalData != null && originalData.type() == MOB_SPAWNER) {
-            blockTag = originalData.copyTagWithoutId();
-        }
+        CompoundTag blockTag = originalData != null && originalData.type() == spawnerType ? originalData.copyTagWithoutId() : new CompoundTag();
 
         this.applyPrimaryEntity(blockTag, context);
         this.applySpawnPotentials(blockTag, context);
@@ -121,48 +118,42 @@ final class SpawnerSpecialDataApplier extends AbstractPreviewApplierSupport impl
 
     private void applyCustomSpawnRules(ItemEditorState.SpawnerSpawnDataDraft draft, CompoundTag spawnDataTag, List<ValidationMessage> messages) {
         CompoundTag rulesTag = spawnDataTag.getCompoundOrEmpty("custom_spawn_rules");
-        boolean hasBlock = this.putLightLimit(rulesTag, "block_light_limit", draft.blockLightMin, draft.blockLightMax,
-                ItemEditorText.str("special.spawner.block_light_limit"), messages);
-        boolean hasSky = this.putLightLimit(rulesTag, "sky_light_limit", draft.skyLightMin, draft.skyLightMax,
-                ItemEditorText.str("special.spawner.sky_light_limit"), messages);
-        if (hasBlock || hasSky || !rulesTag.isEmpty()) {
+        this.putLightLimit(rulesTag, "block_light_limit", draft.blockLightMin, draft.blockLightMax, ItemEditorText.str("special.spawner.block_light_limit"),
+                messages);
+        this.putLightLimit(rulesTag, "sky_light_limit", draft.skyLightMin, draft.skyLightMax, ItemEditorText.str("special.spawner.sky_light_limit"), messages);
+        if (rulesTag.isEmpty()) {
+            spawnDataTag.remove("custom_spawn_rules");
+        } else {
             spawnDataTag.put("custom_spawn_rules", rulesTag);
-            return;
         }
-        spawnDataTag.remove("custom_spawn_rules");
     }
 
-    private boolean putLightLimit(CompoundTag rulesTag, String key, String rawMin, String rawMax, String label, List<ValidationMessage> messages) {
+    private void putLightLimit(CompoundTag rulesTag, String key, String rawMin, String rawMax, String label, List<ValidationMessage> messages) {
         String minText = rawMin == null ? "" : rawMin.trim();
         String maxText = rawMax == null ? "" : rawMax.trim();
         if (minText.isBlank() && maxText.isBlank()) {
             rulesTag.remove(key);
-            return false;
+            return;
         }
 
         Integer min = ValidationUtil.parseInt(minText, label, MIN_LIGHT_VALUE, MAX_LIGHT_VALUE, messages);
         Integer max = maxText.isBlank() ? min : ValidationUtil.parseInt(maxText, label, MIN_LIGHT_VALUE, MAX_LIGHT_VALUE, messages);
         if (min == null || max == null) {
-            return false;
+            return;
         }
         if (max < min) {
             messages.add(ValidationMessage.error(ItemEditorText.str("validation.range", label, min, MAX_LIGHT_VALUE)));
-            return false;
+            return;
         }
         if (Objects.equals(min, max) && rulesTag.getCompound(key).isEmpty()) {
             rulesTag.putInt(key, min);
-            return true;
+            return;
         }
 
-        CompoundTag rangeTag = rulesTag.getCompoundOrEmpty(key).copy();
+        CompoundTag rangeTag = rulesTag.getCompoundOrEmpty(key);
         rangeTag.putInt("min_inclusive", min);
         rangeTag.putInt("max_inclusive", max);
         rulesTag.put(key, rangeTag);
-        return true;
-    }
-
-    private BlockEntityType<?> resolveSpawnerType(SpecialDataApplyContext context) {
-        return context.resolveBlockEntityType(MOB_SPAWNER, context.previewStack().is(Items.SPAWNER));
     }
 
     private boolean sameSpawnerData(ItemEditorState.SpecialData current, ItemEditorState.SpecialData baseline) {

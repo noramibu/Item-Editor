@@ -76,12 +76,11 @@ public final class CommandValidationLabel extends LabelComponent {
             return;
         }
         try {
-            var commands = connection.getCommands();
-            if (!CommandTextTools.hasCommandRoot(commands, text)) {
+            var parsed = connection.commandSuggestions().parse(CommandTextTools.validationReader(text), connection.getSuggestionsProvider()).parseResults();
+            if (parsed.getContext().getNodes().isEmpty()) {
                 status.text(ItemEditorText.tr("command_editor.unavailable"));
                 return;
             }
-            var parsed = commands.parse(CommandTextTools.validationReader(text), connection.getSuggestionsProvider());
             var error = Commands.getParseException(parsed);
             boolean incomplete = parsed.getContext().getLastChild().getCommand() == null;
             if (error == null && !incomplete) {

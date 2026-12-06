@@ -31,6 +31,7 @@ import me.noramibu.itemeditor.storage.model.PreferencesFileModel;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
 import me.noramibu.itemeditor.storage.search.StorageSearchAutocompleteUtil;
 import me.noramibu.itemeditor.storage.search.StorageSearchParser;
+import me.noramibu.itemeditor.storage.search.StorageSearchParser.Filter;
 import me.noramibu.itemeditor.storage.search.StorageSearchQuery;
 import me.noramibu.itemeditor.ui.component.UnavailableStoredItemScreen;
 import me.noramibu.itemeditor.ui.util.UiColors;
@@ -39,14 +40,16 @@ import me.noramibu.itemeditor.util.StorageSaveFeedback;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -55,6 +58,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -65,22 +69,23 @@ import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public final class StorageScreen extends ContainerScreen {
+public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
 
-    private static final int SLOT_COUNT = 54;
+    private static final int STORAGE_ROWS = 6;
+    private static final int SLOT_COUNT = STORAGE_ROWS * 9;
+    private static final Identifier CONTAINER_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/container/generic_54.png");
     private static final int PANEL_MIN_WIDTH = 148;
     private static final int PANEL_HARD_MIN_WIDTH = 116;
     private static final int BUTTON_HEIGHT = 20;
     private static final int GAP = 2;
     private static final int PANEL_MARGIN = 8;
     private static final int PANEL_TEXT_LINE_HEIGHT = 10;
+    private static final int MAX_SEARCH_LENGTH = 256;
     private static final long SEARCH_DEBOUNCE_MS = 220L;
     private static int lastPage = 1;
     private static String lastQuery = "";
     private static StorageSortMode lastSortMode = StorageSortMode.REGULAR;
     private static boolean lastReverseSort;
-    private static final String[] SEARCH_AUTOCOMPLETE_TOKENS = {"item:\"minecraft:*_shulker_*\"", "item:\"minecraft:stone\"", "name:\"\"", "lore:\"\"",
-            "amount:64", "a:>=16", "amount:1-32", "size:>=128", "size:256-2048", "before:30m", "before:24h", "before:7d", "after:30m", "after:24h", "after:7d"};
     private static final int COLOR_TEXT = 0xD5DEE8;
     private static final int COLOR_HINT = 0x8EA0B0;
     private static final DateTimeFormatter SAVED_AT_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
@@ -140,6 +145,7 @@ public final class StorageScreen extends ContainerScreen {
     private Component searchLabel = Component.empty();
     private Component searchMetaLabel = Component.empty();
     private Component searchAutoLabel = Component.empty();
+    private int searchAutocompleteCursor = -1;
     private Component feedbackLabel = Component.literal(" ");
     private Component storageTitleLabel = ItemEditorText.tr("storage.title");
     private int feedbackColor = UiColors.MUTED;
@@ -167,7 +173,7 @@ public final class StorageScreen extends ContainerScreen {
 
     private StorageScreen(SimpleContainer storageContainer, Inventory inventory, int initialPage, String initialQuery, StorageSortMode initialSortMode,
             StorageScreenMode mode, Screen returnScreen, Consumer<ItemStack> pickedStackConsumer) {
-        super(ChestMenu.sixRows(0, inventory, storageContainer), inventory, ItemEditorText.tr("storage.title"));
+        super(ChestMenu.sixRows(0, inventory, storageContainer), inventory, ItemEditorText.tr("storage.title"), 176, 114 + STORAGE_ROWS * 18);
         this.storageContainer = storageContainer;
         for (int i = 0; i < this.menu.slots.size(); i++) {
             int index = i;
@@ -187,7 +193,7 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     static Slot protectSlot(Slot previous, BooleanSupplier blocked) {
-        Slot protectedSlot = new Slot(previous.container, previous.getContainerSlot(), previous.x, previous.y) {
+        Slot protectedSlot = new Slot(previous.container, previous.getContainerSlot(), previous.x, previous.y, previous.getSection()) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return !blocked.getAsBoolean() && super.mayPlace(stack);
@@ -212,17 +218,23 @@ public final class StorageScreen extends ContainerScreen {
         super.init();
         if (this.menu.getCarried().isEmpty()) this.cursorRecoveryQueued = false;
         this.resolvePanelLayout();
+        this.updateScreenPositions();
         this.buildPanelWidgets();
         this.storage.prewarmOnOpen(this.currentPage, this.currentQuery, this.sortMode, this.sessionRegistryAccess());
         this.refreshData();
     }
 
     @Override
-    public void extractBackground(@NotNull GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void extractBackground(@NotNull GuiGraphicsExtractor context) {
+        super.extractBackground(context);
+        int storageHeight = this.menu.getRowCount() * 18 + 17;
+        context.blit(GuiPipeline.TEXTURED, CONTAINER_BACKGROUND, this.leftPos, this.topPos, 0.0F, 0.0F, this.imageWidth, storageHeight, 256, 256);
+        context.blit(GuiPipeline.TEXTURED, CONTAINER_BACKGROUND, this.leftPos, this.topPos + storageHeight, 0.0F, 126.0F, this.imageWidth, 96, 256, 256);
         ScreenRectangle bounds = this.controllerBounds();
         context.fill(bounds.left(), bounds.top(), bounds.right(), bounds.bottom(), 0x88000000);
         this.extractPanelText(context);
+        int mouseX = context.mouseX();
+        int mouseY = context.mouseY();
         int feedbackY = Math.max(this.topPos + 108, this.panelTextStartY) - PANEL_TEXT_LINE_HEIGHT;
         if (!this.feedbackLabel.getString().isBlank() && mouseX >= this.panelX && mouseX < this.panelX + this.panelWidth && mouseY >= feedbackY
                 && mouseY < feedbackY + PANEL_TEXT_LINE_HEIGHT && mouseY < bounds.bottom())
@@ -230,7 +242,7 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     @Override
-    protected void extractLabels(@NotNull GuiGraphicsExtractor context, int mouseX, int mouseY) {
+    protected void extractLabels(@NotNull GuiGraphicsExtractor context) {
         for (var entry : this.slotEntries.entrySet()) {
             StoredItem item = this.slotItems.get(entry.getKey());
             int color = item != null && !item.available() ? 0xFFFF5555 : 0xFFFFFF55;
@@ -248,7 +260,8 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     @Override
-    protected void slotClicked(@Nullable Slot slot, int slotId, int button, @NotNull ContainerInput input) {
+    protected void slotClicked(@Nullable SlotWidget widget, int slotId, int button, @NotNull ContainerInput input) {
+        Slot slot = widget == null ? null : widget.slot();
         if (this.loading || this.viewChangePending || this.interactionSavePending) return;
         if (input == ContainerInput.THROW || slotId == -999 && !this.menu.getCarried().isEmpty()) {
             this.feedback(Component.literal("Put cursor item in inventory before dropping it."), UiColors.MUTED);
@@ -352,6 +365,9 @@ public final class StorageScreen extends ContainerScreen {
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (this.searchInput != null && this.searchInput.getCursorPosition() != this.searchAutocompleteCursor) {
+            this.updateAutocompleteHint(this.searchInput.getValue());
+        }
         if (!this.loading && !this.viewChangePending && !this.interactionSavePending && this.appliedGeneration != this.storage.decodedCacheGeneration())
             this.refreshData();
         long now = System.currentTimeMillis();
@@ -370,7 +386,8 @@ public final class StorageScreen extends ContainerScreen {
                 this.showUnavailable(storageSlot);
                 return true;
             }
-            Slot hovered = this.hoveredSlot;
+            var hoveredWidget = this.getHoveredSlot();
+            Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
             if (hovered != null && hovered.hasItem()) {
                 if (!this.isManageMode()) {
                     int slotId = this.menu.slots.indexOf(hovered);
@@ -451,14 +468,23 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     @Override
-    protected @NotNull List<Component> getTooltipFromContainerItem(@NotNull ItemStack stack) {
-        List<Component> tooltip = new ArrayList<>(super.getTooltipFromContainerItem(stack));
-        SavedIndexItemEntry entry = this.hoveredStorageEntry();
+    protected void updateSlotWidgets() {
+        List<SlotWidget> widgets = new ArrayList<>(this.menu.slots.size());
+        for (Slot slot : this.menu.slots) {
+            widgets.add(new SlotWidget(slot, this.minecraft, this.imageWidth, this.leftPos, this.topPos,
+                    (target, stack) -> Tooltip.createForItem(this.storageTooltip(target, stack), stack)));
+        }
+        this.setSlotWidgets(widgets);
+    }
+
+    private List<Component> storageTooltip(Slot slot, ItemStack stack) {
+        List<Component> tooltip = new ArrayList<>(Screen.getTooltipFromItem(this.minecraft, stack));
+        SavedIndexItemEntry entry = this.slotEntries.get(slot.index);
         if (entry == null) {
             return tooltip;
         }
         tooltip.add(Component.empty());
-        StoredItem item = this.slotItems.get(this.hoveredStorageSlotIndex());
+        StoredItem item = this.slotItems.get(slot.index);
         if (item != null && !item.available()) {
             tooltip.add(ItemEditorText.tr("storage.unavailable").copy().withColor(UiColors.DANGER));
             tooltip.add(ItemEditorText.tr("storage.unavailable_hint"));
@@ -480,7 +506,7 @@ public final class StorageScreen extends ContainerScreen {
         int halfWidth = (this.panelWidth - GAP) / 2;
 
         this.searchInput = new EditBox(this.font, this.panelX, y, this.panelWidth, BUTTON_HEIGHT, ItemEditorText.tr("storage.filter"));
-        this.searchInput.setMaxLength(256);
+        this.searchInput.setMaxLength(MAX_SEARCH_LENGTH);
         this.searchInput.setValue(this.currentQuery);
         this.searchInput.setHint(ItemEditorText.tr("storage.filter_hint"));
         this.searchInput.setResponder(value -> {
@@ -488,17 +514,18 @@ public final class StorageScreen extends ContainerScreen {
             this.updateAutocompleteHint(value);
         });
         this.addPanelWidget(this.searchInput);
+        this.updateAutocompleteHint(this.searchInput.getValue());
         y += BUTTON_HEIGHT + GAP;
 
         int thirdWidth = (this.panelWidth - (GAP * 2)) / 3;
-        this.addTokenButton(this.panelX, y, thirdWidth, "item:\"minecraft:stone\"");
-        this.addTokenButton(this.panelX + thirdWidth + GAP, y, thirdWidth, "name:\"\"");
-        this.addTokenButton(this.panelX + ((thirdWidth + GAP) * 2), y, this.panelWidth - ((thirdWidth + GAP) * 2), "lore:\"\"");
+        this.addTokenButton(this.panelX, y, thirdWidth, Filter.ITEM.example());
+        this.addTokenButton(this.panelX + thirdWidth + GAP, y, thirdWidth, Filter.NAME.example());
+        this.addTokenButton(this.panelX + ((thirdWidth + GAP) * 2), y, this.panelWidth - ((thirdWidth + GAP) * 2), Filter.LORE.example());
         y += BUTTON_HEIGHT + GAP;
 
-        this.addTokenButton(this.panelX, y, thirdWidth, "amount:64");
-        this.addTokenButton(this.panelX + thirdWidth + GAP, y, thirdWidth, "size:>=128");
-        this.addTokenButton(this.panelX + ((thirdWidth + GAP) * 2), y, this.panelWidth - ((thirdWidth + GAP) * 2), "before:7d");
+        this.addTokenButton(this.panelX, y, thirdWidth, Filter.AMOUNT.example());
+        this.addTokenButton(this.panelX + thirdWidth + GAP, y, thirdWidth, Filter.SIZE.example());
+        this.addTokenButton(this.panelX + ((thirdWidth + GAP) * 2), y, this.panelWidth - ((thirdWidth + GAP) * 2), Filter.BEFORE.example());
         y += BUTTON_HEIGHT + GAP;
 
         this.addPanelButton(this.panelX, y, this.panelWidth, ItemEditorText.tr("storage.search_clear"), this::clearSearch);
@@ -521,10 +548,11 @@ public final class StorageScreen extends ContainerScreen {
 
         int reverseWidth = 72;
         int sortWidth = Math.max(32, this.panelWidth - reverseWidth - GAP);
-        this.sortButton = this.addPanelButton(this.panelX, y, sortWidth, ItemEditorText.tr("storage.sort_saved"),
+        this.sortButton = this.addPanelButton(this.panelX, y, sortWidth, ItemEditorText.tr(this.sortMode.labelKey()),
                 () -> this.changeView(() -> this.sortMode = this.sortMode.next()));
         this.reverseSortButton = this.addPanelButton(this.panelX + sortWidth + GAP, y, this.panelWidth - sortWidth - GAP, this.reverseSortButtonLabel(),
                 () -> this.changeView(() -> this.reverseSort = !this.reverseSort));
+        this.reverseSortButton.active = this.sortMode.supportsReverse();
         this.reverseSortButton.setTooltip(Tooltip.create(this.reverseSortTooltip()));
         y += BUTTON_HEIGHT + GAP;
 
@@ -563,7 +591,7 @@ public final class StorageScreen extends ContainerScreen {
         }
         String current = this.searchInput.getValue().trim();
         String next = current.isBlank() ? tokenTemplate : current + " " + tokenTemplate;
-        this.updateSearchInput(next, tokenTemplate);
+        this.updateSearchInput(next, next.length(), tokenTemplate);
     }
 
     private void resolvePanelLayout() {
@@ -662,25 +690,18 @@ public final class StorageScreen extends ContainerScreen {
                     query.amountFilters.size(), query.nbtSizeFilters.size(), query.beforeDurationsMs.size() + query.afterDurationsMs.size(),
                     query.freeTokens.size());
         }
-        this.searchAutoLabel = this.buildAutocompleteLabel(this.searchInput == null ? this.currentQuery : this.searchInput.getValue());
+        this.updateAutocompleteHint(this.searchInput == null ? this.currentQuery : this.searchInput.getValue());
         if (this.jumpInput != null) {
             this.jumpInput.setValue(Integer.toString(this.currentPage));
         }
 
-        if (this.sortButton != null && this.currentResult != null) {
-            Component label = switch (this.sortMode) {
-                case REGULAR -> ItemEditorText.tr("storage.sort_regular");
-                case SAVED_AT_DESC -> ItemEditorText.tr("storage.sort_saved");
-                case NAME_ASC -> ItemEditorText.tr("storage.sort_name");
-                case AMOUNT_DESC -> ItemEditorText.tr("storage.sort_amount");
-                case NBT_SIZE_DESC -> ItemEditorText.tr("storage.sort_size_bytes");
-            };
-            this.updatePanelButtonLabel(this.sortButton, label);
-            this.sortButton.visible = true;
+        if (this.sortButton != null) {
+            this.updatePanelButtonLabel(this.sortButton, ItemEditorText.tr(this.sortMode.labelKey()));
+            this.sortButton.setVisible(true);
             this.sortButton.active = true;
             if (this.reverseSortButton != null) {
-                this.reverseSortButton.visible = true;
-                this.reverseSortButton.active = this.sortMode != StorageSortMode.REGULAR;
+                this.reverseSortButton.setVisible(true);
+                this.reverseSortButton.active = this.sortMode.supportsReverse();
                 this.updatePanelButtonLabel(this.reverseSortButton, this.reverseSortButtonLabel());
                 this.reverseSortButton.setTooltip(Tooltip.create(this.reverseSortTooltip()));
             }
@@ -696,27 +717,27 @@ public final class StorageScreen extends ContainerScreen {
         this.slotEntries.clear();
         this.slotItems.clear();
         boolean changed = false;
-        for (int slot = 0; slot < SLOT_COUNT; slot++) {
-            ItemStack before = this.storageContainer.getItem(slot);
-            if (!before.isEmpty()) {
-                changed = true;
-            }
-            this.storageContainer.setItem(slot, ItemStack.EMPTY);
-        }
-
         for (SavedIndexItemEntry entry : entries) {
             int slot = entry.slotInPage;
             if (slot < 0 || slot >= SLOT_COUNT) {
                 continue;
             }
-            StoredItem item = loadedStacks.getOrDefault(entry.id, StoredItem.unavailable(entry.itemRegistryKey, "Saved item data is missing"));
-            ItemStack stack = item.preview().copy();
+            StoredItem item = loadedStacks.get(entry.id);
+            if (item == null) {
+                item = StoredItem.unavailable(entry.itemRegistryKey, "Saved item data is missing");
+            }
             this.slotItems.put(slot, item);
-            if (!ItemStack.matches(this.storageContainer.getItem(slot), stack)) {
+            this.slotEntries.put(slot, entry);
+            if (!ItemStack.matches(this.storageContainer.getItem(slot), item.preview())) {
+                this.storageContainer.setItem(slot, item.preview().copy());
                 changed = true;
             }
-            this.storageContainer.setItem(slot, stack);
-            this.slotEntries.put(slot, entry);
+        }
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
+            if (!this.slotEntries.containsKey(slot) && !this.storageContainer.getItem(slot).isEmpty()) {
+                this.storageContainer.setItem(slot, ItemStack.EMPTY);
+                changed = true;
+            }
         }
         if (forceBroadcast || changed) {
             this.storageContainer.setChanged();
@@ -752,9 +773,7 @@ public final class StorageScreen extends ContainerScreen {
         String header = this.pageLabel.getString() + " | " + this.storedPagesLabel.getString();
         int headerMaxWidth = Math.max(60, this.imageWidth - 16);
         String fittedHeader = header;
-        if (header.isBlank()) {
-            fittedHeader = "";
-        } else if (this.font.width(header) > headerMaxWidth) {
+        if (this.font.width(header) > headerMaxWidth) {
             String ellipsis = "...";
             int end = header.length();
             while (end > 0 && this.font.width(header.substring(0, end) + ellipsis) > headerMaxWidth) {
@@ -877,6 +896,10 @@ public final class StorageScreen extends ContainerScreen {
         Map<Integer, ItemStack> storageAfter = new HashMap<>();
         for (int slot = 0; slot < SLOT_COUNT; slot++)
             storageAfter.put(slot, this.storageContainer.getItem(slot).copy());
+        ItemStack carriedAfter = this.menu.getCarried();
+        boolean backupRemoteWithdrawal = this.minecraft.getSingleplayerServer() == null && (inventoryChanged || this.afterInteractionSaved != null)
+                && (localCountDecreased(snapshot.carried(), snapshot, storageAfter, carriedAfter) || mutations.stream()
+                        .anyMatch(mutation -> localCountDecreased(snapshot.beforeStacks().get(mutation.slotInPage()), snapshot, storageAfter, carriedAfter)));
         Player player = this.minecraft.player;
         this.interactionSavePending = true;
         this.feedback(ItemEditorText.tr("storage.loading"), COLOR_HINT);
@@ -885,7 +908,7 @@ public final class StorageScreen extends ContainerScreen {
         SavedItemStorageService.TransferReceipt receipt;
         try {
             receipt = this.storage.enqueueTransferSlotMutations(pageId, this.currentPage, mutations, this.sessionRegistryAccess(), snapshot.carried(),
-                    this.menu.getCarried());
+                    carriedAfter, backupRemoteWithdrawal);
         } catch (RuntimeException failure) {
             this.interactionSavePending = false;
             snapshot.beforeStacks().forEach((slot, stack) -> this.storageContainer.setItem(slot, stack.copy()));
@@ -940,6 +963,9 @@ public final class StorageScreen extends ContainerScreen {
                 this.storage.acknowledgeTransfer(receipt);
                 this.interactionSave.complete(null);
                 if (!this.viewChangePending && this.minecraft.gui.screen() == this) this.refreshData();
+                if (backupRemoteWithdrawal) {
+                    this.feedback(ItemEditorText.tr("storage.withdrawal_backup"), COLOR_HINT);
+                }
             }));
         }));
     }
@@ -1025,6 +1051,21 @@ public final class StorageScreen extends ContainerScreen {
         }).thenCompose(result -> result);
     }
 
+    private static boolean localCountDecreased(ItemStack stack, InteractionSnapshot before, Map<Integer, ItemStack> after, ItemStack carriedAfter) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        int beforeCount = matchingCount(before.beforeStacks(), stack);
+        if (ItemStack.isSameItemSameComponents(before.carried(), stack)) {
+            beforeCount += before.carried().getCount();
+        }
+        int afterCount = matchingCount(after, stack);
+        if (ItemStack.isSameItemSameComponents(carriedAfter, stack)) {
+            afterCount += carriedAfter.getCount();
+        }
+        return beforeCount > afterCount;
+    }
+
     private static int matchingCount(Map<Integer, ItemStack> stacks, ItemStack target) {
         return stacks.values().stream().filter(stack -> !stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, target)).mapToInt(ItemStack::getCount)
                 .sum();
@@ -1033,14 +1074,6 @@ public final class StorageScreen extends ContainerScreen {
     private void capturePlayerInventoryBeforeInteraction() {
         this.playerInventoryBeforeInteraction.clear();
         this.playerInventoryBeforeInteraction.putAll(ClientInventorySyncService.snapshot(this.minecraft));
-    }
-
-    private void syncChangedPlayerInventorySlots() {
-        int synced = ClientInventorySyncService.syncChangedSlots(this.minecraft, this.playerInventoryBeforeInteraction);
-        this.playerInventoryBeforeInteraction.clear();
-        if (synced > 0) {
-            this.feedback(ItemEditorText.tr("storage.synced_slots", synced), UiColors.SUCCESS);
-        }
     }
 
     private boolean isReadOnlyLayoutView() {
@@ -1172,7 +1205,8 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     private void updateAutocompleteHint(String value) {
-        this.searchAutoLabel = this.buildAutocompleteLabel(value);
+        this.searchAutocompleteCursor = this.searchInput == null ? value.length() : this.searchInput.getCursorPosition();
+        this.searchAutoLabel = this.buildAutocompleteLabel(value, this.searchAutocompleteCursor);
     }
 
     private void toggleMode() {
@@ -1293,15 +1327,14 @@ public final class StorageScreen extends ContainerScreen {
         });
     }
 
-    private Component buildAutocompleteLabel(String value) {
-        StorageSearchAutocompleteUtil.Completion autocomplete = StorageSearchAutocompleteUtil.complete(value, SEARCH_AUTOCOMPLETE_TOKENS);
-        String[] suggestions = autocomplete.suggestions();
-        if (suggestions.length == 0) {
+    private Component buildAutocompleteLabel(String value, int caret) {
+        var suggestions = StorageSearchAutocompleteUtil.complete(value, caret).suggestions();
+        if (suggestions.isEmpty()) {
             return ItemEditorText.tr("storage.autocomplete.none");
         }
-        String preview = suggestions[0];
-        if (suggestions.length > 1) {
-            preview += " | " + suggestions[1];
+        String preview = suggestions.getFirst();
+        if (suggestions.size() > 1) {
+            preview += " | " + suggestions.get(1);
         }
         return ItemEditorText.tr("storage.autocomplete.suggestion", this.trimToPanel(preview));
     }
@@ -1311,26 +1344,23 @@ public final class StorageScreen extends ContainerScreen {
             return false;
         }
         String current = this.searchInput.getValue();
-        StorageSearchAutocompleteUtil.Completion autocomplete = StorageSearchAutocompleteUtil.complete(current, SEARCH_AUTOCOMPLETE_TOKENS);
-        String[] suggestions = autocomplete.suggestions();
-        if (suggestions.length == 0) {
+        var autocomplete = StorageSearchAutocompleteUtil.complete(current, this.searchInput.getCursorPosition());
+        var suggestions = autocomplete.suggestions();
+        if (suggestions.isEmpty()) {
             return false;
         }
 
         String currentToken = autocomplete.prefix();
         int nextIndex = 0;
-        for (int i = 0; i < suggestions.length; i++) {
-            if (suggestions[i].equalsIgnoreCase(currentToken)) {
-                nextIndex = reverse ? Math.floorMod(i - 1, suggestions.length) : Math.floorMod(i + 1, suggestions.length);
+        for (int i = 0; i < suggestions.size(); i++) {
+            if (suggestions.get(i).equalsIgnoreCase(currentToken)) {
+                nextIndex = Math.floorMod(i + (reverse ? -1 : 1), suggestions.size());
                 break;
             }
         }
 
-        String chosen = suggestions[nextIndex];
-        String nextValue = autocomplete.base() + chosen;
-        this.updateSearchInput(nextValue, chosen);
-        this.updateAutocompleteHint(nextValue);
-        return true;
+        String chosen = suggestions.get(nextIndex);
+        return this.updateSearchInput(autocomplete.replace(current, chosen), autocomplete.start() + chosen.length(), chosen);
     }
 
     private void refreshStoredPagesLabel(SavedItemStorageService.PageStats stats) {
@@ -1341,44 +1371,22 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     private Component reverseSortButtonLabel() {
-        String key = switch (this.sortMode) {
-            case REGULAR -> "storage.sort.direction.slot";
-            case SAVED_AT_DESC -> this.reverseSort ? "storage.sort.direction.old_new" : "storage.sort.direction.new_old";
-            case NAME_ASC -> this.reverseSort ? "storage.sort.direction.z_a" : "storage.sort.direction.a_z";
-            case AMOUNT_DESC -> this.reverseSort ? "storage.sort.direction.low_high" : "storage.sort.direction.high_low";
-            case NBT_SIZE_DESC -> this.reverseSort ? "storage.sort.direction.small_big" : "storage.sort.direction.big_small";
-        };
-        return ItemEditorText.tr(key);
+        return ItemEditorText.tr(this.sortMode.directionKey(this.reverseSort));
     }
 
     private Component reverseSortTooltip() {
-        String key = switch (this.sortMode) {
-            case REGULAR -> "storage.sort.tooltip.regular";
-            case SAVED_AT_DESC -> this.reverseSort ? "storage.sort.tooltip.saved_asc" : "storage.sort.tooltip.saved_desc";
-            case NAME_ASC -> this.reverseSort ? "storage.sort.tooltip.name_desc" : "storage.sort.tooltip.name_asc";
-            case AMOUNT_DESC -> this.reverseSort ? "storage.sort.tooltip.amount_asc" : "storage.sort.tooltip.amount_desc";
-            case NBT_SIZE_DESC -> this.reverseSort ? "storage.sort.tooltip.size_asc" : "storage.sort.tooltip.size_desc";
-        };
-        return ItemEditorText.tr(key);
-    }
-
-    private @Nullable SavedIndexItemEntry hoveredStorageEntry() {
-        int storageSlot = this.hoveredStorageSlotIndex();
-        if (storageSlot < 0) {
-            return null;
-        }
-        return this.slotEntries.get(storageSlot);
+        return ItemEditorText.tr(this.sortMode.tooltipKey(this.reverseSort));
     }
 
     private String storageMinecraftVersion(SavedIndexItemEntry entry) {
-        if (entry == null || entry.minecraftVersion == null || entry.minecraftVersion.isBlank()) {
+        if (entry.minecraftVersion == null || entry.minecraftVersion.isBlank()) {
             return ItemEditorText.str("common.current");
         }
         return entry.minecraftVersion;
     }
 
     private String storageDataVersion(SavedIndexItemEntry entry) {
-        if (entry == null || entry.dataVersion <= 0) {
+        if (entry.dataVersion <= 0) {
             return ItemEditorText.str("common.current");
         }
         return Integer.toString(entry.dataVersion);
@@ -1408,18 +1416,20 @@ public final class StorageScreen extends ContainerScreen {
         return y + PANEL_TEXT_LINE_HEIGHT;
     }
 
-    private void updateSearchInput(String value, String insertedToken) {
-        if (this.searchInput == null) {
-            return;
+    private boolean updateSearchInput(String value, int insertedEnd, String insertedToken) {
+        if (this.searchInput == null || value.length() > MAX_SEARCH_LENGTH) {
+            return false;
         }
         this.searchInput.setValue(value);
-        int cursor = value.length();
+        int cursor = insertedEnd;
         if (insertedToken != null && insertedToken.endsWith("\"\"")) {
             cursor--;
         }
         this.searchInput.setCursorPosition(cursor);
+        this.updateAutocompleteHint(this.searchInput.getValue());
         this.focusPanelInput(this.searchInput);
         this.liveSearchDueAt = System.currentTimeMillis() + SEARCH_DEBOUNCE_MS;
+        return true;
     }
 
     private RegistryAccess sessionRegistryAccess() {
@@ -1499,7 +1509,7 @@ public final class StorageScreen extends ContainerScreen {
             this.feedback(ItemEditorText.tr("storage.pick_empty"), COLOR_HINT);
             return true;
         }
-        ItemEditorSessionOrigin.Storage origin = new ItemEditorSessionOrigin.Storage(entry, stack.copy());
+        ItemEditorSessionOrigin.Storage origin = new ItemEditorSessionOrigin.Storage(entry);
         this.afterStorageSaved(() -> this.minecraft.setScreenAndShow(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack, origin))));
         return true;
     }
@@ -1535,7 +1545,8 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     private boolean dropHoveredStorageItem(boolean wholeStack, boolean removeFromStorage) {
-        Slot slot = this.hoveredSlot;
+        var hoveredWidget = this.getHoveredSlot();
+        Slot slot = hoveredWidget == null ? null : hoveredWidget.slot();
         int slotId = slot == null ? -1 : this.menu.slots.indexOf(slot);
         if (slot == null || !this.isStorageSlotId(slotId) || !slot.hasItem()) {
             return false;
@@ -1676,7 +1687,8 @@ public final class StorageScreen extends ContainerScreen {
     }
 
     private int hoveredStorageSlotIndex() {
-        Slot hovered = this.hoveredSlot;
+        var hoveredWidget = this.getHoveredSlot();
+        Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
         if (hovered == null) {
             return -1;
         }

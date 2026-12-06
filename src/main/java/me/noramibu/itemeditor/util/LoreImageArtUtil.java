@@ -91,8 +91,7 @@ public final class LoreImageArtUtil {
             return options.colorMode() == ColorMode.BILEVEL ? bilevel(pixels, width, options) : fullColor(pixels, width, options, rows);
         }
 
-        private void prepare(int requestedWidth) {
-            int width = Math.clamp(requestedWidth, MIN_WIDTH, MAX_WIDTH);
+        private void prepare(int width) {
             int pixelWidth = width * CELL_WIDTH;
             int pixelHeight = Math.max(1, (int) Math.round((double) image.getHeight() * pixelWidth / image.getWidth()));
             int maxHeight = ItemLore.MAX_LINES * CELL_HEIGHT;
@@ -115,12 +114,12 @@ public final class LoreImageArtUtil {
 
     private static Result bilevel(Rgb[][] pixels, int width, Options options) {
         boolean[][] grid = new boolean[pixels.length][pixels[0].length];
+        double threshold = options.invert() ? 100 - options.threshold() : options.threshold();
         for (int y = 0; y < pixels.length; y++) {
             checkCancelled();
             for (int x = 0; x < pixels[y].length; x++) {
-                double luma = rgbToYuv(pixels[y][x]).y() * 100;
+                double luma = linearRgb(pixels[y][x]).luma() * 100;
                 double actual = options.invert() ? 100 - luma : luma;
-                double threshold = options.invert() ? 100 - options.threshold() : options.threshold();
                 grid[y][x] = bilevelPixel(actual, threshold, options.bilevelDither(), x, y);
             }
         }
@@ -135,6 +134,7 @@ public final class LoreImageArtUtil {
         Rgb background = new Rgb(options.backgroundColor() >> 16 & 0xFF, options.backgroundColor() >> 8 & 0xFF, options.backgroundColor() & 0xFF);
         LinearRgb linearBackground = linearRgb(background);
         double compression = Math.pow(Math.clamp(options.compression(), 0, 100) / 100, 3) * 100;
+        Yuv backgroundYuv = compression > 0 ? rgbToYuv(linearBackground) : null;
         List<Component> lines = new ArrayList<>();
         for (int y = 0; y < pixels.length; y += CELL_HEIGHT) {
             checkCancelled();
@@ -151,8 +151,8 @@ public final class LoreImageArtUtil {
             }
             PreparedRow prepared = rows.get(rowIndex);
             List<ProcessedCell> row = prepared.cells();
-            if (compression > 0) {
-                row = lossify(prepared.source(), row, background, options.maskMode(), options.fullColorDither(), compression);
+            if (backgroundYuv != null) {
+                row = lossify(prepared.source(), row, linearBackground, backgroundYuv, options.maskMode(), options.fullColorDither(), compression);
             }
 
             MutableComponent line = null;
@@ -175,10 +175,9 @@ public final class LoreImageArtUtil {
         return new Result(lines, width, (pixels.length + CELL_HEIGHT - 1) / CELL_HEIGHT);
     }
 
-    private static List<ProcessedCell> lossify(List<List<List<Rgb>>> source, List<ProcessedCell> processed, Rgb background, MaskMode mode,
-            FullColorDither ditherMode, double compression) {
+    private static List<ProcessedCell> lossify(List<List<List<Rgb>>> source, List<ProcessedCell> processed, LinearRgb linearBackground, Yuv backgroundYuv,
+            MaskMode mode, FullColorDither ditherMode, double compression) {
         if (processed.size() < 2) return processed;
-        LinearRgb linearBackground = linearRgb(background);
         double sphericalTolerance = 1.1 * compression;
         List<ProcessedCell> result = new ArrayList<>();
         for (int start = 0; start < processed.size();) {
@@ -206,7 +205,7 @@ public final class LoreImageArtUtil {
                     mergedRow.addAll(source.get(x).get(y));
                 merged.add(mergedRow);
             }
-            result.add(processMergedCell(merged, background, mode, ditherMode));
+            result.add(processMergedCell(merged, backgroundYuv, mode, ditherMode));
             start = end;
         }
         return result;
@@ -266,8 +265,7 @@ public final class LoreImageArtUtil {
         return new ProcessedCell(active, rgbFromLinear(new LinearRgb(foregroundR, foregroundG, foregroundB)), average);
     }
 
-    private static ProcessedCell processMergedCell(List<List<Rgb>> cell, Rgb background, MaskMode mode, FullColorDither ditherMode) {
-        Yuv backgroundYuv = rgbToYuv(background);
+    private static ProcessedCell processMergedCell(List<List<Rgb>> cell, Yuv backgroundYuv, MaskMode mode, FullColorDither ditherMode) {
         List<LinearPixel> pixels = new ArrayList<>();
         double totalLumaDelta = 0;
         double totalUpower = 0;
@@ -298,7 +296,7 @@ public final class LoreImageArtUtil {
         double realV = .474;
         double accumulatedDelta = 0;
         int activeCount = 0;
-        for (LinearPixel ignored : pixels) {
+        while (activeCount < pixels.size()) {
             double currentDifference = Math.abs(accumulatedDelta - totalLumaDelta);
             double nextDifference = Math.abs(accumulatedDelta + foregroundDelta - totalLumaDelta);
             if (activeCount == 0 || mode == MaskMode.DENSE || (mode != MaskMode.SPARSE && nextDifference < currentDifference)
@@ -441,10 +439,6 @@ public final class LoreImageArtUtil {
         };
     }
 
-    private static Yuv rgbToYuv(Rgb rgb) {
-        return rgbToYuv(linearRgb(rgb));
-    }
-
     private static Yuv rgbToYuv(LinearRgb rgb) {
         double x = rgb.r() * .4124564 + rgb.g() * .3575761 + rgb.b() * .1804375;
         double y = rgb.luma();
@@ -548,8 +542,7 @@ public final class LoreImageArtUtil {
                 if (spacer ? next != first : next == '\u2002' || next == '\u200c') break;
                 end++;
             }
-            String run = text.substring(start, end);
-            line = append(line, first == '\u2002' ? " ".repeat(end - start) : run, color, spacer);
+            line = append(line, first == '\u2002' ? " ".repeat(end - start) : text.substring(start, end), color, spacer);
             if (first == '\u2002') line = append(line, "\u200c", color, false);
             start = end;
         }

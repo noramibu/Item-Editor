@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import me.noramibu.itemeditor.storage.io.AtomicFileUtil;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +26,7 @@ public final class StorageItemBackupService {
     private static final DateTimeFormatter DIRECTORY_DATE_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final DateTimeFormatter FILE_TIME_FORMAT = DateTimeFormatter.ofPattern("HHmmss_SSS");
     private static final DateTimeFormatter EVENT_FORMAT = DateTimeFormatter.ISO_OFFSET_DATE_TIME;
+    private static final Pattern UNSAFE_FILENAME_CHARS = Pattern.compile("[^a-z0-9._-]+");
 
     private final Path root;
 
@@ -100,8 +102,7 @@ public final class StorageItemBackupService {
         if (value == null || value.isBlank()) {
             return "unknown";
         }
-        String safe = value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]+", "-");
-        return safe.isBlank() ? "unknown" : safe;
+        return UNSAFE_FILENAME_CHARS.matcher(value.toLowerCase(Locale.ROOT)).replaceAll("-");
     }
 
     private static String numberPart(int value) {

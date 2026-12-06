@@ -12,8 +12,10 @@ import me.noramibu.itemeditor.util.RegistryUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.dispenser.DispenseBehavior;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
@@ -62,6 +64,7 @@ final class ItemBehaviorSpecialDataApplier extends AbstractPreviewApplierSupport
             state.mobVisibilityFactor = ValidationUtil.trimTrailingZeros(visibility.visibility());
         }
         state.blockTransformerId = holderId(stack.get(DataComponents.BLOCK_TRANSFORMER));
+        state.dispenseBehaviorOverride = stack.getComponentsPatch().get(DataComponentMap.EMPTY, DataComponents.DISPENSE_BEHAVIOR);
         state.potteryPatternId = holderId(stack.get(DataComponents.PROVIDES_POTTERY_PATTERN));
         DyeColor color = stack.get(DataComponents.CUSHION_COLOR);
         if (color != null) {
@@ -109,6 +112,7 @@ final class ItemBehaviorSpecialDataApplier extends AbstractPreviewApplierSupport
                 context.setValidated(DataComponents.VILLAGER_FOOD, new VillagerFood(nutrition), ItemEditorText.str("special.behavior.villager_nutrition"));
             }
         }
+        applyDispenseBehavior(context);
         applyRegistry(context, DataComponents.BLOCK_TRANSFORMER, Registries.BLOCK_TRANSFORMER, state.blockTransformerId, before.blockTransformerId,
                 "special.behavior.block_transformer");
         applyRegistry(context, DataComponents.PROVIDES_POTTERY_PATTERN, Registries.DECORATED_POT_PATTERN, state.potteryPatternId, before.potteryPatternId,
@@ -122,6 +126,24 @@ final class ItemBehaviorSpecialDataApplier extends AbstractPreviewApplierSupport
         }
         applyVisibility(context);
         applyInteractionAnimation(context);
+    }
+
+    private void applyDispenseBehavior(SpecialDataApplyContext context) {
+        var state = context.special();
+        if (context.state().removedComponents.contains(DataComponents.DISPENSE_BEHAVIOR)) {
+            return;
+        }
+        if (state.dispenseBehaviorPreset.isBlank()) {
+            this.setOrClearComponent(context.previewStack(), DataComponents.DISPENSE_BEHAVIOR, state.dispenseBehaviorOverride,
+                    state.dispenseBehaviorOverride == null);
+        } else {
+            var value = DispenseBehavior.CODEC.parse(context.registryAccess().createSerializationContext(NbtOps.INSTANCE),
+                    StringTag.valueOf(state.dispenseBehaviorPreset));
+            String label = ItemEditorText.str("special.behavior.dispense_behavior");
+            if (context.validate(value, label)) {
+                context.setValidated(DataComponents.DISPENSE_BEHAVIOR, value.getOrThrow(), label);
+            }
+        }
     }
 
     private void applyVisibility(SpecialDataApplyContext context) {
@@ -199,8 +221,8 @@ final class ItemBehaviorSpecialDataApplier extends AbstractPreviewApplierSupport
             error(context, label, value);
             return null;
         }
-        if (IdFieldNormalizer.parse(value) != null && !isNumericLiteral(value)) {
-            var id = IdFieldNormalizer.parse(value);
+        var id = IdFieldNormalizer.parse(value);
+        if (id != null && !isNumericLiteral(value)) {
             tag = StringTag.valueOf(id.toString());
         } else if (floating) {
             Float number = ValidationUtil.parseFloat(value, ItemEditorText.str(label), context.messages());

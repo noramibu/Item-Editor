@@ -86,6 +86,21 @@ public final class GeneralEditorPanel implements EditorPanel {
             return descriptor.label();
         }
 
+        Component summary(ItemEditorState state) {
+            return switch (this) {
+                case IDENTITY -> EditorSectionSummary.boundValues(state, Field.COUNT.descriptor.key(), Field.RARITY.descriptor.key());
+                case DURABILITY ->
+                    EditorSectionSummary.boundValues(state, Field.DAMAGE.descriptor.key(), Field.MAX_DAMAGE.descriptor.key(), Field.REPAIR.descriptor.key());
+                case VISUAL -> EditorSectionSummary.values(Field.GLINT.descriptor.key(), TriStateBooleanUi.label(state.glintOverride).getString(),
+                        Field.SPLIT_TOOLTIP_LINES.descriptor.key(), TriStateBooleanUi.label(state.splitTooltipLines).getString());
+                case MODEL -> EditorSectionSummary.boundValues(state, Field.MODEL_ID.descriptor.key(), Field.MODEL_FLOAT.descriptor.key(),
+                        Field.MODEL_STRING.descriptor.key());
+                case ADVENTURE -> EditorSectionSummary.values(AdventureField.BREAK.descriptor.key(),
+                        state.canBreakAnyBlock ? "*" : Integer.toString(state.canBreakPredicates.size()), AdventureField.PLACE.descriptor.key(),
+                        state.canPlaceOnAnyBlock ? "*" : Integer.toString(state.canPlaceOnPredicates.size()));
+            };
+        }
+
         void expand(ItemEditorState state) {
             switch (this) {
                 case IDENTITY -> state.uiGeneralIdentityCollapsed = false;
@@ -109,16 +124,19 @@ public final class GeneralEditorPanel implements EditorPanel {
                                                 "general.repair_cost", Group.DURABILITY,
                                                 "minecraft:repair_cost"), UNBREAKABLE("general.unbreakable", Group.DURABILITY, "minecraft:unbreakable"), GLINT(
                                                         "general.glint_override.enable", Group.VISUAL,
-                                                        "minecraft:enchantment_glint_override glintOverride"), MODEL_ID("general.item_model.id", Group.MODEL,
-                                                                "minecraft:item_model itemModelId"), MODEL_PICK("common.pick", Group.MODEL,
-                                                                        "minecraft:item_model picker"), MODEL_FLOAT("general.item_model.float", Group.MODEL,
-                                                                                "minecraft:custom_model_data floats customModelFloat"), MODEL_STRING(
-                                                                                        "general.item_model.string", Group.MODEL,
-                                                                                        "minecraft:custom_model_data strings customModelString"), MODEL_COLOR(
-                                                                                                "general.item_model.color", Group.MODEL,
-                                                                                                "minecraft:custom_model_data colors customModelColor"), MODEL_FLAGS(
-                                                                                                        "general.item_model.flag_value", Group.MODEL,
-                                                                                                        "minecraft:custom_model_data flags customModelFlags");
+                                                        "minecraft:enchantment_glint_override glintOverride"), SPLIT_TOOLTIP_LINES("flags.tooltip.split_lines",
+                                                                Group.VISUAL,
+                                                                "minecraft:tooltip_display split_lines tooltip line splitting word wrapping"), MODEL_ID(
+                                                                        "general.item_model.id", Group.MODEL, "minecraft:item_model itemModelId"), MODEL_PICK(
+                                                                                "common.pick", Group.MODEL, "minecraft:item_model picker"), MODEL_FLOAT(
+                                                                                        "general.item_model.float", Group.MODEL,
+                                                                                        "minecraft:custom_model_data floats customModelFloat"), MODEL_STRING(
+                                                                                                "general.item_model.string", Group.MODEL,
+                                                                                                "minecraft:custom_model_data strings customModelString"), MODEL_COLOR(
+                                                                                                        "general.item_model.color", Group.MODEL,
+                                                                                                        "minecraft:custom_model_data colors customModelColor"), MODEL_FLAGS(
+                                                                                                                "general.item_model.flag_value", Group.MODEL,
+                                                                                                                "minecraft:custom_model_data flags customModelFlags");
 
         private final DocumentPanelSearch.Label descriptor;
         private final Group group;
@@ -279,15 +297,14 @@ public final class GeneralEditorPanel implements EditorPanel {
     }
 
     private FlowLayout buildIdentitySection(ItemEditorState state, boolean compactLayout) {
-        FlowLayout identity = this.collapsibleSection(Group.IDENTITY.label(), state.uiGeneralIdentityCollapsed,
-                value -> state.uiGeneralIdentityCollapsed = value);
+        FlowLayout identity = this.collapsibleSection(Group.IDENTITY, state.uiGeneralIdentityCollapsed, value -> state.uiGeneralIdentityCollapsed = value);
         if (state.uiGeneralIdentityCollapsed) {
             return identity;
         }
 
         StyledTextFieldSection.BoundEditor nameSection = StyledTextFieldSection.create(this.screen, RichTextDocument.fromMarkup(state.customName),
                 Sizing.fill(100), UiFactory.fixed(CUSTOM_NAME_EDITOR_HEIGHT), Field.NAME.label().getString(), StyledTextFieldSection.StylePreset.name(),
-                Field.NAME_COLOR.label().getString(), Field.NAME_GRADIENT.label().getString(), "", "", null,
+                Field.NAME_COLOR.label().getString(), Field.NAME_GRADIENT.label().getString(),
                 document -> document.logicalLineCount() > 1 ? ItemEditorText.str("general.identity.custom_name.single_line") : null,
                 document -> PanelBindings.text(this.screen, value -> state.customName = value).accept(TextComponentUtil.serializeEditorDocument(document)),
                 compactLayout);
@@ -313,7 +330,7 @@ public final class GeneralEditorPanel implements EditorPanel {
         stackRow.margins(Insets.top(STACK_ROW_MARGIN_TOP));
 
         FlowLayout stackCountField = this.compactField(Field.COUNT.label(),
-                PanelBindings.textBox(this.screen, "general.stack_count").horizontalSizing(Sizing.fill(100)), 140);
+                PanelBindings.textBox(this.screen, Field.COUNT.descriptor.key()).horizontalSizing(Sizing.fill(100)), 140);
         FlowLayout maxStackField = this.compactField(Field.MAX_STACK.label(),
                 UiFactory.textBox(displayedMaxStackSize, PanelBindings.text(this.screen, value -> {
                     String trimmed = value == null ? "" : value.trim();
@@ -345,12 +362,13 @@ public final class GeneralEditorPanel implements EditorPanel {
         return field;
     }
 
-    private FlowLayout collapsibleSection(Component title, boolean collapsed, Consumer<Boolean> collapsedSetter) {
+    private FlowLayout collapsibleSection(Group group, boolean collapsed, Consumer<Boolean> collapsedSetter) {
+        Component title = group.label();
         FlowLayout section = UiFactory.card();
         section.child(UiFactory.collapsibleHeader(UiFactory.title(title), collapsed,
                 () -> PanelBindings.mutateRefresh(this.screen, () -> collapsedSetter.accept(!collapsed))));
         if (collapsed) {
-            Component summary = EditorSectionSummary.forSection(title, this.screen.session().state());
+            Component summary = group.summary(this.screen.session().state());
             if (!summary.getString().isBlank()) section.child(EditorSectionSummary.label(summary, Math.max(1, this.screen.editorContentWidthHint() - 40)));
         }
         return section;
@@ -363,7 +381,7 @@ public final class GeneralEditorPanel implements EditorPanel {
     }
 
     private FlowLayout buildDurabilitySection(ItemEditorState state, boolean supportsDurability, boolean supportsRepairCost, boolean compactLayout) {
-        FlowLayout durability = this.collapsibleSection(Group.DURABILITY.label(), state.uiGeneralDurabilityCollapsed,
+        FlowLayout durability = this.collapsibleSection(Group.DURABILITY, state.uiGeneralDurabilityCollapsed,
                 value -> state.uiGeneralDurabilityCollapsed = value);
         if (state.uiGeneralDurabilityCollapsed) {
             return durability;
@@ -372,14 +390,13 @@ public final class GeneralEditorPanel implements EditorPanel {
 
         FlowLayout row = compactLayout ? UiFactory.column() : UiFactory.row();
         if (supportsDurability) {
-            row.child(this.compactField(Field.DAMAGE.label(), PanelBindings.textBox(this.screen, "general.current_damage")
+            row.child(this.compactField(Field.DAMAGE.label(), PanelBindings.textBox(this.screen, Field.DAMAGE.descriptor.key())
                     .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(numericWidth)), DURABILITY_LABEL_WIDTH_CURRENT));
-            row.child(this.compactField(Field.MAX_DAMAGE.label(),
-                    PanelBindings.textBox(this.screen, "general.max_damage").horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(numericWidth)),
-                    DURABILITY_LABEL_WIDTH_MAX));
+            row.child(this.compactField(Field.MAX_DAMAGE.label(), PanelBindings.textBox(this.screen, Field.MAX_DAMAGE.descriptor.key())
+                    .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(numericWidth)), DURABILITY_LABEL_WIDTH_MAX));
         }
         if (supportsRepairCost) {
-            row.child(this.compactField(Field.REPAIR.label(), PanelBindings.textBox(this.screen, "general.repair_cost")
+            row.child(this.compactField(Field.REPAIR.label(), PanelBindings.textBox(this.screen, Field.REPAIR.descriptor.key())
                     .horizontalSizing(compactLayout ? Sizing.fill(100) : UiFactory.fixed(numericWidth)), DURABILITY_LABEL_WIDTH_REPAIR));
         }
         if (!compactLayout) {
@@ -395,13 +412,10 @@ public final class GeneralEditorPanel implements EditorPanel {
     }
 
     private FlowLayout buildAdventureSection(ItemEditorState state, boolean supportsCanBreak, boolean supportsCanPlaceOn, boolean compactLayout) {
-        FlowLayout adventure = this.collapsibleSection(Group.ADVENTURE.label(), state.uiGeneralAdventureCollapsed,
-                value -> state.uiGeneralAdventureCollapsed = value);
+        FlowLayout adventure = this.collapsibleSection(Group.ADVENTURE, state.uiGeneralAdventureCollapsed, value -> state.uiGeneralAdventureCollapsed = value);
         if (state.uiGeneralAdventureCollapsed) {
             return adventure;
         }
-        List<String> blockIds = BuiltInRegistries.BLOCK.keySet().stream().map(Identifier::toString).sorted().toList();
-
         if (supportsCanBreak) {
             adventure.child(this.buildAdventureListCard(AdventureField.BREAK, state.canBreakPredicates, state.canBreakAnyBlock,
                     value -> state.canBreakAnyBlock = value, state.canBreakShowInTooltip, value -> {
@@ -411,7 +425,7 @@ public final class GeneralEditorPanel implements EditorPanel {
                         } else {
                             state.hiddenTooltipComponents.add("minecraft:can_break");
                         }
-                    }, blockIds, state.canBreakCollapsed, value -> state.canBreakCollapsed = value, compactLayout));
+                    }, state.canBreakCollapsed, value -> state.canBreakCollapsed = value, compactLayout));
         }
         if (supportsCanPlaceOn) {
             adventure.child(this.buildAdventureListCard(AdventureField.PLACE, state.canPlaceOnPredicates, state.canPlaceOnAnyBlock,
@@ -422,20 +436,17 @@ public final class GeneralEditorPanel implements EditorPanel {
                         } else {
                             state.hiddenTooltipComponents.add("minecraft:can_place_on");
                         }
-                    }, blockIds, state.canPlaceOnCollapsed, value -> state.canPlaceOnCollapsed = value, compactLayout));
+                    }, state.canPlaceOnCollapsed, value -> state.canPlaceOnCollapsed = value, compactLayout));
         }
         return adventure;
     }
 
     private FlowLayout buildAdventureListCard(AdventureField list, List<CompoundTag> blockIds, boolean anyBlock, Consumer<Boolean> anyBlockUpdater,
-            boolean showInTooltip, Consumer<Boolean> tooltipUpdater, List<String> allBlocks, boolean collapsed, Consumer<Boolean> collapsedSetter,
-            boolean compactLayout) {
+            boolean showInTooltip, Consumer<Boolean> tooltipUpdater, boolean collapsed, Consumer<Boolean> collapsedSetter, boolean compactLayout) {
         FlowLayout card = UiFactory.subCard();
         card.id(list.descriptor.fullKey());
         Component title = list.label();
         int contentWidth = this.availableContentWidth();
-        Runnable openAddBlockPicker = () -> this.screen.openSearchablePickerDialog(ItemEditorText.str("general.adventure.picker_title"), allBlocks, id -> id,
-                selected -> PanelBindings.mutateRefresh(this.screen, () -> this.addUnique(blockIds, selected)));
         FlowLayout header = UiFactory.row();
         header.child(UiFactory.title(title).shadow(false).horizontalSizing(Sizing.expand(100)));
         header.child(UiFactory.muted(Component.literal("(" + blockIds.size() + ")"), ADVENTURE_COUNT_HINT_WIDTH));
@@ -452,7 +463,11 @@ public final class GeneralEditorPanel implements EditorPanel {
         FlowLayout controls = stackControls ? UiFactory.column() : UiFactory.row();
         controls.child(UiFactory.checkbox(AdventureField.TOOLTIP.label(), showInTooltip, PanelBindings.toggle(this.screen, tooltipUpdater)));
 
-        ButtonComponent addButton = UiFactory.button(AdventureField.ADD.label(), UiFactory.ButtonTextPreset.STANDARD, button -> openAddBlockPicker.run());
+        ButtonComponent addButton = UiFactory.button(AdventureField.ADD.label(), UiFactory.ButtonTextPreset.STANDARD, button -> {
+            List<String> allBlocks = BuiltInRegistries.BLOCK.keySet().stream().map(Identifier::toString).sorted().toList();
+            this.screen.openSearchablePickerDialog(ItemEditorText.str("general.adventure.picker_title"), allBlocks, id -> id,
+                    selected -> PanelBindings.mutateRefresh(this.screen, () -> this.addUnique(blockIds, selected)));
+        });
         addButton.horizontalSizing(stackControls ? Sizing.fill(100) : Sizing.expand(100));
         addButton.active(!anyBlock);
         controls.child(addButton);
@@ -545,19 +560,22 @@ public final class GeneralEditorPanel implements EditorPanel {
     }
 
     private FlowLayout buildVisualOverridesSection(ItemEditorState state) {
-        FlowLayout visual = this.collapsibleSection(Group.VISUAL.label(), state.uiGeneralVisualOverridesCollapsed,
+        FlowLayout visual = this.collapsibleSection(Group.VISUAL, state.uiGeneralVisualOverridesCollapsed,
                 value -> state.uiGeneralVisualOverridesCollapsed = value);
         if (state.uiGeneralVisualOverridesCollapsed) {
             return visual;
         }
-        visual.child(TriStateBooleanUi.field(Field.GLINT.label(), state.glintOverride, false, -1,
-                value -> PanelBindings.mutateRefresh(this.screen, () -> state.glintOverride = value)));
+        int buttonWidth = UiFactory.scaledPixels(76);
+        var glint = TriStateBooleanUi.field(Field.GLINT.label(), state.glintOverride, false, buttonWidth,
+                value -> PanelBindings.mutateRefresh(this.screen, () -> state.glintOverride = value));
+        var wrapping = TriStateBooleanUi.field(Field.SPLIT_TOOLTIP_LINES.label(), state.splitTooltipLines, false, buttonWidth,
+                value -> PanelBindings.mutateRefresh(this.screen, () -> state.splitTooltipLines = value));
+        visual.child(new CompactFieldLayout(List.of(glint, wrapping), UiFactory.scaledPixels(208)));
         return visual;
     }
 
     private FlowLayout buildItemModelSection(ItemEditorState state, boolean compactLayout) {
-        FlowLayout itemModel = this.collapsibleSection(Group.MODEL.label(), state.uiGeneralItemModelCollapsed,
-                value -> state.uiGeneralItemModelCollapsed = value);
+        FlowLayout itemModel = this.collapsibleSection(Group.MODEL, state.uiGeneralItemModelCollapsed, value -> state.uiGeneralItemModelCollapsed = value);
         if (state.uiGeneralItemModelCollapsed) {
             return itemModel;
         }
@@ -570,7 +588,7 @@ public final class GeneralEditorPanel implements EditorPanel {
         boolean stackPickButton = compactLayout || contentWidth < UiFactory.scaledPixels(ITEM_MODEL_STACK_PICK_THRESHOLD)
                 || contentWidth < (pickItemModelWidth + minIdInputWidth + idRowGap);
         FlowLayout itemModelIdInputRow = stackPickButton ? UiFactory.column() : UiFactory.row().gap(idRowGap);
-        TextBoxComponent itemModelIdInput = this.itemModelTextBox("general.item_model.id");
+        TextBoxComponent itemModelIdInput = this.itemModelTextBox(Field.MODEL_ID.descriptor.key());
         itemModelIdInput.setMaxLength(UNBOUNDED_TEXT_LIMIT);
         itemModelIdInput.horizontalSizing(stackPickButton ? Sizing.fill(100) : Sizing.expand(100));
         itemModelIdInputRow.child(itemModelIdInput);
@@ -586,17 +604,17 @@ public final class GeneralEditorPanel implements EditorPanel {
         boolean stackValueFields = compactLayout || contentWidth < UiFactory.scaledPixels(ITEM_MODEL_VALUE_ROW_STACK_THRESHOLD);
         FlowLayout customModelValues = stackValueFields ? UiFactory.column() : UiFactory.row();
         customModelValues.child(this.compactField(Field.MODEL_FLOAT.label(),
-                this.itemModelTextBox("general.item_model.float").horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
+                this.itemModelTextBox(Field.MODEL_FLOAT.descriptor.key()).horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
         customModelValues.child(this.compactField(Field.MODEL_STRING.label(),
-                this.itemModelTextBox("general.item_model.string").horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
+                this.itemModelTextBox(Field.MODEL_STRING.descriptor.key()).horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
         if (!stackValueFields) {
             this.distributeRowChildren(customModelValues);
         }
         itemModel.child(customModelValues);
-        itemModel.child(this.compactField(Field.MODEL_COLOR.label(), this.itemModelTextBox("general.item_model.color").horizontalSizing(Sizing.fill(100)),
-                ITEM_MODEL_VALUE_LABEL_WIDTH));
-        itemModel.child(this.compactField(Field.MODEL_FLAGS.label(), this.itemModelTextBox("general.item_model.flag_value").horizontalSizing(Sizing.fill(100)),
-                ITEM_MODEL_VALUE_LABEL_WIDTH));
+        itemModel.child(this.compactField(Field.MODEL_COLOR.label(),
+                this.itemModelTextBox(Field.MODEL_COLOR.descriptor.key()).horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
+        itemModel.child(this.compactField(Field.MODEL_FLAGS.label(),
+                this.itemModelTextBox(Field.MODEL_FLAGS.descriptor.key()).horizontalSizing(Sizing.fill(100)), ITEM_MODEL_VALUE_LABEL_WIDTH));
         return itemModel;
     }
 

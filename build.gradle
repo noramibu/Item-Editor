@@ -12,7 +12,16 @@ base {
 }
 
 repositories {
-	mavenLocal()
+	exclusiveContent {
+		forRepository {
+			ivy {
+				url = file('libs')
+				patternLayout { artifact '[artifact]-[revision].[ext]' }
+				metadataSources { artifact() }
+			}
+		}
+		filter { includeModule('io.wispforest', 'owo-lib') }
+	}
 	maven { url 'https://maven.wispforest.io' }
 	maven { url 'https://maven.shedaniel.me' }
 	maven { url 'https://jitpack.io' }
@@ -38,13 +47,26 @@ spotless {
 	}
 }
 
+def owoJar = files("libs/owo-lib-${project.owo_version}.jar")
+def owoLibraries = layout.buildDirectory.dir('owo-libraries')
+def extractOwoLibraries = tasks.register('extractOwoLibraries', Sync) {
+	from(zipTree(owoJar.singleFile)) {
+		include 'META-INF/jars/*.jar'
+	}
+	into owoLibraries
+}
+def owoCompileLibraries = files(fileTree(owoLibraries) { include '**/*.jar' }).builtBy(extractOwoLibraries)
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	include implementation("io.wispforest:owo-lib:${project.owo_version}")
-	annotationProcessor "io.wispforest:owo-lib:${project.owo_version}"
+	compileOnly owoCompileLibraries
+	testImplementation owoCompileLibraries
+	annotationProcessor owoJar
+	annotationProcessor owoCompileLibraries
 	compileOnly "me.shedaniel:RoughlyEnoughItems-api:${project.rei_version}"
 }
 

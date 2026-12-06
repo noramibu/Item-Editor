@@ -1,17 +1,11 @@
 package me.noramibu.itemeditor.ui.component.raw;
 
-import java.util.Arrays;
 import java.util.function.BooleanSupplier;
 
 public final class RawSearchEdits {
     private RawSearchEdits() {}
 
     public record Replacement(String text, int count, int nextOffset) {}
-
-    public static Replacement replaceRegex(String text, String query, int[] starts, int[] ends, String replacement, boolean matchCase, boolean dotAll,
-            BooleanSupplier cancelled) {
-        return replaceRegex(text, query, starts, ends, replacement, matchCase, dotAll, cancelled, 0, text.length());
-    }
 
     public static Replacement replaceRegex(String text, String query, int[] starts, int[] ends, String replacement, boolean matchCase, boolean dotAll,
             BooleanSupplier cancelled, int regionStart, int regionEnd) {
@@ -57,19 +51,7 @@ public final class RawSearchEdits {
         return new Replacement(result.append(text, cursor, text.length()).toString(), count, -1);
     }
 
-    public static int[] lineStarts(String text) {
-        int[] lines = new int[128];
-        int count = 1;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) != '\n') continue;
-            if (count == lines.length) lines = Arrays.copyOf(lines, count * 2);
-            lines[count++] = i + 1;
-        }
-        return Arrays.copyOf(lines, count);
-    }
-
-    public static int position(String text, int line, int column) {
-        int[] starts = lineStarts(text);
+    public static int position(String text, int[] starts, int line, int column) {
         if (line < 1 || line > starts.length || column < 1) return -1;
         int start = starts[line - 1];
         int end = line == starts.length ? text.length() : starts[line] - 1;

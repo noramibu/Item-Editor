@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataPanelContext;
+import net.minecraft.client.renderer.blockentity.AbstractSignRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.DyeColor;
 
@@ -46,7 +47,7 @@ public final class DyeColorSelectorSection {
     }
 
     public static Component optionLabel(DyeColor color) {
-        return Component.literal(optionText(color)).withColor(color.getTextColor());
+        return Component.literal(optionText(color)).withColor(AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(color));
     }
 
     public static String optionText(DyeColor color) {
@@ -69,7 +70,7 @@ public final class DyeColorSelectorSection {
             label.append(name.charAt(1));
         }
 
-        return Component.literal(label.toString()).withColor(color.getTextColor());
+        return Component.literal(label.toString()).withColor(AbstractSignRenderer.BRIGHT_TEXT_COLORS.pick(color));
     }
 
     public static DyeColor parse(String rawColor) {
@@ -89,7 +90,7 @@ public final class DyeColorSelectorSection {
                 ButtonComponent chip = UiFactory.button(shortLabel(color), UiFactory.ButtonTextPreset.COMPACT,
                         button -> context.mutateRefresh(() -> onSelected.accept(color)));
                 chip.horizontalSizing(Sizing.fixed(chipButtonWidth));
-                if (selected != null && selected == color) {
+                if (selected == color) {
                     chip.active(false);
                 }
                 chip.tooltip(List.of(optionLabel(color)));
@@ -104,7 +105,7 @@ public final class DyeColorSelectorSection {
         int minWidth = Math.max(CHIP_BUTTON_WIDTH_MIN, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MIN));
         int spacing = Math.max(1, UiFactory.scaleProfile().spacing());
         int available = Math.max(1, context.panelWidthHint() - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET));
-        int columns = Math.max(1, (available + spacing) / (minWidth + spacing));
+        int columns = (available + spacing) / (minWidth + spacing);
         return Math.clamp(columns, COLORS_PER_ROW_MIN, COLORS_PER_ROW_MAX);
     }
 
@@ -113,8 +114,7 @@ public final class DyeColorSelectorSection {
         int maxWidth = Math.max(minWidth, UiFactory.scaledPixels(CHIP_BUTTON_WIDTH_MAX));
         int spacing = Math.max(1, UiFactory.scaleProfile().spacing());
         int available = Math.max(minWidth, context.panelWidthHint() - UiFactory.scaledPixels(PALETTE_HORIZONTAL_BUDGET) - ((colorsPerRow - 1) * spacing));
-        int perChip = Math.max(minWidth, available / colorsPerRow);
-        return Math.clamp(perChip, minWidth, maxWidth);
+        return Math.clamp(available / colorsPerRow, minWidth, maxWidth);
     }
 
     public static String toTitleCase(String raw) {

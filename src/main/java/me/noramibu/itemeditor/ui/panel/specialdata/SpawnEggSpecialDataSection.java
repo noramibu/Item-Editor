@@ -27,6 +27,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.item.component.TypedEntityData;
 
 public final class SpawnEggSpecialDataSection {
     public static List<EditorSearchDialog.Target> searchTargets(SpecialDataPanelContext context) {
@@ -162,7 +163,7 @@ public final class SpawnEggSpecialDataSection {
 
         ItemStack stack = context.originalStack();
         if (stack.getItem() instanceof SpawnEggItem) {
-            return SpawnEggItem.getType(stack);
+            return TypedEntityData.getType(stack);
         }
         return null;
     }
@@ -395,8 +396,8 @@ public final class SpawnEggSpecialDataSection {
     }
 
     private static int resolveButtonWidth(SpecialDataPanelContext context, int buttonCount) {
-        int contentWidth = Math.max(1, context.panelWidthHint());
-        int preferred = Math.min(ACTION_BUTTON_WIDTH_MAX, (contentWidth - UiFactory.scaledPixels(ACTION_BUTTON_ROW_RESERVE)) / Math.max(1, buttonCount));
+        int contentWidth = context.panelWidthHint();
+        int preferred = Math.min(ACTION_BUTTON_WIDTH_MAX, (contentWidth - UiFactory.scaledPixels(ACTION_BUTTON_ROW_RESERVE)) / buttonCount);
         return Math.clamp(preferred, 1, contentWidth);
     }
 

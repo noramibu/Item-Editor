@@ -29,11 +29,11 @@
     "itemeditor.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.3",
-    "minecraft": "~26.3",
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.4",
     "java": ">=25",
     "fabric-api": "*",
-    "owo": ">=0.13.0"
+    "owo": ">=0.13.1"
   },
   "suggests": {
     "lumen_tooltips": ">=9"

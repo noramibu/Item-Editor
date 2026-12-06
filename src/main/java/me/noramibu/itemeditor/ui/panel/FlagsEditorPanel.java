@@ -16,6 +16,7 @@ import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
 import me.noramibu.itemeditor.ui.util.LayoutModeUtil;
+import me.noramibu.itemeditor.ui.util.TriStateBooleanUi;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
@@ -51,6 +52,8 @@ public final class FlagsEditorPanel implements EditorPanel {
         global.id("flags-global");
         global.child(UiFactory.checkbox(GlobalField.HIDE.label(), state.hideTooltip, PanelBindings.toggle(this.screen, value -> state.hideTooltip = value))
                 .horizontalSizing(Sizing.fill(100)));
+        global.child(TriStateBooleanUi.field(GlobalField.SPLIT_LINES.label(), state.splitTooltipLines, false, UiFactory.scaledPixels(76),
+                value -> PanelBindings.mutateRefresh(this.screen, () -> state.splitTooltipLines = value)));
         UiFactory.appendFillChild(root, global);
 
         FlowLayout common = UiFactory.section(HiddenField.TITLE.label(), Component.empty());
@@ -93,7 +96,7 @@ public final class FlagsEditorPanel implements EditorPanel {
             left.horizontalSizing(Sizing.expand(50));
             right.horizontalSizing(Sizing.expand(50));
 
-            int columnWidth = Math.max(1, Math.max(OPTION_COLUMN_WIDTH_MIN, (contentWidth - UiFactory.scaledPixels(OPTION_COLUMN_RESERVE)) / 2));
+            int columnWidth = Math.max(OPTION_COLUMN_WIDTH_MIN, (contentWidth - UiFactory.scaledPixels(OPTION_COLUMN_RESERVE)) / 2);
             int labelWidth = this.clampLabelWidth(columnWidth);
             for (int index = 0; index < OPTIONS.size(); index++) {
                 UIComponent checkbox = this.checkboxForOption(state, OPTIONS.get(index), labelWidth);
@@ -204,7 +207,7 @@ public final class FlagsEditorPanel implements EditorPanel {
     }
 
     private enum GlobalField implements PanelSearchDeclaration {
-        TITLE("flags.tooltip.title"), HIDE("flags.tooltip.hide_all");
+        TITLE("flags.tooltip.title"), HIDE("flags.tooltip.hide_all"), SPLIT_LINES("flags.tooltip.split_lines");
 
         private final String path;
 

@@ -47,8 +47,8 @@ public final class CommandSuggestions {
         int request = this.generation;
         this.status.accept(ItemEditorText.tr("raw_editor.loading"));
         try {
-            var parsed = connection.getCommands().parse(CommandTextTools.reader(this.text), connection.getSuggestionsProvider());
-            connection.getCommands().getCompletionSuggestions(parsed, this.caret).whenComplete((result, error) -> minecraft.execute(() -> {
+            var parsed = connection.commandSuggestions().parse(CommandTextTools.reader(this.text), connection.getSuggestionsProvider());
+            parsed.computeSuggestions(this.caret).whenComplete((result, error) -> minecraft.execute(() -> {
                 if (request != this.generation || !this.active.getAsBoolean() || this.cursorChanged()) return;
                 if (error != null) {
                     this.status.accept(ItemEditorText.tr("command_editor.unchecked"));

@@ -37,12 +37,13 @@ public final class ItemEditorSession {
     private final ItemStack originalStack;
     private final ItemEditorStateMapper stateMapper;
     private final ItemPreviewService previewService;
-    private final ItemApplyService applyService;
     private final List<Runnable> listeners = new ArrayList<>();
     private final ItemEditorState baselineState;
     private final ItemEditorSessionOrigin origin;
 
     private ItemEditorState state;
+    private ItemStack structuredBaseStack;
+    private ItemEditorState structuredBaselineState;
     private final ItemStack cleanPreviewStack;
     private ItemStack previewStack;
     private List<ValidationMessage> messages = List.of();
@@ -64,6 +65,10 @@ public final class ItemEditorSession {
                 RawEditorOptionsService.instance().load());
     }
 
+    public ItemEditorSession(Minecraft minecraft, ItemStack originalStack, ItemEditorSessionOrigin origin, RegistryAccess registries) {
+        this(minecraft, originalStack, origin, () -> registries, RawEditorOptionsService.instance().load());
+    }
+
     ItemEditorSession(Minecraft minecraft, ItemStack originalStack, ItemEditorSessionOrigin origin, Supplier<RegistryAccess> registries,
             RawEditorOptions options) {
         this.minecraft = minecraft;
@@ -72,8 +77,9 @@ public final class ItemEditorSession {
         this.origin = origin == null ? ItemEditorSessionOrigin.TRANSIENT : origin;
         this.stateMapper = new ItemEditorStateMapper();
         this.previewService = new ItemPreviewService();
-        this.applyService = new ItemApplyService();
         this.baselineState = this.stateMapper.map(this.originalStack, this.registryAccess());
+        this.structuredBaseStack = this.originalStack;
+        this.structuredBaselineState = this.baselineState;
         this.state = this.stateMapper.map(this.originalStack, this.registryAccess());
         this.applySavedRawEditorOptions(this.baselineState, options);
         this.applySavedRawEditorOptions(this.state, options);
@@ -168,11 +174,13 @@ public final class ItemEditorSession {
         this.rebuildPreview(null);
     }
 
-    public void rebuildRawPreview(String rawText, ItemStack parsedStack) {
+    public List<ValidationMessage> rebuildRawPreview(String rawText, ItemStack parsedStack) {
         if (!this.state.rawEditorEdited || rawText == null || parsedStack == null || !rawText.equals(this.state.rawEditorText)) {
-            return;
+            return null;
         }
-        this.rebuildPreview(new RawItemDataUtil.ParseResult(parsedStack.copy(), null, -1, -1));
+        boolean usesCachedPreview = this.cachedRawPreviewResult != null && rawText.equals(this.cachedRawPreviewInput);
+        List<ValidationMessage> previewMessages = this.rebuildPreview(new RawItemDataUtil.ParseResult(parsedStack.copy(), null, -1, -1));
+        return usesCachedPreview ? null : previewMessages;
     }
 
     public boolean prepareStructuredTransition() {
@@ -186,18 +194,19 @@ public final class ItemEditorSession {
             this.setTransientValidationMessages(result.messages());
             return false;
         }
-        this.syncStructuredStateFromRaw(parsed, rawText, this.state.rawEditorShowDefaults);
+        this.syncStructuredStateFromRaw(parsed.stack(), rawText, this.state.rawEditorShowDefaults);
+        this.structuredBaseStack = result.previewStack();
+        this.structuredBaselineState = this.stateMapper.map(this.structuredBaseStack, this.registryAccess());
         this.state.rawEditorEdited = false;
         this.invalidateRawPreparation(true);
         this.previewStack = result.previewStack();
         this.messages = List.copyOf(result.messages());
-        this.dirty = !ItemStack.isSameItemSameComponents(this.cleanPreviewStack, this.previewStack)
-                || this.cleanPreviewStack.getCount() != this.previewStack.getCount();
+        this.dirty = !ItemStack.matches(this.cleanPreviewStack, this.previewStack);
         this.notifyListeners();
         return true;
     }
 
-    private void rebuildPreview(RawItemDataUtil.ParseResult suppliedRawParse) {
+    private List<ValidationMessage> rebuildPreview(RawItemDataUtil.ParseResult suppliedRawParse) {
         boolean rawEdited = this.state.rawEditorEdited;
         String rawText = this.state.rawEditorText;
         boolean rawShowDefaults = this.state.rawEditorShowDefaults;
@@ -215,20 +224,21 @@ public final class ItemEditorSession {
             result = this.cachedRawResult(rawText, rawParse);
         } else {
             this.clearRawPreviewCache();
-            result = this.previewService.buildPreview(this.originalStack, this.state, this.baselineState, this.registryAccess());
+            result = this.previewService.buildPreview(this.structuredBaseStack, this.state, this.structuredBaselineState, this.registryAccess());
         }
         this.previewStack = result.previewStack();
-        this.messages = List.copyOf(result.messages());
+        List<ValidationMessage> previewMessages = List.copyOf(result.messages());
+        this.messages = previewMessages;
 
-        if (rawEdited) {
-            this.syncStructuredStateFromRaw(rawParse, rawText, rawShowDefaults);
-        } else {
+        if (!rawEdited) {
             this.invalidateRawPreparation(true);
+        } else if (rawParse.success()) {
+            this.syncStructuredStateFromRaw(rawParse.stack(), rawText, rawShowDefaults);
         }
 
-        this.dirty = !ItemStack.isSameItemSameComponents(this.cleanPreviewStack, this.previewStack)
-                || this.cleanPreviewStack.getCount() != this.previewStack.getCount();
+        this.dirty = !ItemStack.matches(this.cleanPreviewStack, this.previewStack);
         this.notifyListeners();
+        return previewMessages;
     }
 
     public void setTransientValidationMessages(List<ValidationMessage> messages) {
@@ -263,11 +273,12 @@ public final class ItemEditorSession {
     }
 
     static ItemStack restoredChange(ItemStack original, ItemStack current, String id) {
+        if (id.equals("itemeditor:item")) {
+            return current.transmuteCopy(original.getItem());
+        }
         ItemStack restored = current.copy();
         if (id.equals("itemeditor:count")) restored.setCount(original.getCount());
-        else if (id.equals("itemeditor:item")) {
-            restored = restored.transmuteCopy(original.getItem(), restored.getCount());
-        } else {
+        else {
             var type = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(Identifier.parse(id)).orElse(null);
             if (type != null) restoreComponent(original, restored, type);
         }
@@ -282,6 +293,8 @@ public final class ItemEditorSession {
 
     public void reset() {
         ItemEditorState previous = this.state;
+        this.structuredBaseStack = this.originalStack;
+        this.structuredBaselineState = this.baselineState;
         this.state = this.stateMapper.map(this.originalStack, this.registryAccess());
         this.state.rawEditorEdited = false;
         this.invalidateRawPreparation(true);
@@ -290,7 +303,6 @@ public final class ItemEditorSession {
         this.state.rawEditorWordWrap = previous.rawEditorWordWrap;
         this.state.rawEditorFontSizePercent = previous.rawEditorFontSizePercent;
         this.state.uiRawEditorOptionsExpanded = previous.uiRawEditorOptionsExpanded;
-        this.clearRawPreviewCache();
         this.rebuildPreview();
     }
 
@@ -304,7 +316,7 @@ public final class ItemEditorSession {
                 return ItemApplyService.ApplyResult.failure(message == null || message.isBlank() ? ItemEditorText.str("apply.verify.error") : message);
             }
         }
-        return this.applyService.apply(this.minecraft, this.previewStack);
+        return ItemApplyService.apply(this.minecraft, this.previewStack);
     }
 
     public void addListener(Runnable listener) {
@@ -324,8 +336,7 @@ public final class ItemEditorSession {
             return this.copyPreviewBuildResult(this.cachedRawPreviewResult);
         }
 
-        RawItemDataUtil.ParseResult parseResult = rawParse == null ? this.cachedRawParse(rawText) : rawParse;
-        ItemPreviewService.PreviewBuildResult built = this.previewService.buildRawPreviewFromParsed(this.originalStack, parseResult);
+        ItemPreviewService.PreviewBuildResult built = this.previewService.buildRawPreviewFromParsed(this.originalStack, rawParse);
         this.cachedRawPreviewInput = rawText;
         this.cachedRawPreviewResult = this.copyPreviewBuildResult(built);
         return built;
@@ -377,15 +388,8 @@ public final class ItemEditorSession {
         }
     }
 
-    private void syncStructuredStateFromRaw(RawItemDataUtil.ParseResult parsed, String rawText, boolean rawShowDefaults) {
-        if (parsed == null) {
-            parsed = this.cachedRawParse(rawText);
-        }
-        if (!parsed.success()) {
-            return;
-        }
-
-        ItemEditorState mapped = this.stateMapper.map(parsed.stack(), this.registryAccess());
+    private void syncStructuredStateFromRaw(ItemStack stack, String rawText, boolean rawShowDefaults) {
+        ItemEditorState mapped = this.stateMapper.map(stack, this.registryAccess());
         this.copyStateIntoExisting(this.state, mapped, true);
         this.invalidateRawPreparation(false);
         this.state.rawEditorEdited = true;
@@ -405,11 +409,8 @@ public final class ItemEditorSession {
     }
 
     private RawItemDataUtil.ParseResult copyParseResult(RawItemDataUtil.ParseResult source) {
-        if (source == null) {
-            return new RawItemDataUtil.ParseResult(null, "unknown", -1, -1);
-        }
-        ItemStack stackCopy = source.stack() == null ? null : source.stack().copy();
-        return new RawItemDataUtil.ParseResult(stackCopy, source.error(), source.line(), source.column());
+        ItemStack stack = source.stack();
+        return stack == null ? source : new RawItemDataUtil.ParseResult(stack.copy(), source.error(), source.line(), source.column());
     }
 
     private void copyStateIntoExisting(Object target, Object source, boolean root) {

@@ -7,6 +7,7 @@ import me.noramibu.itemeditor.editor.ItemEditorSessionOrigin;
 import me.noramibu.itemeditor.ui.component.UiFactory;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -40,11 +41,7 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, ImportedItemsData data) {
-        this(minecraft, returnScreen, data.items(), data.rows());
-    }
-
-    private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, List<ItemStack> importedItems, int rows) {
-        this(minecraft, returnScreen, importedItems, rows, new SimpleContainer(rows * COLUMNS), requireInventory());
+        this(minecraft, returnScreen, data.items(), data.rows(), new SimpleContainer(data.rows() * COLUMNS), requireInventory());
     }
 
     private ImportedItemsScreen(Minecraft minecraft, Screen returnScreen, List<ItemStack> importedItems, int rows, SimpleContainer container,
@@ -54,7 +51,6 @@ public final class ImportedItemsScreen extends ContainerScreen {
         this.returnScreen = returnScreen;
         this.importedItems = importedItems;
         this.pageSize = rows * COLUMNS;
-        this.page = 0;
         this.container = container;
         this.fillPage();
     }
@@ -75,14 +71,15 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     @Override
-    public void extractBackground(@NotNull GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractBackground(context, mouseX, mouseY, delta);
+    public void extractBackground(@NotNull GuiGraphicsExtractor context) {
+        super.extractBackground(context);
         context.text(this.font, ItemEditorText.tr("imported_items.page", this.page + 1, this.maxPage() + 1, this.importedItems.size()), this.leftPos + 8,
                 this.topPos + 6, 0xD5DEE8);
     }
 
     @Override
-    protected void slotClicked(@Nullable Slot slot, int slotId, int button, @NotNull ContainerInput input) {
+    protected void slotClicked(@Nullable SlotWidget widget, int slotId, int button, @NotNull ContainerInput input) {
+        Slot slot = widget == null ? null : widget.slot();
         if (button == 0 && slot != null && slotId >= 0 && slotId < this.pageSize && slot.hasItem()) {
             this.openEditor(slot.getItem());
         }
@@ -91,7 +88,8 @@ public final class ImportedItemsScreen extends ContainerScreen {
     @Override
     public boolean keyPressed(@NotNull KeyEvent input) {
         if (input.key() == InputConstants.KEY_I) {
-            Slot hovered = this.hoveredSlot;
+            var hoveredWidget = this.getHoveredSlot();
+            Slot hovered = hoveredWidget == null ? null : hoveredWidget.slot();
             int slotId = hovered == null ? -1 : this.menu.slots.indexOf(hovered);
             if (slotId >= 0 && slotId < this.pageSize && hovered.hasItem()) {
                 this.openEditor(hovered.getItem());
@@ -107,12 +105,15 @@ public final class ImportedItemsScreen extends ContainerScreen {
     }
 
     private void openEditor(ItemStack stack) {
-        this.minecraft.setScreenAndShow(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack.copy(), ItemEditorSessionOrigin.IMPORTED)));
+        this.minecraft.setScreenAndShow(new ItemEditorScreen(new ItemEditorSession(this.minecraft, stack, ItemEditorSessionOrigin.IMPORTED)));
     }
 
     private void changePage(int delta) {
-        this.page = Math.clamp(this.page + delta, 0, this.maxPage());
-        this.fillPage();
+        int targetPage = Math.clamp(this.page + delta, 0, this.maxPage());
+        if (targetPage != this.page) {
+            this.page = targetPage;
+            this.fillPage();
+        }
     }
 
     private void fillPage() {

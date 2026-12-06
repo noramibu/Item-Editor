@@ -1,8 +1,9 @@
 package me.noramibu.itemeditor.service;
 
-import java.util.LinkedHashSet;
+import it.unimi.dsi.fastutil.objects.ReferenceLinkedOpenHashSet;
 import me.noramibu.itemeditor.editor.ValidationMessage;
 import me.noramibu.itemeditor.util.ItemEditorText;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -12,14 +13,16 @@ final class FlagsPreviewApplier extends AbstractPreviewApplierSupport implements
 
     @Override
     public void apply(ItemPreviewApplyContext context) {
-        if (context.state().hideTooltip == context.baselineState().hideTooltip
-                && context.state().hiddenTooltipComponents.equals(context.baselineState().hiddenTooltipComponents)) {
+        var state = context.state();
+        var baseline = context.baselineState();
+        if (state.splitTooltipLines.equals(baseline.splitTooltipLines) && state.hideTooltip == baseline.hideTooltip
+                && state.hiddenTooltipComponents.equals(baseline.hiddenTooltipComponents)) {
             this.restoreOriginalComponent(context.originalStack(), context.previewStack(), DataComponents.TOOLTIP_DISPLAY);
             return;
         }
 
-        TooltipDisplay tooltipDisplay = new TooltipDisplay(context.state().hideTooltip, new LinkedHashSet<>());
-        for (String hiddenId : context.state().hiddenTooltipComponents) {
+        var hiddenComponents = new ReferenceLinkedOpenHashSet<DataComponentType<?>>();
+        for (String hiddenId : state.hiddenTooltipComponents) {
             Identifier identifier = Identifier.tryParse(hiddenId);
             if (identifier == null) {
                 context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.hidden_component_id", hiddenId)));
@@ -31,13 +34,12 @@ final class FlagsPreviewApplier extends AbstractPreviewApplierSupport implements
                 context.messages().add(ValidationMessage.error(ItemEditorText.str("preview.validation.hidden_component_unknown", hiddenId)));
                 continue;
             }
-            tooltipDisplay = tooltipDisplay.withHidden(componentType, true);
+            hiddenComponents.add(componentType);
         }
-
-        if (TooltipDisplay.DEFAULT.equals(tooltipDisplay)) {
-            this.clearToPrototype(context.previewStack(), DataComponents.TOOLTIP_DISPLAY);
-        } else {
-            context.previewStack().set(DataComponents.TOOLTIP_DISPLAY, tooltipDisplay);
-        }
+        var prototype = context.previewStack().getPrototype().getOrDefault(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT);
+        boolean unset = state.splitTooltipLines.isBlank();
+        boolean splitLines = unset ? prototype.splitLines() : Boolean.parseBoolean(state.splitTooltipLines);
+        TooltipDisplay tooltipDisplay = new TooltipDisplay(splitLines, state.hideTooltip, hiddenComponents);
+        this.setOrClearComponent(context.previewStack(), DataComponents.TOOLTIP_DISPLAY, tooltipDisplay, unset && tooltipDisplay.equals(prototype));
     }
 }

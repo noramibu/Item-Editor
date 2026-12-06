@@ -1,7 +1,6 @@
 package me.noramibu.itemeditor.ui.component;
 
 import io.wispforest.owo.ui.component.LabelComponent;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
@@ -12,16 +11,6 @@ import net.minecraft.network.chat.Component;
 public final class TextStylingController {
 
     private TextStylingController() {}
-
-    public static AtomicInteger initialColor(RichTextAreaComponent editor, int fallbackColor) {
-        Integer color = editor.document().insertionStyleAt(0).color();
-        return new AtomicInteger(color == null ? fallbackColor : color);
-    }
-
-    public static AtomicInteger initialShadowColor(RichTextAreaComponent editor, int fallbackColor) {
-        Integer color = editor.document().insertionStyleAt(0).shadowColor();
-        return new AtomicInteger(color == null ? fallbackColor : color);
-    }
 
     public static void bindValidatedDocument(RichTextAreaComponent editor, LabelComponent validationLabel, Function<RichTextDocument, String> validator,
             Consumer<RichTextDocument> onAccepted) {

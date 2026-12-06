@@ -1,6 +1,8 @@
 package me.noramibu.itemeditor.ui.screen;
 
+import com.google.common.base.Suppliers;
 import com.mojang.blaze3d.platform.InputConstants;
+import io.wispforest.owo.ui.component.LabelComponent;
 import io.wispforest.owo.ui.component.TextBoxComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.UIComponent.FocusSource;
@@ -13,7 +15,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -25,6 +26,7 @@ import me.noramibu.itemeditor.editor.ItemEditorSessionOrigin;
 import me.noramibu.itemeditor.service.PostApplyVerificationService;
 import me.noramibu.itemeditor.storage.StorageServices;
 import me.noramibu.itemeditor.ui.component.ConfirmationDialog;
+import me.noramibu.itemeditor.ui.component.DispenseActionDialog;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.ItemSelectionDialog;
 import me.noramibu.itemeditor.ui.component.LoreImageArtDialog;
@@ -41,6 +43,8 @@ import me.noramibu.itemeditor.util.RawItemDataUtil;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.dispenser.DispenseBehavior;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -64,7 +68,9 @@ final class ItemEditorDialogController {
 
     private final ItemEditorScreen screen;
     private Runnable dialogConfirmShortcut;
+    private DispenseDialogView dispenseDialogView;
     private boolean editorSearchOpen;
+    private boolean imageArtDialogOpen;
     private TextBoxComponent editorSearchFocus;
     private RawTextSearchDialog rawSearch;
     private RawStringEditorDialog rawStringEditor;
@@ -73,6 +79,8 @@ final class ItemEditorDialogController {
     private String rawSearchQuery = "";
     private TextBoxComponent editorSearchInput;
     private RawItemDataDialog.Feedback rawDialogFeedback;
+
+    record DispenseDialogView(Supplier<FlowLayout> layout, Runnable cancel) {}
 
     ItemEditorDialogController(ItemEditorScreen screen) {
         this.screen = screen;
@@ -201,9 +209,12 @@ final class ItemEditorDialogController {
             return;
         }
 
-        ItemStack preview = this.session().previewStack();
-        String originalRaw = RawItemDataUtil.serialize(this.session().originalStack(), this.session().registryAccess());
-        String currentRaw = this.currentRawForDialog(this.session());
+        ItemEditorSession session = this.session();
+        RegistryAccess access = session.registryAccess();
+        ItemStack preview = session.previewStack();
+        String originalRaw = RawItemDataUtil.serialize(session.originalStack(), access);
+        String draft = this.rawDraft(session);
+        String currentRaw = draft == null ? RawItemDataUtil.serialize(preview, access) : draft;
         String body = this.screen.applyModeText();
         if (!body.isBlank()) {
             body += "\n";
@@ -212,9 +223,10 @@ final class ItemEditorDialogController {
         String titleKey = this.session().hasStorageOrigin()
                 ? "dialog.apply.place_inventory_title"
                 : this.session().origin() instanceof ItemEditorSessionOrigin.External ? "screen.title" : "dialog.apply.title";
+        Runnable apply = () -> this.performApply(preview);
         this.showDialog(RawItemDataDialog.createConfirmation(this.screen.isNestedEditor() ? this.screen.getTitle().getString() : ItemEditorText.str(titleKey),
-                body, this.buildRawDiffLines(originalRaw, currentRaw), this.screen.applyActionLabel(), () -> this.performApply(preview.copy()),
-                ItemEditorText.tr("common.cancel"), this::clearDialog), () -> this.performApply(preview.copy()));
+                body, this.buildRawDiffLines(originalRaw, currentRaw), this.screen.applyActionLabel(), apply, ItemEditorText.tr("common.cancel"),
+                this::clearDialog), apply);
     }
 
     void requestSaveStorage() {
@@ -265,7 +277,8 @@ final class ItemEditorDialogController {
         }
         if (this.rawStringEditor != null) return this.rawStringEditor.handle(input);
         if (input.key() == InputConstants.KEY_ESCAPE) {
-            this.clearDialog();
+            if (this.dispenseDialogView != null) this.dispenseDialogView.cancel().run();
+            else this.clearDialog();
             return true;
         }
         if (this.editorSearchOpen) {
@@ -313,74 +326,66 @@ final class ItemEditorDialogController {
 
     void openLoreImageArtDialog(BiConsumer<List<Component>, Boolean> onApply) {
         var dialog = LoreImageArtDialog.create((lines, append) -> this.clearThen(() -> onApply.accept(lines, append)), this::clearDialog);
-        this.showDialog(dialog.build(), dialog::apply);
+        this.showImageArtDialog(dialog);
     }
 
     void openTextDisplayImageArtDialog(int backgroundColor, BiConsumer<List<Component>, Boolean> onApply) {
         var dialog = LoreImageArtDialog.createTextDisplay(backgroundColor, (lines, append) -> this.clearThen(() -> onApply.accept(lines, append)),
                 this::clearDialog);
+        this.showImageArtDialog(dialog);
+    }
+
+    private void showImageArtDialog(LoreImageArtDialog dialog) {
         this.showDialog(dialog.build(), dialog::apply);
+        this.imageArtDialogOpen = true;
+    }
+
+    void closeImageArtDialog() {
+        if (this.imageArtDialogOpen) this.clearDialog();
     }
 
     void openRawItemDataDialog(String title, boolean previewData) {
         ItemEditorSession session = this.session();
+        RegistryAccess access = session.registryAccess();
         ItemStack originalStack = session.originalStack();
-        String originalRaw = RawItemDataUtil.serialize(originalStack, session.registryAccess());
-        String currentRaw = this.currentRawForDialog(session);
-        String rawData = previewData ? currentRaw : originalRaw;
-        String jsonData = previewData ? this.currentJsonForDialog(session, currentRaw) : RawItemDataUtil.serializeJson(originalStack, session.registryAccess());
+        String originalRaw = RawItemDataUtil.serialize(originalStack, access);
+        String draft = previewData ? this.rawDraft(session) : null;
+        boolean useDraft = draft != null;
+        ItemStack snapshot = previewData && !useDraft ? session.previewStack() : originalStack;
+        String rawData = previewData ? (useDraft ? draft : RawItemDataUtil.serialize(snapshot, access)) : originalRaw;
+        Supplier<ItemStack> exportStack = Suppliers.memoize(() -> this.stackForExport(snapshot, draft, access));
         String exportPrefix = previewData ? EXPORT_PREFIX_CURRENT_ITEM : EXPORT_PREFIX_ORIGINAL_ITEM;
-        List<RawItemDataDialog.Line> lines = previewData ? this.buildRawDiffLines(originalRaw, currentRaw) : this.toNeutralRawLines(rawData);
+        List<RawItemDataDialog.Line> lines = previewData ? this.buildRawDiffLines(originalRaw, rawData) : this.toNeutralRawLines(rawData);
         String body = previewData ? ItemEditorText.str("dialog.raw_data.diff_help") : "";
         RawItemDataDialog.Feedback feedback = new RawItemDataDialog.Feedback();
-        FlowLayout dialog = RawItemDataDialog
-                .create(title, body, lines, feedback, status -> this.copyRawData(rawData, status),
-                        status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_NBT, rawData, status),
-                        status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_JSON, jsonData, status),
-                        status -> this.copyCommand(() -> RawItemDataUtil
-                                .serializeGiveCommand(this.commandStackForDialog(session, previewData, originalStack, currentRaw), session.registryAccess()),
-                                "dialog.raw_data.copy_give_success", status),
-                        status -> this.copyCommand(() -> RawItemDataUtil
-                                .serializeItemCommand(this.commandStackForDialog(session, previewData, originalStack, currentRaw), session.registryAccess()),
-                                "dialog.raw_data.copy_item_success", status),
-                        this::clearDialog);
+        FlowLayout dialog = RawItemDataDialog.create(title, body, lines, feedback, status -> this.copyRawData(rawData, status),
+                status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_NBT, () -> rawData, status),
+                status -> this.exportRawData(exportPrefix, EXPORT_EXTENSION_JSON, () -> RawItemDataUtil.serializeJson(exportStack.get(), access), status),
+                status -> this.copyCommand(() -> RawItemDataUtil.serializeGiveCommand(exportStack.get(), access), "dialog.raw_data.copy_give_success", status),
+                status -> this.copyCommand(() -> RawItemDataUtil.serializeItemCommand(exportStack.get(), access), "dialog.raw_data.copy_item_success", status),
+                this::clearDialog);
         this.showDialog(dialog);
         this.rawDialogFeedback = feedback;
     }
 
-    private String currentRawForDialog(ItemEditorSession session) {
-        if (session.state().rawEditorEdited) {
-            String raw = session.state().rawEditorText;
-            if (raw != null && !raw.isBlank()) {
-                return raw;
-            }
-        }
-        return RawItemDataUtil.serialize(session.previewStack(), session.registryAccess());
+    private String rawDraft(ItemEditorSession session) {
+        String draft = session.state().rawEditorText;
+        return session.state().rawEditorEdited && draft != null && !draft.isBlank() ? draft : null;
     }
 
-    private String currentJsonForDialog(ItemEditorSession session, String currentRaw) {
-        if (session.state().rawEditorEdited) {
-            RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(currentRaw, session.registryAccess());
-            if (parsed.success()) {
-                return RawItemDataUtil.serializeJson(parsed.stack(), session.registryAccess());
-            }
-            return currentRaw;
-        }
-        return RawItemDataUtil.serializeJson(session.previewStack(), session.registryAccess());
-    }
-
-    private ItemStack commandStackForDialog(ItemEditorSession session, boolean previewData, ItemStack originalStack, String currentRaw) {
-        if (!previewData) {
-            return originalStack.copy();
-        }
-        if (session.state().rawEditorEdited) {
-            RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(currentRaw, session.registryAccess());
+    private ItemStack stackForExport(ItemStack snapshot, String draft, RegistryAccess access) {
+        ItemStack stack = snapshot;
+        if (draft != null) {
+            RawItemDataUtil.ParseResult parsed = RawItemDataUtil.parse(draft, access);
             if (!parsed.success()) {
                 throw new IllegalArgumentException(parsed.error() == null ? ItemEditorText.str("raw.unknown_error") : parsed.error());
             }
-            return parsed.stack().copy();
+            stack = parsed.stack();
         }
-        return session.previewStack().copy();
+        if (stack.isEmpty()) {
+            throw new IllegalArgumentException(ItemEditorText.str("raw.empty"));
+        }
+        return stack;
     }
 
     private List<RawItemDataDialog.Line> toNeutralRawLines(String rawData) {
@@ -401,15 +406,17 @@ final class ItemEditorDialogController {
         int i = 0;
         int j = 0;
         while (i < n && j < m) {
-            if (this.sameRawDiffLine(original[i], current[j])) {
+            String originalLine = this.normalizedRawDiffLine(original[i]);
+            String currentLine = this.normalizedRawDiffLine(current[j]);
+            if (originalLine.equals(currentLine)) {
                 lines.add(new RawItemDataDialog.Line(DIFF_LINE_UNCHANGED_PREFIX + current[j], RAW_DIFF_BG_UNCHANGED));
                 i++;
                 j++;
                 continue;
             }
 
-            int nextOriginal = this.findMatchingRawLine(original, i + 1, current[j]);
-            int nextCurrent = this.findMatchingRawLine(current, j + 1, original[i]);
+            int nextOriginal = this.findMatchingRawLine(original, i + 1, currentLine);
+            int nextCurrent = this.findMatchingRawLine(current, j + 1, originalLine);
             if (nextOriginal >= 0 && (nextCurrent < 0 || nextOriginal - i <= nextCurrent - j)) {
                 while (i < nextOriginal) {
                     lines.add(new RawItemDataDialog.Line(DIFF_LINE_REMOVED_PREFIX + original[i], RAW_DIFF_BG_REMOVED));
@@ -441,33 +448,28 @@ final class ItemEditorDialogController {
         return lines;
     }
 
-    private int findMatchingRawLine(String[] lines, int start, String target) {
+    private int findMatchingRawLine(String[] lines, int start, String normalizedTarget) {
         int end = Math.min(lines.length, start + RAW_DIFF_LOOKAHEAD);
         for (int index = start; index < end; index++) {
-            if (this.sameRawDiffLine(lines[index], target)) {
+            if (this.normalizedRawDiffLine(lines[index]).equals(normalizedTarget)) {
                 return index;
             }
         }
         return -1;
     }
 
-    private boolean sameRawDiffLine(String original, String current) {
-        return Objects.equals(this.normalizedRawDiffLine(original), this.normalizedRawDiffLine(current));
-    }
-
     private String normalizedRawDiffLine(String line) {
-        String value = line == null ? "" : line;
-        int end = value.length();
-        while (end > 0 && Character.isWhitespace(value.charAt(end - 1))) {
+        int end = line.length();
+        while (end > 0 && Character.isWhitespace(line.charAt(end - 1))) {
             end--;
         }
-        if (end > 0 && value.charAt(end - 1) == ',') {
-            value = value.substring(0, end - 1) + value.substring(end);
+        if (end > 0 && line.charAt(end - 1) == ',') {
+            return (line.substring(0, end - 1) + line.substring(end)).trim();
         }
-        return value.trim();
+        return line.trim();
     }
 
-    private void exportRawData(String baseName, String extension, String content, RawItemDataDialog.Feedback feedback) {
+    private void exportRawData(String baseName, String extension, Supplier<String> contentSupplier, RawItemDataDialog.Feedback feedback) {
         Minecraft minecraft = this.minecraft();
         if (minecraft == null) {
             feedback.error(ItemEditorText.str("dialog.raw_data.export_failed", ItemEditorText.str("raw.unknown_error")));
@@ -475,6 +477,7 @@ final class ItemEditorDialogController {
         }
 
         try {
+            String content = contentSupplier.get();
             Path exportDir = minecraft.gameDirectory.toPath().resolve(EXPORT_DIRECTORY);
             Files.createDirectories(exportDir);
 
@@ -488,46 +491,36 @@ final class ItemEditorDialogController {
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.GREEN);
             this.sendSystemMessage(minecraft, ItemEditorText.str("dialog.raw_data.export_success", file.toString()), ChatFormatting.GREEN);
         } catch (IOException | RuntimeException exception) {
-            this.sendSystemMessage(minecraft, ItemEditorText.str("dialog.raw_data.export_failed", this.errorMessage(exception)), ChatFormatting.RED);
             String statusMessage = ItemEditorText.str("dialog.raw_data.export_failed", this.errorMessage(exception));
+            this.sendSystemMessage(minecraft, statusMessage, ChatFormatting.RED);
             feedback.error(statusMessage);
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.RED);
         }
     }
 
     private void copyRawData(String rawData, RawItemDataDialog.Feedback feedback) {
-        Minecraft minecraft = this.minecraft();
-        if (minecraft == null) {
-            feedback.error(ItemEditorText.str("dialog.raw_data.copy_failed", ItemEditorText.str("raw.unknown_error")));
-            return;
-        }
-
-        try {
-            minecraft.keyboardHandler.setClipboard(rawData == null ? "" : rawData);
-            String statusMessage = ItemEditorText.str("dialog.raw_data.copy_success");
-            feedback.success(statusMessage);
-            this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.GREEN);
-        } catch (RuntimeException exception) {
-            String statusMessage = ItemEditorText.str("dialog.raw_data.copy_failed", this.errorMessage(exception));
-            feedback.error(statusMessage);
-            this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.RED);
-            this.sendSystemMessage(minecraft, statusMessage, ChatFormatting.RED);
-        }
+        this.copyToClipboard(() -> rawData == null ? "" : rawData, "dialog.raw_data.copy_success", feedback);
     }
 
     private void copyCommand(Supplier<String> commandSupplier, String successKey, RawItemDataDialog.Feedback feedback) {
-        Minecraft minecraft = this.minecraft();
-        if (minecraft == null) {
-            feedback.error(ItemEditorText.str("dialog.raw_data.copy_failed", ItemEditorText.str("raw.unknown_error")));
-            return;
-        }
-
-        try {
+        this.copyToClipboard(() -> {
             String command = commandSupplier.get();
             if (command == null || command.isBlank()) {
                 throw new IllegalArgumentException(ItemEditorText.str("raw.empty"));
             }
-            minecraft.keyboardHandler.setClipboard(command);
+            return command;
+        }, successKey, feedback);
+    }
+
+    private void copyToClipboard(Supplier<String> contentSupplier, String successKey, RawItemDataDialog.Feedback feedback) {
+        Minecraft minecraft = this.minecraft();
+        if (minecraft == null) {
+            feedback.error(ItemEditorText.str("dialog.raw_data.copy_failed", ItemEditorText.str("raw.unknown_error")));
+            return;
+        }
+
+        try {
+            minecraft.keyboardHandler.setClipboard(contentSupplier.get());
             String statusMessage = ItemEditorText.str(successKey);
             feedback.success(statusMessage);
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.GREEN);
@@ -543,11 +536,7 @@ final class ItemEditorDialogController {
         if (value == null || value.isBlank()) {
             return DEFAULT_EXPORT_BASENAME;
         }
-        String sanitized = INVALID_EXPORT_NAME_CHARS.matcher(value).replaceAll("-");
-        if (sanitized.isBlank()) {
-            return DEFAULT_EXPORT_BASENAME;
-        }
-        return sanitized;
+        return INVALID_EXPORT_NAME_CHARS.matcher(value).replaceAll("-");
     }
 
     private String errorMessage(Throwable exception) {
@@ -569,7 +558,7 @@ final class ItemEditorDialogController {
         minecraft.player.sendOverlayMessage(Component.literal(message).withStyle(color));
     }
 
-    void openSearchablePickerDialog(String title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect) {
+    void openSearchablePickerDialog(LabelComponent title, String body, List<String> values, Function<String, String> labelMapper, Consumer<String> onSelect) {
         this.showDialog(SearchablePickerDialog.create(title, body, values, labelMapper, value -> this.clearThen(() -> {
             onSelect.accept(value);
             if (this.screen.isDialogClosed()) {
@@ -587,9 +576,24 @@ final class ItemEditorDialogController {
         this.editorSearchInput = this.editorSearchFocus;
     }
 
+    void openDispenseActions(List<DispenseBehavior> actions, boolean missing, Consumer<List<DispenseBehavior>> onSave) {
+        new DispenseActionDialog(this.session().registryAccess(), actions, missing,
+                (layout, cancel) -> this.restoreDispenseDialog(new DispenseDialogView(layout, cancel)), value -> this.clearThen(() -> onSave.accept(value)),
+                this::clearDialog).open();
+    }
+
+    DispenseDialogView dispenseDialogView() {
+        return this.dispenseDialogView;
+    }
+
+    void restoreDispenseDialog(DispenseDialogView view) {
+        if (view == null) return;
+        this.showDialog(view.layout().get());
+        this.dispenseDialogView = view;
+    }
+
     void openPlayerUuidPicker(String title, Map<String, String> players, Consumer<String> onSelect) {
-        this.showDialog(SearchablePickerDialog.create(title, "", new ArrayList<>(players.keySet()), uuid -> players.get(uuid) + " | " + uuid,
-                uuid -> this.clearThen(() -> onSelect.accept(uuid)), this::clearDialog, players));
+        this.showDialog(SearchablePickerDialog.createPlayerPicker(title, players, uuid -> this.clearThen(() -> onSelect.accept(uuid)), this::clearDialog));
     }
 
     private void showDialog(String title, String body, String confirmText, Runnable onConfirm, String cancelText, Runnable onCancel) {
@@ -645,11 +649,10 @@ final class ItemEditorDialogController {
         }
 
         if (verificationSlot >= 0) {
-            PostApplyVerificationService.schedule(minecraft, expectedPreview, verificationSlot, verification -> {
-                if (minecraft.player == null || verification.matchesExpected() || verification.message().isBlank()) {
-                    return;
+            PostApplyVerificationService.scheduleWarning(expectedPreview, verificationSlot, warning -> {
+                if (minecraft.player != null) {
+                    minecraft.player.sendSystemMessage(Component.literal(ItemEditorText.prefixedMessage(warning)).withStyle(ChatFormatting.YELLOW));
                 }
-                minecraft.player.sendSystemMessage(Component.literal(ItemEditorText.prefixedMessage(verification.message())).withStyle(ChatFormatting.YELLOW));
             });
         }
 
@@ -690,12 +693,14 @@ final class ItemEditorDialogController {
         this.showInfoDialog(ItemEditorText.str("dialog.apply_blocked.title"), message);
     }
 
-    private void clearDialog() {
+    void clearDialog() {
+        this.imageArtDialogOpen = false;
         this.rawStringEditor = null;
         this.editorSearchOpen = false;
         this.editorSearchInput = null;
         this.editorSearchFocus = null;
         this.dialogConfirmShortcut = null;
+        this.dispenseDialogView = null;
         this.rawDialogFeedback = null;
         this.screen.clearDialog();
     }

@@ -11,13 +11,19 @@ import io.wispforest.owo.ui.core.Insets;
 import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.Surface;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 import javax.imageio.ImageIO;
+import me.noramibu.itemeditor.util.AsyncDispatchUtil;
 import me.noramibu.itemeditor.util.ImageArtGenerationService;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.LoreImageArtUtil;
@@ -28,6 +34,7 @@ import me.noramibu.itemeditor.util.NativeFileDialog;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public final class LoreImageArtDialog {
@@ -40,7 +47,9 @@ public final class LoreImageArtDialog {
     private final Runnable onClose;
     private final String keyPrefix;
     private final Minecraft minecraft = Minecraft.getInstance();
-    private final ImageArtGenerationService generation = new ImageArtGenerationService(minecraft);
+    private final Screen owner = minecraft.gui.screen();
+    private final ImageArtGenerationService generation = new ImageArtGenerationService(minecraft, this::isOpen);
+    private final AtomicLong fileVersion = new AtomicLong();
     private final FlowLayout options = UiFactory.column();
     private final FlowLayout preview = UiFactory.column().gap(0);
     private final FlowLayout previewArea = UiFactory.column();
@@ -66,6 +75,7 @@ public final class LoreImageArtDialog {
     private ButtonComponent appendButton;
     private ButtonComponent applyButton;
     private LoreImageArtUtil.Generator generator;
+    private boolean choosingFile;
     private boolean closed;
     private LoreImageArtUtil.Result result;
 
@@ -89,6 +99,7 @@ public final class LoreImageArtDialog {
         int dialogHeight = DialogUiUtil.dialogHeight(Integer.MAX_VALUE, DIALOG_MIN_HEIGHT);
         FlowLayout overlay = DialogUiUtil.overlay(() -> {
             closed = true;
+            fileVersion.incrementAndGet();
             generation.close();
         });
         FlowLayout dialog = DialogUiUtil.dialogCard(dialogWidth, dialogHeight, DIALOG_GAP);
@@ -166,11 +177,7 @@ public final class LoreImageArtDialog {
     }
 
     private void rebuildOptions() {
-        if (settings == null) {
-            rebuildOptionControls();
-        } else {
-            settings.preserveScroll(this::rebuildOptionControls);
-        }
+        settings.preserveScroll(this::rebuildOptionControls);
     }
 
     private void rebuildOptionControls() {
@@ -292,42 +299,63 @@ public final class LoreImageArtDialog {
     }
 
     private void openFile() {
-        NativeFileDialog.open(ItemEditorText.str(targetKey("file_title")), minecraft.gameDirectory.toPath(),
-                ItemEditorText.str("display.lore.image_art.file_filter"), "png;jpg;jpeg").thenAcceptAsync(path -> {
-                    if (path == null) return;
-                    String pathText = path.toString();
-                    try {
-                        BufferedImage loaded = ImageIO.read(path.toFile());
-                        setImage(pathText, loaded);
-                    } catch (Exception failure) {
-                        showError(failure.getMessage());
-                    }
-                }, minecraft).exceptionally(failure -> {
-                    minecraft.execute(() -> showError(failure.getMessage()));
-                    return null;
-                });
+        if (!isOpen() || choosingFile) return;
+        long request = fileVersion.incrementAndGet();
+        choosingFile = true;
+        generation.cancel();
+        applyButton.active(false);
+        chooseFile().thenApplyAsync(path -> request == fileVersion.get() ? loadImage(path) : null).whenComplete(
+                (image, failure) -> AsyncDispatchUtil.dispatchIfLatest(fileVersion, request, this::isOpen, () -> finishFileSelection(image, failure)));
     }
 
-    private void setImage(String path, BufferedImage loaded) {
-        if (closed) return;
-        if (loaded == null) {
+    private CompletableFuture<Path> chooseFile() {
+        try {
+            return NativeFileDialog.open(ItemEditorText.str(targetKey("file_title")), minecraft.gameDirectory.toPath(),
+                    ItemEditorText.str("display.lore.image_art.file_filter"), "png;jpg;jpeg");
+        } catch (RuntimeException | LinkageError failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
+    private static SelectedImage loadImage(Path path) {
+        if (path == null) return null;
+        try {
+            return new SelectedImage(path.getFileName().toString(), ImageIO.read(path.toFile()));
+        } catch (IOException failure) {
+            throw new CompletionException(failure);
+        }
+    }
+
+    private void finishFileSelection(SelectedImage selected, Throwable failure) {
+        choosingFile = false;
+        if (failure != null) {
+            Throwable cause = AsyncDispatchUtil.unwrapCompletion(failure);
+            if (!(cause instanceof CancellationException)) {
+                showError(cause.getMessage());
+                return;
+            }
+        }
+        if (selected == null) {
+            regenerate();
+            return;
+        }
+        if (selected.image() == null) {
             showError(ItemEditorText.str("display.lore.image_art.invalid"));
             return;
         }
-        generator = new LoreImageArtUtil.Generator(loaded);
-        fileLabel.text(Component.literal(Path.of(path).getFileName().toString()));
+        generator = new LoreImageArtUtil.Generator(selected.image());
+        fileLabel.text(Component.literal(selected.name()));
         regenerate();
     }
 
     private void regenerate() {
-        if (closed || generator == null || applyButton == null) return;
+        if (!isOpen() || choosingFile || generator == null) return;
         applyButton.active(false);
         int width;
         try {
             width = Integer.parseInt(widthText.trim());
         } catch (NumberFormatException ignored) {
             generation.cancel();
-            applyButton.active(false);
             showError(ItemEditorText.str("display.lore.image_art.invalid_width"));
             return;
         }
@@ -363,13 +391,17 @@ public final class LoreImageArtDialog {
     }
 
     private void showError(String message) {
-        if (closed) return;
+        if (!isOpen()) return;
         setStatus(Component.literal(message == null || message.isBlank() ? ItemEditorText.str("raw.unknown_error") : message));
-        if (applyButton != null) applyButton.active(false);
+        applyButton.active(false);
     }
 
     public void apply() {
-        if (result != null && applyButton != null && applyButton.active()) onApply.accept(result.lines(), append);
+        if (isOpen() && result != null && applyButton.active()) onApply.accept(result.lines(), append);
+    }
+
+    private boolean isOpen() {
+        return !closed && minecraft.gui.screen() == owner;
     }
 
     private String targetKey(String suffix) {
@@ -377,9 +409,10 @@ public final class LoreImageArtDialog {
     }
 
     private void setStatus(Component text) {
-        if (settings == null) status.text(text);
-        else settings.preserveScroll(() -> status.text(text));
+        settings.preserveScroll(() -> status.text(text));
     }
+
+    private record SelectedImage(String name, BufferedImage image) {}
 
     private static final class SettingsScroll extends InputSafeScrollContainer<FlowLayout> {
         private SettingsScroll(FlowLayout content) {

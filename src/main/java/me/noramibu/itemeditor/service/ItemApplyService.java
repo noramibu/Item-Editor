@@ -8,7 +8,9 @@ import org.jetbrains.annotations.Nullable;
 
 public final class ItemApplyService {
 
-    public ApplyResult apply(Minecraft minecraft, ItemStack stack) {
+    private ItemApplyService() {}
+
+    public static ApplyResult apply(Minecraft minecraft, ItemStack stack) {
         return minecraft.player == null
                 ? ApplyResult.failure(ItemEditorText.str("apply.no_player"))
                 : applyToSlot(minecraft, minecraft.player.getInventory().getSelectedSlot(), stack, null);
@@ -27,10 +29,9 @@ public final class ItemApplyService {
         if (expected != null && !ItemStack.matches(previous, expected)) {
             return ApplyResult.failure(ItemEditorText.str("apply.verify.error"));
         }
-        ItemStack copy = stack.copy();
-
-        inventory.setItem(slot, copy.copy());
-        if (ClientInventorySyncService.syncSlot(minecraft, slot, copy)) {
+        ItemStack replacement = stack.copy();
+        inventory.setItem(slot, replacement);
+        if (ClientInventorySyncService.syncSlot(minecraft, slot, replacement)) {
             return ApplyResult.success(ItemEditorText.str(minecraft.getSingleplayerServer() == null ? "apply.creative_success" : "apply.singleplayer_success"));
         }
         inventory.setItem(slot, previous);

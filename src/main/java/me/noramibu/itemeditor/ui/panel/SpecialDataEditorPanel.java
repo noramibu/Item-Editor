@@ -2,12 +2,10 @@ package me.noramibu.itemeditor.ui.panel;
 
 import io.wispforest.owo.ui.container.FlowLayout;
 import io.wispforest.owo.ui.core.UIComponent;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
-import java.util.function.Predicate;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.UiFactory;
+import me.noramibu.itemeditor.ui.panel.SectionedEditorPanel.Section;
 import me.noramibu.itemeditor.ui.panel.specialdata.ArmorStandSpecialDataSection;
 import me.noramibu.itemeditor.ui.panel.specialdata.BannerSpecialDataSection;
 import me.noramibu.itemeditor.ui.panel.specialdata.BucketCreatureSpecialDataSection;
@@ -28,12 +26,8 @@ import me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataPanelContext;
 import me.noramibu.itemeditor.ui.panel.specialdata.StewSpecialDataSection;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
 import me.noramibu.itemeditor.util.ItemEditorText;
-import net.minecraft.world.item.ItemStack;
 
 public final class SpecialDataEditorPanel implements EditorPanel {
-    private record Section(Predicate<ItemStack> supports, Function<SpecialDataPanelContext, UIComponent> build,
-            Function<SpecialDataPanelContext, List<EditorSearchDialog.Target>> search) {}
-
     private static final List<Section> SECTIONS = List.of(
             new Section(MachineSpecialDataSection::supports, MachineSpecialDataSection::build, MachineSpecialDataSection::searchTargets),
             new Section(PotionSpecialDataSection::supports, PotionSpecialDataSection::build, PotionSpecialDataSection::searchTargets),
@@ -64,22 +58,14 @@ public final class SpecialDataEditorPanel implements EditorPanel {
 
     @Override
     public List<EditorSearchDialog.Target> searchTargets() {
-        var result = new ArrayList<EditorSearchDialog.Target>();
-        for (Section section : SECTIONS) {
-            if (section.supports().test(context.originalStack())) {
-                result.addAll(section.search().apply(context));
-            }
-        }
-        return result;
+        return SectionedEditorPanel.searchTargets(SECTIONS, context);
     }
 
     @Override
     public UIComponent build() {
         FlowLayout root = UiFactory.column();
-        for (Section section : SECTIONS) {
-            if (section.supports().test(context.originalStack())) {
-                root.child(section.build().apply(context));
-            }
+        for (Section section : SectionedEditorPanel.visibleSections(SECTIONS, context.originalStack())) {
+            root.child(section.build().apply(context));
         }
         if (root.children().isEmpty()) {
             root.child(UiFactory.muted(ItemEditorText.tr("special.empty"), context.panelWidthHint()));

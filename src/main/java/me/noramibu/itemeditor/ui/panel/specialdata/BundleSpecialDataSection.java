@@ -111,17 +111,17 @@ public final class BundleSpecialDataSection {
         int index = 0;
         for (ItemStackTemplate template : contents.items()) {
             ItemStack stack = template.create();
-            if (stack.isEmpty() || stack.is(Items.AIR)) {
+            if (stack.isEmpty()) {
                 continue;
             }
-            special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(index, stack.copyWithCount(Math.max(1, template.count()))));
+            special.bundleEntries.add(ItemEditorState.ContainerEntryDraft.fromSlot(index, stack));
             index++;
         }
         special.selectedBundleIndex = special.bundleEntries.isEmpty() ? -1 : 0;
     }
 
     private static int maxBundlePage(ItemEditorState.SpecialData special) {
-        return Math.max(0, special.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE);
+        return special.bundleEntries.size() / ContainerEntryDraftUtil.BUNDLE_PAGE_SIZE;
     }
 
     private static String formatPercent(double value) {

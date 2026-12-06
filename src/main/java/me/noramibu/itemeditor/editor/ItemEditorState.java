@@ -16,6 +16,7 @@ import me.noramibu.itemeditor.util.TextComponentUtil;
 import me.noramibu.itemeditor.util.ValidationUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.dispenser.DispenseBehavior;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -31,6 +32,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.block.entity.BannerPattern;
@@ -61,6 +63,7 @@ public final class ItemEditorState {
     public boolean canPlaceOnAnyBlock;
     public boolean canPlaceOnShowInTooltip = true;
     public boolean canPlaceOnCollapsed = true;
+    public String splitTooltipLines = "";
     public boolean hideTooltip;
     public final Set<String> hiddenTooltipComponents = new LinkedHashSet<>();
     public final List<LoreLineDraft> loreLines = new ArrayList<>();
@@ -241,6 +244,9 @@ public final class ItemEditorState {
         public String mobVisibilityEntityTypes = "";
         public String mobVisibilityFactor = "";
         public String blockTransformerId = "";
+        public String dispenseBehaviorPreset = "";
+        public Holder<List<DispenseBehavior>> dispenseBehaviorOverride;
+        public TypedEntityData<EntityType<?>> vehicleEntityDataOverride;
         public String potteryPatternId = "";
         public String cushionColor = "";
         public String interactAnimationType = "";
@@ -250,7 +256,6 @@ public final class ItemEditorState {
         public boolean uiItemBehaviorCollapsed = true;
         public boolean uiMobVisibilityCollapsed = true;
         public final List<ContainerEntryDraft> containerEntries = new ArrayList<>();
-        public int selectedContainerSlot = -1;
         public final List<ContainerEntryDraft> bundleEntries = new ArrayList<>();
         public int selectedBundleIndex = -1;
         public int bundleEditorPage;
@@ -532,6 +537,22 @@ public final class ItemEditorState {
         public String fireworkFlightDuration = "1";
         public final List<FireworkExplosionDraft> rocketExplosions = new ArrayList<>();
         public final FireworkExplosionDraft starExplosion = new FireworkExplosionDraft();
+
+        public void loadContainerContents(ItemContainerContents contents) {
+            this.containerEntries.clear();
+            if (contents == null) {
+                return;
+            }
+
+            var stacks = contents.itemCopies().iterator();
+            for (int slot = 0; stacks.hasNext(); slot++) {
+                ItemStack stack = stacks.next();
+                if (stack.isEmpty()) {
+                    continue;
+                }
+                this.containerEntries.add(ContainerEntryDraft.fromSnapshot(slot, stack));
+            }
+        }
     }
 
     public static final class SpawnerPotentialDraft {
@@ -559,39 +580,10 @@ public final class ItemEditorState {
         public CompoundTag originalDataTag = new CompoundTag();
 
         public void copyFrom(SpawnerSpawnDataDraft source) {
-            this.entity.entityId = source.entity.entityId;
-            this.entity.entityTagEdits.clear();
-            this.entity.entityTagEdits.putAll(source.entity.entityTagEdits);
-            this.entity.uiExpandedTagGroups.clear();
-            this.entity.uiExpandedTagGroups.addAll(source.entity.uiExpandedTagGroups);
-            this.entity.noAi = source.entity.noAi;
-            this.entity.silent = source.entity.silent;
-            this.entity.noGravity = source.entity.noGravity;
-            this.entity.glowing = source.entity.glowing;
-            this.entity.invulnerable = source.entity.invulnerable;
-            this.entity.persistenceRequired = source.entity.persistenceRequired;
-            this.entity.customNameVisible = source.entity.customNameVisible;
-            this.entity.customName = source.entity.customName;
-            this.entity.health = source.entity.health;
-            this.entity.itemEntityStack = source.entity.itemEntityStack == null ? ItemStack.EMPTY : source.entity.itemEntityStack.copy();
-            this.entity.itemEntityCount = source.entity.itemEntityCount;
-            this.entity.itemEntityAge = source.entity.itemEntityAge;
-            this.entity.itemEntityPickupDelay = source.entity.itemEntityPickupDelay;
-            this.entity.itemEntityOwner = source.entity.itemEntityOwner;
-            this.entity.itemEntityThrower = source.entity.itemEntityThrower;
-            this.entity.displayValues.clear();
-            this.entity.displayValues.putAll(source.entity.displayValues);
-            this.entity.displayItemStack = source.entity.displayItemStack == null ? ItemStack.EMPTY : source.entity.displayItemStack.copy();
-            this.entity.uiDisplayTransformCollapsed = source.entity.uiDisplayTransformCollapsed;
-            this.entity.uiDisplayRenderingCollapsed = source.entity.uiDisplayRenderingCollapsed;
-            this.entity.attributes.clear();
-            source.entity.attributes.forEach(attribute -> this.entity.attributes.add(attribute.copy()));
-            this.entity.uiAttributesCollapsed = source.entity.uiAttributesCollapsed;
-            this.entity.effects.clear();
-            source.entity.effects.forEach(effect -> this.entity.effects.add(effect.copy()));
-            this.entity.uiEffectsCollapsed = source.entity.uiEffectsCollapsed;
-            this.entity.equipment.copyFrom(source.entity.equipment);
-            this.entity.originalEntityTag = source.entity.originalEntityTag.copy();
+            if (source == this) {
+                return;
+            }
+            this.entity.copyFrom(source.entity);
             this.blockLightMin = source.blockLightMin;
             this.blockLightMax = source.blockLightMax;
             this.skyLightMin = source.skyLightMin;
@@ -619,16 +611,71 @@ public final class ItemEditorState {
         public String itemEntityThrower = "";
         public final Map<String, String> displayValues = new LinkedHashMap<>();
         public ItemStack displayItemStack = ItemStack.EMPTY;
-        public boolean uiDisplayTransformCollapsed = true;
-        public boolean uiDisplayRenderingCollapsed = true;
         public final List<EntityAttributeDraft> attributes = new ArrayList<>();
-        public boolean uiAttributesCollapsed = true;
         public final List<PotionEffectDraft> effects = new ArrayList<>();
-        public boolean uiEffectsCollapsed = true;
         public final EntityEquipmentDraft equipment = new EntityEquipmentDraft();
         public CompoundTag originalEntityTag = new CompoundTag();
         public final Map<String, String> entityTagEdits = new LinkedHashMap<>();
-        public final Set<String> uiExpandedTagGroups = new HashSet<>();
+        public final EntitySpawnUiState ui = new EntitySpawnUiState();
+
+        public void copyFrom(EntitySpawnDraft source) {
+            if (source == this) {
+                return;
+            }
+            this.copyDataFrom(source);
+            this.ui.copyFrom(source.ui);
+            this.equipment.uiCollapsed = source.equipment.uiCollapsed;
+        }
+
+        public void copyDataFrom(EntitySpawnDraft source) {
+            if (source == this) {
+                return;
+            }
+            this.entityId = source.entityId;
+            this.entityTagEdits.clear();
+            this.entityTagEdits.putAll(source.entityTagEdits);
+            this.noAi = source.noAi;
+            this.silent = source.silent;
+            this.noGravity = source.noGravity;
+            this.glowing = source.glowing;
+            this.invulnerable = source.invulnerable;
+            this.persistenceRequired = source.persistenceRequired;
+            this.customNameVisible = source.customNameVisible;
+            this.customName = source.customName;
+            this.health = source.health;
+            this.itemEntityStack = source.itemEntityStack == null ? ItemStack.EMPTY : source.itemEntityStack.copy();
+            this.itemEntityCount = source.itemEntityCount;
+            this.itemEntityAge = source.itemEntityAge;
+            this.itemEntityPickupDelay = source.itemEntityPickupDelay;
+            this.itemEntityOwner = source.itemEntityOwner;
+            this.itemEntityThrower = source.itemEntityThrower;
+            this.displayValues.clear();
+            this.displayValues.putAll(source.displayValues);
+            this.displayItemStack = source.displayItemStack == null ? ItemStack.EMPTY : source.displayItemStack.copy();
+            this.attributes.clear();
+            source.attributes.forEach(attribute -> this.attributes.add(attribute.copy()));
+            this.effects.clear();
+            source.effects.forEach(effect -> this.effects.add(effect.copy()));
+            this.equipment.copyDataFrom(source.equipment);
+            this.originalEntityTag = source.originalEntityTag.copy();
+        }
+    }
+
+    public static final class EntitySpawnUiState {
+        public final Set<String> expandedTagGroups = new HashSet<>();
+        public boolean displayTransformCollapsed = true;
+        public boolean displayRenderingCollapsed = true;
+        public boolean attributesCollapsed = true;
+        public boolean effectsCollapsed = true;
+
+        private void copyFrom(EntitySpawnUiState source) {
+            this.expandedTagGroups.clear();
+            this.expandedTagGroups.addAll(source.expandedTagGroups);
+            this.displayTransformCollapsed = source.displayTransformCollapsed;
+            this.displayRenderingCollapsed = source.displayRenderingCollapsed;
+            this.attributesCollapsed = source.attributesCollapsed;
+            this.effectsCollapsed = source.effectsCollapsed;
+        }
     }
 
     public static final class EntityAttributeDraft {
@@ -699,32 +746,30 @@ public final class ItemEditorState {
             this.editedSlots.clear();
         }
 
-        public void copyFrom(EntityEquipmentDraft source) {
+        private void copyDataFrom(EntityEquipmentDraft source) {
             this.reset();
             source.stacks.forEach((slot, stack) -> this.stacks.put(slot, stack.copy()));
             this.dropChances.putAll(source.dropChances);
             this.editedSlots.addAll(source.editedSlots);
-            this.uiCollapsed = source.uiCollapsed;
         }
     }
 
     public static final class ArmorStandPoseDraft {
-        public final RotationDraft head = new RotationDraft("0", "0", "0");
-        public final RotationDraft body = new RotationDraft("0", "0", "0");
-        public final RotationDraft leftArm = new RotationDraft("-10", "0", "-10");
-        public final RotationDraft rightArm = new RotationDraft("-15", "0", "10");
-        public final RotationDraft leftLeg = new RotationDraft("-1", "0", "-1");
-        public final RotationDraft rightLeg = new RotationDraft("1", "0", "1");
+        public final RotationDraft head = new RotationDraft("0", "0");
+        public final RotationDraft body = new RotationDraft("0", "0");
+        public final RotationDraft leftArm = new RotationDraft("-10", "-10");
+        public final RotationDraft rightArm = new RotationDraft("-15", "10");
+        public final RotationDraft leftLeg = new RotationDraft("-1", "-1");
+        public final RotationDraft rightLeg = new RotationDraft("1", "1");
     }
 
     public static final class RotationDraft {
         public String x;
-        public String y;
+        public String y = "0";
         public String z;
 
-        public RotationDraft(String x, String y, String z) {
+        private RotationDraft(String x, String z) {
             this.x = x;
-            this.y = y;
             this.z = z;
         }
     }
@@ -740,11 +785,15 @@ public final class ItemEditorState {
         }
 
         public static ContainerEntryDraft fromSlot(int slotIndex, ItemStack stack) {
+            return fromSnapshot(slotIndex, stack.copy());
+        }
+
+        private static ContainerEntryDraft fromSnapshot(int slotIndex, ItemStack snapshot) {
             ContainerEntryDraft draft = new ContainerEntryDraft();
             draft.slot = Integer.toString(slotIndex);
-            draft.itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-            draft.count = Integer.toString(stack.getCount());
-            draft.templateStack = stack.copy();
+            draft.itemId = BuiltInRegistries.ITEM.getKey(snapshot.getItem()).toString();
+            draft.count = Integer.toString(snapshot.getCount());
+            draft.templateStack = snapshot;
             return draft;
         }
     }
@@ -794,8 +843,13 @@ public final class ItemEditorState {
         public boolean uiCollapsed = true;
 
         public PotionEffectDraft copy() {
+            PotionEffectDraft copy = this.copyValues();
+            copy.original = this.original == null ? null : this.original.copyValues();
+            return copy;
+        }
+
+        private PotionEffectDraft copyValues() {
             PotionEffectDraft copy = new PotionEffectDraft();
-            copy.original = this.original;
             copy.originalVisible = this.originalVisible;
             copy.originalShowIcon = this.originalShowIcon;
             copy.effectId = this.effectId;

@@ -6,6 +6,7 @@ import static me.noramibu.itemeditor.ui.panel.specialdata.AdvancedItemSpecialDat
 import static me.noramibu.itemeditor.ui.panel.specialdata.SpecialDataFieldFactory.compactTriStateBooleanPicker;
 
 import io.wispforest.owo.ui.container.FlowLayout;
+import io.wispforest.owo.ui.core.Sizing;
 import io.wispforest.owo.ui.core.UIComponent;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import me.noramibu.itemeditor.ui.component.CompactFieldLayout.Width;
 import me.noramibu.itemeditor.ui.component.EditorSearchDialog;
 import me.noramibu.itemeditor.ui.component.PickerFieldFactory;
 import me.noramibu.itemeditor.ui.component.UiFactory;
+import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EquipmentSlot;
 
@@ -75,13 +77,13 @@ public final class EquippableSpecialDataSection {
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SOUND.key(), sounds, idWidth));
         card.child(context.boundIdField(Control.COMPONENT_TWEAKS_EQUIPPABLE_SHEARING_SOUND.key(), sounds, idWidth));
         card.child(PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.label(), special.equippableAssetId,
-                value -> special.equippableAssetId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(), "",
-                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId), id -> id,
+                value -> special.equippableAssetId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_ASSET_ID.text(),
+                AdvancedItemSpecialDataSection.withCurrentId(context.equipmentAssetIds(), special.equippableAssetId),
                 id -> context.mutateRefresh(() -> special.equippableAssetId = id)));
         card.child(
                 PickerFieldFactory.searchableTextField(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.label(), special.equippableCameraOverlayId,
-                        value -> special.equippableCameraOverlayId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(), "",
-                        AdvancedItemSpecialDataSection.withCurrentId(context.cameraOverlayIds(), special.equippableCameraOverlayId), id -> id,
+                        value -> special.equippableCameraOverlayId = value, pickerWidth, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAMERA_OVERLAY.text(),
+                        AdvancedItemSpecialDataSection.withCurrentId(context.cameraOverlayIds(), special.equippableCameraOverlayId),
                         id -> context.mutateRefresh(() -> special.equippableCameraOverlayId = id)));
 
         UIComponent dispensable = equippableTriStateBooleanPicker(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_DISPENSABLE, special.equippableDispensable,
@@ -95,6 +97,7 @@ public final class EquippableSpecialDataSection {
         UIComponent canBeSheared = equippableCheckbox(context, Control.COMPONENT_TWEAKS_EQUIPPABLE_CAN_BE_SHEARED, special.equippableCanBeSheared,
                 value -> special.equippableCanBeSheared = value);
         card.child(denseEquipmentRow(dispensable, swappable, damageOnHurt));
+        card.child(UiFactory.muted(ItemEditorText.tr("special.behavior.dispense_equippable_hint")).horizontalSizing(Sizing.fill(100)));
         card.child(compactCheckboxRow(equipOnInteract, canBeSheared));
         return card;
     }
