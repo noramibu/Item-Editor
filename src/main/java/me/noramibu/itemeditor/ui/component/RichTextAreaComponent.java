@@ -22,6 +22,7 @@ import java.util.function.UnaryOperator;
 import me.noramibu.itemeditor.editor.text.RichTextDocument;
 import me.noramibu.itemeditor.editor.text.RichTextLayoutUtil;
 import me.noramibu.itemeditor.editor.text.RichTextStyle;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.TextComponentUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -1218,9 +1219,10 @@ public final class RichTextAreaComponent extends TextAreaComponent implements Gr
         }
 
         RichTextDocument selectionDocument = this.document.slice(selection.start(), selection.end());
-        richClipboardPlain = selectionDocument.plainText();
+        String plainText = selectionDocument.plainText();
+        if (!ClipboardUtil.tryCopy(plainText)) return true;
+        richClipboardPlain = plainText;
         richClipboardMarkup = this.bookMode ? TextComponentUtil.serializeBookDocument(selectionDocument) : selectionDocument.toMarkup();
-        Minecraft.getInstance().keyboardHandler.setClipboard(richClipboardPlain);
 
         if (!cutSelection) {
             return true;

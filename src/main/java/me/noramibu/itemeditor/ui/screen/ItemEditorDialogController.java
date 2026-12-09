@@ -37,6 +37,7 @@ import me.noramibu.itemeditor.ui.component.RichTextTokenDialog;
 import me.noramibu.itemeditor.ui.component.SearchablePickerDialog;
 import me.noramibu.itemeditor.ui.component.UnifiedColorPickerDialog;
 import me.noramibu.itemeditor.ui.component.raw.RawEmbeddedString;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import net.minecraft.ChatFormatting;
@@ -514,7 +515,9 @@ final class ItemEditorDialogController {
         }
 
         try {
-            minecraft.keyboardHandler.setClipboard(contentSupplier.get());
+            if (!ClipboardUtil.tryCopy(contentSupplier.get())) {
+                throw new IllegalStateException(ItemEditorText.str("raw.unknown_error"));
+            }
             String statusMessage = ItemEditorText.str(successKey);
             feedback.success(statusMessage);
             this.sendOverlayMessage(minecraft, statusMessage, ChatFormatting.GREEN);

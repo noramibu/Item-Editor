@@ -10,6 +10,7 @@ import me.noramibu.itemeditor.storage.StorageServices;
 import me.noramibu.itemeditor.storage.model.SavedIndexItemEntry;
 import me.noramibu.itemeditor.ui.util.MenuBackgroundSurface;
 import me.noramibu.itemeditor.ui.util.UiColors;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.nbt.CompoundTag;
@@ -53,8 +54,9 @@ public final class UnavailableStoredItemScreen extends BaseOwoScreen<StackLayout
             StorageServices.savedItems().retryUnavailableItems();
             this.onClose();
         }, () -> this.minecraft.setScreenAndShow(new RawStoredItemScreen(this.owner, this.itemId, this.dataVersion, this.original, this.error)), () -> {
-            this.minecraft.keyboardHandler.setClipboard(this.original.toString());
-            status.text(ItemEditorText.tr("dialog.raw_data.copy_success"));
+            status.text(ClipboardUtil.tryCopy(this.original.toString())
+                    ? ItemEditorText.tr("dialog.raw_data.copy_success")
+                    : ItemEditorText.tr("dialog.raw_data.copy_failed", ItemEditorText.str("raw.unknown_error")));
         }, () -> StorageServices.savedItems().exportRawItemAsync(this.itemId).whenComplete((path, failure) -> this.minecraft.execute(() -> {
             Throwable cause = unwrapCompletion(failure);
             status.text(cause == null

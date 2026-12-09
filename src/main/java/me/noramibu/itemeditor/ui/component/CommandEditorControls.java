@@ -4,8 +4,8 @@ import io.wispforest.owo.ui.component.ButtonComponent;
 import io.wispforest.owo.ui.container.FlowLayout;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.ui.component.raw.CommandTextTools;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 public final class CommandEditorControls {
@@ -23,7 +23,7 @@ public final class CommandEditorControls {
 
     public static ButtonComponent copyOriginalButton(Supplier<String> source) {
         ButtonComponent copy = UiFactory.button(ItemEditorText.tr("raw_editor.string.copy_original"), UiFactory.ButtonTextPreset.COMPACT,
-                button -> Minecraft.getInstance().keyboardHandler.setClipboard(CommandTextTools.singleLine(source.get())));
+                button -> ClipboardUtil.tryCopy(CommandTextTools.singleLine(source.get())));
         copy.tooltip(UiFactory.tooltipLines(ItemEditorText.tr("raw_editor.string.copy_original_hint"), 260));
         return copy;
     }

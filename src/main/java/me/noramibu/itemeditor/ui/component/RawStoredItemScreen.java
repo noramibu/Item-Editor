@@ -20,6 +20,7 @@ import me.noramibu.itemeditor.storage.RawEditorOptionsService;
 import me.noramibu.itemeditor.storage.StorageServices;
 import me.noramibu.itemeditor.ui.util.MenuBackgroundSurface;
 import me.noramibu.itemeditor.ui.util.UiColors;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -78,9 +79,8 @@ public final class RawStoredItemScreen extends BaseOwoScreen<StackLayout> {
         this.shell.sizing(Sizing.fill(100));
         this.shell.padding(Insets.of(6));
         this.shell.child(UiFactory.title(this.title));
-        this.shell.child(
-                UiFactory.actionButtonRow(this.action("raw_editor.find.title", () -> this.openFinder(0)), this.action("dialog.apply.raw.format", this::format),
-                        this.action("common.copy", () -> this.minecraft.keyboardHandler.setClipboard(this.editor.getValue()))));
+        this.shell.child(UiFactory.actionButtonRow(this.action("raw_editor.find.title", () -> this.openFinder(0)),
+                this.action("dialog.apply.raw.format", this::format), this.action("common.copy", () -> ClipboardUtil.tryCopy(this.editor.getValue()))));
         this.shell.child(this.editor);
         this.status = UiFactory.message(ItemEditorText.tr("storage.unavailable"), UiColors.DANGER).maxWidth(Math.max(1, this.width - 24));
         this.status.tooltip(UiFactory.tooltipLines(Component.literal(this.error), 320));

@@ -14,6 +14,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import me.noramibu.itemeditor.ui.component.raw.CommandTextTools;
 import me.noramibu.itemeditor.ui.component.raw.RawEmbeddedString;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -87,7 +88,7 @@ public final class RawStringEditorDialog {
         ButtonComponent cancel = UiFactory.negativeButton(ItemEditorText.tr(this.pages.size() > 1 ? "raw_editor.string.back" : "common.cancel"),
                 UiFactory.ButtonTextPreset.COMPACT, button -> this.requestClose());
         ButtonComponent copy = UiFactory.button(ItemEditorText.tr("common.copy"), UiFactory.ButtonTextPreset.COMPACT,
-                button -> Minecraft.getInstance().keyboardHandler.setClipboard(this.visible.getValue()));
+                button -> ClipboardUtil.tryCopy(this.visible.getValue()));
         copy.tooltip(List.of(ItemEditorText.tr(page.editing ? "raw_editor.string.copy_edit" : "raw_editor.string.copy_view")));
         ButtonComponent copyOriginal = page.editing ? null : CommandEditorControls.copyOriginalButton(page.editor::getValue);
         ButtonComponent save = UiFactory.positiveButton(ItemEditorText.tr("raw_editor.string.apply"), UiFactory.ButtonTextPreset.COMPACT,

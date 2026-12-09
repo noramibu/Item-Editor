@@ -30,6 +30,7 @@ import me.noramibu.itemeditor.ui.component.raw.RawSyntaxHighlighter;
 import me.noramibu.itemeditor.ui.component.raw.RawTextDocument;
 import me.noramibu.itemeditor.ui.component.raw.RawTextSearchMatcher;
 import me.noramibu.itemeditor.ui.screen.ItemEditorScreen;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -1043,8 +1044,7 @@ public final class RawTextAreaComponent extends BaseUIComponent implements Greed
     private void copySelectionToClipboard(boolean cut) {
         if (!this.hasSelection()) return;
         this.syncSelectionToDocument();
-        Minecraft.getInstance().keyboardHandler.setClipboard(this.document.selectedText());
-        if (cut) {
+        if (ClipboardUtil.tryCopy(this.document.selectedText()) && cut) {
             this.applyDocumentEdit(this.document.replaceSelection("", this.scrollAmount));
         }
     }

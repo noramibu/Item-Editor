@@ -38,6 +38,7 @@ import me.noramibu.itemeditor.ui.util.ScrollStateUtil;
 import me.noramibu.itemeditor.ui.util.UiColors;
 import me.noramibu.itemeditor.util.ItemEditorText;
 import me.noramibu.itemeditor.util.AsyncDispatchUtil;
+import me.noramibu.itemeditor.util.ClipboardUtil;
 import me.noramibu.itemeditor.util.RawItemDataUtil;
 import me.noramibu.itemeditor.util.TextColorPresets;
 import me.noramibu.itemeditor.util.TextComponentUtil;
@@ -702,7 +703,10 @@ public final class StoragePagesScreen extends BaseOwoScreen<StackLayout> {
                     commands.add(command);
                 }
             }
-            this.minecraft.keyboardHandler.setClipboard(String.join("\n", commands));
+            if (!ClipboardUtil.tryCopy(String.join("\n", commands))) {
+                this.setStatus(ItemEditorText.tr("dialog.raw_data.copy_failed", ItemEditorText.str("raw.unknown_error")), UiColors.DANGER);
+                return;
+            }
             this.setStatus(ItemEditorText.tr("storage.pages.commands_copied", commands.size()), UiColors.SUCCESS);
             this.updatePageState(this.filter, "", "", "", "");
         });
