@@ -1312,6 +1312,12 @@ public final class SavedItemStorageService {
                 .map(mutation -> new SlotMutation(mutation.slotInPage(), mutation.entryId(), mutation.targetStack(), mutation.originalEntry())).toList();
         int requestedPage = Math.max(1, pageNumber);
         this.pendingTransfers.put(receipt, Boolean.TRUE);
+        if (copied.isEmpty() && !backupRemoteWithdrawal) {
+            receipt.before = new TransferSnapshot(null, Map.of());
+            receipt.after = new TransferSnapshot(null, Map.of());
+            receipt.completion = CompletableFuture.completedFuture(null);
+            return receipt;
+        }
         receipt.completion = this.enqueueWriteResult(() -> {
             if (copied.isEmpty()) {
                 receipt.before = new TransferSnapshot(null, Map.of());
@@ -1319,7 +1325,7 @@ public final class SavedItemStorageService {
                 if (backupRemoteWithdrawal) {
                     this.backupRemoteWithdrawal(receipt);
                 }
-                return null;
+                return receipt;
             }
             this.ensureIndexLoaded();
             SavedPageEntry page = this.pageById(this.indexCache, pageId);
@@ -1339,8 +1345,10 @@ public final class SavedItemStorageService {
             this.applySlotMutations(resolvedPage, copied, access, backupRemoteWithdrawal);
             SavedPageEntry afterPage = page == null ? this.pageByNumber(this.indexCache, resolvedPage) : this.pageById(this.indexCache, page.id);
             receipt.after = this.captureTransferSnapshot(afterPage, slots);
-            return null;
-        });
+            receipt.afterPageResult = this.page(this.indexCache, resolvedPage, StorageSortMode.REGULAR, false);
+            receipt.afterStats = this.pageStatsCache;
+            return receipt;
+        }).thenApply(ignored -> null);
         return receipt;
     }
 
@@ -1577,6 +1585,9 @@ public final class SavedItemStorageService {
         private volatile boolean compensated;
         private volatile boolean cursorBeforeRecovered;
         private volatile boolean cursorAfterRecovered;
+        private volatile PageResult afterPageResult;
+        private volatile PageStats afterStats;
+        private volatile long afterGeneration = -1L;
         private CompletableFuture<Void> completion;
 
         private TransferReceipt(SavedItemStorageService owner, ItemStack carriedBefore, ItemStack carriedAfter, RegistryAccess registries) {
@@ -1596,6 +1607,18 @@ public final class SavedItemStorageService {
 
         public boolean cursorAfterRecovered() {
             return this.cursorAfterRecovered;
+        }
+
+        public @Nullable PageResult afterPageResult() {
+            return this.afterPageResult;
+        }
+
+        public @Nullable PageStats afterStats() {
+            return this.afterStats;
+        }
+
+        public long afterGeneration() {
+            return this.afterGeneration;
         }
 
         public CompletableFuture<Void> completion() {
@@ -2759,7 +2782,7 @@ public final class SavedItemStorageService {
         return this.withIndexWrite(() -> this.withChunkWrite(() -> {
             this.writeChunks.set(new HashMap<>());
             try {
-                return this.foundation.transaction(() -> {
+                T committedResult = this.foundation.transaction(() -> {
                     long revision = this.foundation.savedRevision();
                     if (this.indexRevision != revision || this.indexObservationEpoch != this.foundation.savedObservationEpoch()) {
                         this.resultCache.clear();
@@ -2787,6 +2810,10 @@ public final class SavedItemStorageService {
                     this.indexObservationEpoch = this.foundation.savedObservationEpoch();
                     return result;
                 });
+                if (committedResult instanceof TransferReceipt committed) {
+                    committed.afterGeneration = this.decodedCacheGeneration.get();
+                }
+                return committedResult;
             } catch (RuntimeException | Error failure) {
                 this.resultCache.clear();
                 this.resultCacheIndex = null;

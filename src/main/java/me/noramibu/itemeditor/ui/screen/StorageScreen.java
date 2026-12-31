@@ -138,6 +138,9 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
     private boolean interactionSavePending;
     private boolean cursorRecoveryQueued;
     private Runnable afterInteractionSaved;
+    private int ignoredMouseButton = -1;
+    private int panelMouseButton = -1;
+    private boolean ignoredSelectionKeyPress;
 
     private Component pageLabel = Component.empty();
     private Component storedPagesLabel = Component.empty();
@@ -178,7 +181,7 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         for (int i = 0; i < this.menu.slots.size(); i++) {
             int index = i;
             this.menu.slots.set(i, protectSlot(this.menu.slots.get(i),
-                    () -> this.interactionSavePending || this.viewChangePending || index < SLOT_COUNT && this.blockedSlot(index)));
+                    () -> this.interactionSavePending || this.viewChangePending || this.loading || index < SLOT_COUNT && this.isStorageSlotProtected(index)));
         }
         this.mode = mode == null ? StorageScreenMode.MANAGE : mode;
         this.preferredMode = this.mode;
@@ -263,7 +266,7 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
     protected void slotClicked(@Nullable SlotWidget widget, int slotId, int button, @NotNull ContainerInput input) {
         Slot slot = widget == null ? null : widget.slot();
         if (this.loading || this.viewChangePending || this.interactionSavePending) return;
-        if (input == ContainerInput.THROW || slotId == -999 && !this.menu.getCarried().isEmpty()) {
+        if (input == ContainerInput.THROW || (input != ContainerInput.QUICK_CRAFT && slotId == -999 && !this.menu.getCarried().isEmpty())) {
             this.feedback(Component.literal("Put cursor item in inventory before dropping it."), UiColors.MUTED);
             return;
         }
@@ -304,29 +307,36 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
             }
             return;
         }
-        if (this.isLockMode() && input != ContainerInput.PICKUP) {
+        if (this.isLockMode() && input != ContainerInput.PICKUP && input != ContainerInput.QUICK_CRAFT) {
             return;
         }
         if (this.isReadOnlyStorageSlot(slotId)) {
             this.feedback(ItemEditorText.tr("storage.edit_requires_regular"), UiColors.MUTED);
-            this.refreshData();
             return;
         }
         this.beginInteractionSnapshot();
         if (this.minecraft.player == null) {
             return;
         }
+        if (slot != null && input == ContainerInput.QUICK_MOVE) {
+            this.updateLastQuickMoved(slot);
+        }
         this.menu.clicked(slotId, button, input, this.minecraft.player);
     }
 
     @Override
     public boolean mouseClicked(@NotNull MouseButtonEvent input, boolean doubleClick) {
-        if (this.interactionSavePending || this.viewChangePending) return true;
+        if (this.interactionSavePending || this.viewChangePending) {
+            this.ignoredMouseButton = input.button();
+            return true;
+        }
         if (this.isPanelMouse(input.x(), input.y())) {
+            this.panelMouseButton = input.button();
+            this.ignoredMouseButton = -1;
             for (AbstractWidget widget : this.panelWidgets) {
                 if (widget.isMouseOver(input.x(), input.y()) && widget.mouseClicked(input, doubleClick)) {
                     this.setFocused(widget);
-                    if (input.button() == 0) {
+                    if (input.isLeftMouse()) {
                         this.setDragging(true);
                     }
                     return true;
@@ -335,17 +345,29 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
             this.setFocused(null);
             return true;
         }
-        return super.mouseClicked(input, doubleClick);
+        this.panelMouseButton = -1;
+        if (this.loading) {
+            this.ignoredMouseButton = input.button();
+            return true;
+        }
+        this.ignoredMouseButton = -1;
+        boolean handled = super.mouseClicked(input, doubleClick);
+        this.finishInteractionSync();
+        return handled;
     }
 
     @Override
     public boolean mouseReleased(@NotNull MouseButtonEvent input) {
-        if (input.button() == 0 && this.isDragging() && this.getFocused() instanceof AbstractWidget focused && this.panelWidgets.contains(focused)) {
-            this.setDragging(false);
-            focused.mouseReleased(input);
+        if (this.ignoredMouseButton == input.button()) {
+            this.ignoredMouseButton = -1;
             return true;
         }
-        if (this.isPanelMouse(input.x(), input.y())) {
+        if (this.panelMouseButton == input.button()) {
+            this.panelMouseButton = -1;
+            if (input.isLeftMouse() && this.isDragging() && this.getFocused() instanceof AbstractWidget focused && this.panelWidgets.contains(focused)) {
+                this.setDragging(false);
+                focused.mouseReleased(input);
+            }
             return true;
         }
         boolean handled = super.mouseReleased(input);
@@ -355,10 +377,14 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override
     public boolean mouseDragged(@NotNull MouseButtonEvent input, double dragX, double dragY) {
-        if (this.interactionSavePending || this.viewChangePending) return true;
-        if (this.isDragging() && this.getFocused() instanceof AbstractWidget focused && this.panelWidgets.contains(focused)) {
-            return focused.mouseDragged(input, dragX, dragY);
+        if (this.ignoredMouseButton == input.button() || this.interactionSavePending || this.viewChangePending) return true;
+        if (this.panelMouseButton == input.button()) {
+            if (this.isDragging() && this.getFocused() instanceof AbstractWidget focused && this.panelWidgets.contains(focused)) {
+                return focused.mouseDragged(input, dragX, dragY);
+            }
+            return true;
         }
+        if (this.loading) return true;
         return super.mouseDragged(input, dragX, dragY);
     }
 
@@ -368,10 +394,12 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         if (this.searchInput != null && this.searchInput.getCursorPosition() != this.searchAutocompleteCursor) {
             this.updateAutocompleteHint(this.searchInput.getValue());
         }
-        if (!this.loading && !this.viewChangePending && !this.interactionSavePending && this.appliedGeneration != this.storage.decodedCacheGeneration())
-            this.refreshData();
+        if (!this.loading && !this.viewChangePending && !this.interactionSavePending && this.interactionSnapshot == null
+                && this.appliedGeneration != this.storage.decodedCacheGeneration())
+            this.refreshData(false);
         long now = System.currentTimeMillis();
-        if (!this.interactionSavePending && !this.viewChangePending && this.liveSearchDueAt > 0L && this.searchInput != null && now >= this.liveSearchDueAt) {
+        if (!this.interactionSavePending && !this.viewChangePending && this.interactionSnapshot == null && this.liveSearchDueAt > 0L && this.searchInput != null
+                && now >= this.liveSearchDueAt) {
             this.liveSearchDueAt = -1L;
             this.applySearchIfChanged(this.searchInput.getValue().trim());
         }
@@ -379,7 +407,10 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override
     public boolean keyPressed(@NotNull KeyEvent input) {
-        if (this.interactionSavePending || this.viewChangePending) return true;
+        if (this.interactionSavePending || this.viewChangePending) {
+            if (input.isSelection()) this.ignoredSelectionKeyPress = true;
+            return true;
+        }
         if (input.key() == InputConstants.KEY_I) {
             int storageSlot = this.hoveredStorageSlotIndex();
             if (storageSlot >= 0 && this.blockedSlot(storageSlot)) {
@@ -441,17 +472,32 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         }
         if (!this.isManageMode()) {
             if (this.isLockMode() && !typingInInputs && !inventoryCloseKey) {
+                if (this.loading && input.isSelection()) {
+                    this.ignoredSelectionKeyPress = true;
+                    return true;
+                }
                 super.keyPressed(input);
+                this.finishInteractionSync();
             }
             return true;
         }
-        this.beginInteractionSnapshot();
-        boolean handled = super.keyPressed(input);
-        if (handled) {
-            this.finishInteractionSync();
-        } else {
-            this.interactionSnapshot = null;
+        if (this.loading && input.isSelection()) {
+            this.ignoredSelectionKeyPress = true;
+            return true;
         }
+        boolean handled = super.keyPressed(input);
+        this.finishInteractionSync();
+        return handled;
+    }
+
+    @Override
+    public boolean keyReleased(@NotNull KeyEvent input) {
+        if (input.isSelection() && this.ignoredSelectionKeyPress) {
+            this.ignoredSelectionKeyPress = false;
+            return true;
+        }
+        boolean handled = super.keyReleased(input);
+        this.finishInteractionSync();
         return handled;
     }
 
@@ -635,14 +681,20 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
     }
 
     private void refreshData() {
+        this.refreshData(true);
+    }
+
+    private void refreshData(boolean clearContainer) {
         if (this.interactionSavePending) return;
         this.loading = true;
         long requestId = ++this.refreshRequestSequence;
         this.activeRefreshRequest = requestId;
         String query = this.currentQuery;
-        this.feedback(ItemEditorText.tr("storage.loading"), COLOR_HINT);
-        this.applyContainerEntries(List.of(), Map.of(), true);
-        this.captureBaselineVisibleStacks();
+        if (clearContainer) {
+            this.feedback(ItemEditorText.tr("storage.loading"), COLOR_HINT);
+            this.applyContainerEntries(List.of(), Map.of(), true);
+            this.captureBaselineVisibleStacks();
+        }
         this.storage.loadSnapshotAsync(this.currentPage, query, this.sortMode, this.reverseSort, this.sessionRegistryAccess())
                 .whenComplete((snapshot, throwable) -> this.minecraft.execute(() -> this.applyLoadedSnapshot(requestId, snapshot, throwable)));
     }
@@ -663,7 +715,7 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         }
 
         if (snapshot.cacheGeneration() != this.storage.decodedCacheGeneration()) {
-            this.refreshData();
+            this.refreshData(false);
             return;
         }
         this.loading = false;
@@ -711,6 +763,9 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         }
         this.applyContainerEntries(result.entries(), snapshot.items(), false);
         this.captureBaselineVisibleStacks();
+        if (this.feedbackLabel.equals(ItemEditorText.tr("storage.loading"))) {
+            this.feedback(Component.literal(" "), UiColors.MUTED);
+        }
     }
 
     private void applyContainerEntries(List<SavedIndexItemEntry> entries, Map<String, StoredItem> loadedStacks, boolean forceBroadcast) {
@@ -866,32 +921,45 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         }
         InteractionSnapshot snapshot = this.interactionSnapshot;
         this.interactionSnapshot = null;
-        if (this.minecraft.player != null && this.minecraft.getSingleplayerServer() == null
-                && (this.minecraft.gameMode == null || !this.minecraft.player.hasInfiniteMaterials() || this.minecraft.getConnection() == null)) {
-            boolean inventoryChanged = this.playerInventoryBeforeInteraction.entrySet().stream()
-                    .anyMatch(entry -> !ItemStack.matches(entry.getValue(), this.minecraft.player.getInventory().getItem(entry.getKey())));
-            if (inventoryChanged) {
-                snapshot.beforeStacks().forEach((slot, stack) -> this.storageContainer.setItem(slot, stack.copy()));
-                this.menu.setCarried(snapshot.carried().copy());
-                this.playerInventoryBeforeInteraction.forEach((slot, stack) -> this.minecraft.player.getInventory().setItem(slot, stack.copy()));
-                this.playerInventoryBeforeInteraction.clear();
-                this.feedback(Component.literal("Storage inventory transfer needs creative mode or singleplayer."), UiColors.DANGER);
-                return;
-            }
-        }
-        if (!this.isLockMode() && this.isReadOnlyLayoutView()) {
-            this.refreshData();
-            this.feedback(ItemEditorText.tr("storage.edit_requires_regular"), UiColors.MUTED);
-            return;
-        }
-        List<SavedItemStorageService.SlotMutation> mutations = this.isLockMode()
-                ? List.of()
-                : this.collectSlotMutations(snapshot.beforeEntries(), snapshot.beforeStacks());
         Map<Integer, ItemStack> inventoryBefore = new HashMap<>(this.playerInventoryBeforeInteraction);
         Map<Integer, ItemStack> inventoryAfter = ClientInventorySyncService.snapshot(this.minecraft);
         this.playerInventoryBeforeInteraction.clear();
         boolean inventoryChanged = inventoryBefore.entrySet().stream()
                 .anyMatch(entry -> !ItemStack.matches(entry.getValue(), inventoryAfter.getOrDefault(entry.getKey(), ItemStack.EMPTY)));
+        Player player = this.minecraft.player;
+        if (player != null && this.minecraft.getSingleplayerServer() == null
+                && (this.minecraft.gameMode == null || !player.hasInfiniteMaterials() || this.minecraft.getConnection() == null)) {
+            if (inventoryChanged) {
+                this.revertLocalInteraction(snapshot, inventoryBefore, inventoryAfter, player);
+                this.feedback(Component.literal("Storage inventory transfer needs creative mode or singleplayer."), UiColors.DANGER);
+                return;
+            }
+        }
+        List<SavedItemStorageService.SlotMutation> mutations = new ArrayList<>();
+        boolean blockedStorageMutation = false;
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
+            ItemStack before = snapshot.beforeStacks().getOrDefault(slot, ItemStack.EMPTY);
+            ItemStack after = this.storageContainer.getItem(slot).copy();
+            if (ItemStack.matches(before, after)) {
+                continue;
+            }
+            if (this.isLockMode() || this.isReadOnlyLayoutView() || this.blockedSlot(slot)) {
+                blockedStorageMutation = true;
+                break;
+            }
+            SavedIndexItemEntry entry = snapshot.beforeEntries().get(slot);
+            String entryId = entry == null || entry.id == null || entry.id.isBlank() ? null : entry.id;
+            mutations.add(new SavedItemStorageService.SlotMutation(slot, entryId, after, entry));
+        }
+        if (blockedStorageMutation) {
+            this.revertLocalInteraction(snapshot, inventoryBefore, inventoryAfter, player);
+            if (!this.isLockMode() && this.isReadOnlyLayoutView()) {
+                this.feedback(ItemEditorText.tr("storage.edit_requires_regular"), UiColors.MUTED);
+            } else if (!this.loading && !this.viewChangePending && this.appliedGeneration != this.storage.decodedCacheGeneration()) {
+                this.refreshData(false);
+            }
+            return;
+        }
         if (mutations.isEmpty() && !inventoryChanged) return;
         Map<Integer, ItemStack> storageAfter = new HashMap<>();
         for (int slot = 0; slot < SLOT_COUNT; slot++)
@@ -900,9 +968,10 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         boolean backupRemoteWithdrawal = this.minecraft.getSingleplayerServer() == null && (inventoryChanged || this.afterInteractionSaved != null)
                 && (localCountDecreased(snapshot.carried(), snapshot, storageAfter, carriedAfter) || mutations.stream()
                         .anyMatch(mutation -> localCountDecreased(snapshot.beforeStacks().get(mutation.slotInPage()), snapshot, storageAfter, carriedAfter)));
-        Player player = this.minecraft.player;
         this.interactionSavePending = true;
-        this.feedback(ItemEditorText.tr("storage.loading"), COLOR_HINT);
+        if (!mutations.isEmpty() || backupRemoteWithdrawal) {
+            this.feedback(ItemEditorText.tr("storage.loading"), COLOR_HINT);
+        }
         String pageId = this.currentResult == null ? null : this.currentResult.pageId();
         this.interactionSave = new CompletableFuture<>();
         SavedItemStorageService.TransferReceipt receipt;
@@ -911,13 +980,7 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
                     carriedAfter, backupRemoteWithdrawal);
         } catch (RuntimeException failure) {
             this.interactionSavePending = false;
-            snapshot.beforeStacks().forEach((slot, stack) -> this.storageContainer.setItem(slot, stack.copy()));
-            this.menu.setCarried(snapshot.carried().copy());
-            inventoryBefore.forEach((slot, stack) -> {
-                if (this.minecraft.player == player && player != null
-                        && ItemStack.matches(player.getInventory().getItem(slot), inventoryAfter.getOrDefault(slot, ItemStack.EMPTY)))
-                    player.getInventory().setItem(slot, stack.copy());
-            });
+            this.revertLocalInteraction(snapshot, inventoryBefore, inventoryAfter, player);
             this.afterInteractionSaved = null;
             this.interactionSave.completeExceptionally(failure);
             this.interactionSave = CompletableFuture.completedFuture(null);
@@ -956,18 +1019,85 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
                 }
                 this.interactionSavePending = false;
                 if (receipt.cursorAfterRecovered()) this.menu.setCarried(ItemStack.EMPTY);
+                boolean appliedInPlace = this.applyCommittedTransferView(receipt, mutations, storageAfter, backupRemoteWithdrawal);
                 this.captureBaselineVisibleStacks();
                 Runnable completed = this.afterInteractionSaved;
                 this.afterInteractionSaved = null;
                 if (completed != null) completed.run();
                 this.storage.acknowledgeTransfer(receipt);
                 this.interactionSave.complete(null);
-                if (!this.viewChangePending && this.minecraft.gui.screen() == this) this.refreshData();
+                if (!appliedInPlace && !this.viewChangePending && this.minecraft.gui.screen() == this) this.refreshData(false);
                 if (backupRemoteWithdrawal) {
                     this.feedback(ItemEditorText.tr("storage.withdrawal_backup"), COLOR_HINT);
                 }
             }));
         }));
+    }
+
+    private void revertLocalInteraction(InteractionSnapshot snapshot, Map<Integer, ItemStack> inventoryBefore, Map<Integer, ItemStack> inventoryAfter,
+            Player player) {
+        snapshot.beforeStacks().forEach((slot, stack) -> this.storageContainer.setItem(slot, stack.copy()));
+        this.menu.setCarried(snapshot.carried().copy());
+        if (this.minecraft.player == player && player != null) inventoryBefore.forEach((slot, stack) -> {
+            if (ItemStack.matches(player.getInventory().getItem(slot), inventoryAfter.getOrDefault(slot, ItemStack.EMPTY)))
+                player.getInventory().setItem(slot, stack.copy());
+        });
+        this.captureBaselineVisibleStacks();
+    }
+
+    private boolean applyCommittedTransferView(SavedItemStorageService.TransferReceipt receipt, List<SavedItemStorageService.SlotMutation> mutations,
+            Map<Integer, ItemStack> storageAfter, boolean backupRemoteWithdrawal) {
+        if (mutations.isEmpty()) {
+            if (!backupRemoteWithdrawal && this.feedbackLabel.equals(ItemEditorText.tr("storage.loading"))) {
+                this.feedback(Component.literal(" "), UiColors.MUTED);
+            }
+            return !this.loading && this.appliedGeneration == this.storage.decodedCacheGeneration();
+        }
+        SavedItemStorageService.PageResult nextResult = receipt.afterPageResult();
+        SavedItemStorageService.PageStats nextStats = receipt.afterStats();
+        long nextGeneration = receipt.afterGeneration();
+        if (this.isReadOnlyLayoutView() || nextResult == null || nextStats == null || nextGeneration < 0L
+                || nextGeneration != this.storage.decodedCacheGeneration() || nextResult.currentPage() != this.currentPage) {
+            return false;
+        }
+        Map<Integer, SavedIndexItemEntry> nextEntries = new HashMap<>();
+        Map<Integer, StoredItem> nextItems = new HashMap<>();
+        for (SavedIndexItemEntry entry : nextResult.entries()) {
+            int slot = entry.slotInPage;
+            if (slot < 0 || slot >= SLOT_COUNT) {
+                return false;
+            }
+            ItemStack expected = storageAfter.getOrDefault(slot, ItemStack.EMPTY);
+            if (expected.isEmpty()) {
+                return false;
+            }
+            StoredItem previous = this.slotItems.get(slot);
+            StoredItem nextItem = previous != null && previous.available() && ItemStack.matches(previous.preview(), expected)
+                    ? previous
+                    : StoredItem.available(expected);
+            nextEntries.put(slot, entry);
+            nextItems.put(slot, nextItem);
+        }
+        for (int slot = 0; slot < SLOT_COUNT; slot++) {
+            ItemStack expected = storageAfter.getOrDefault(slot, ItemStack.EMPTY);
+            if (nextEntries.containsKey(slot) == expected.isEmpty() || !ItemStack.matches(this.storageContainer.getItem(slot), expected)) {
+                return false;
+            }
+        }
+        this.appliedGeneration = nextGeneration;
+        this.currentResult = nextResult;
+        this.slotEntries.clear();
+        this.slotEntries.putAll(nextEntries);
+        this.slotItems.clear();
+        this.slotItems.putAll(nextItems);
+        this.storageTitleLabel = this.storageTitleComponent(nextResult);
+        this.pageLabel = Component.literal(this.pageLabelText(nextResult));
+        this.refreshStoredPagesLabel(nextStats);
+        this.totalLabel = ItemEditorText.tr("storage.total", nextResult.totalResults());
+        if (!backupRemoteWithdrawal && this.feedbackLabel.equals(ItemEditorText.tr("storage.loading"))) {
+            this.feedback(Component.literal(" "), UiColors.MUTED);
+        }
+        return true;
     }
 
     private void compensateAndRestore(SavedItemStorageService.TransferReceipt receipt, InteractionSnapshot snapshot, Map<Integer, ItemStack> inventoryBefore,
@@ -992,6 +1122,9 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
         this.interactionSave.completeExceptionally(failure);
         this.interactionSave = CompletableFuture.completedFuture(null);
         this.storageSaveFailed(failure);
+        if (!this.viewChangePending && this.minecraft.gui.screen() == this && this.appliedGeneration != this.storage.decodedCacheGeneration()) {
+            this.refreshData(false);
+        }
     }
 
     private List<ItemStack> transferInputs(Map<Integer, ItemStack> storageBefore, Map<Integer, ItemStack> storageAfter, Map<Integer, ItemStack> inventoryBefore,
@@ -1618,6 +1751,10 @@ public final class StorageScreen extends AbstractContainerScreen<ChestMenu> {
             itemEditorScreen.requestResponsiveRelayout();
         }
         this.minecraft.setScreenAndShow(this.returnScreen);
+    }
+
+    private boolean isStorageSlotProtected(int slot) {
+        return this.blockedSlot(slot) || !this.isManageMode() || this.isReadOnlyLayoutView();
     }
 
     private boolean blockedSlot(int slot) {
