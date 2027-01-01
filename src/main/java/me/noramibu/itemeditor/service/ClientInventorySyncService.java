@@ -85,7 +85,7 @@ public final class ClientInventorySyncService {
                         for (var entry : expectedTags.entrySet()) {
                             ItemStack actual = target.getInventory().getItem(entry.getKey()).copy();
                             if (!entry.getValue().equals(encodeTransferStack(actual, serverRegistries))) {
-                                target.inventoryMenu.broadcastChanges();
+                                target.inventoryMenu.sendAllDataToRemote();
                                 result.complete(false);
                                 return;
                             }
@@ -93,12 +93,24 @@ public final class ClientInventorySyncService {
                             serverReplacements.put(entry.getKey(), decodeTransferStack(replacementTags.get(entry.getKey()), serverRegistries));
                         }
                         applying = true;
-                        serverReplacements.forEach((slot, stack) -> target.getInventory().setItem(slot, stack.copy()));
+                        Map<Integer, ItemStack> appliedStacks = new HashMap<>();
+                        serverReplacements.forEach((slot, stack) -> {
+                            ItemStack applied = stack.copy();
+                            target.getInventory().setItem(slot, applied);
+                            appliedStacks.put(slot, applied);
+                        });
+                        appliedStacks.forEach((slot, applied) -> syncServerRemoteSlot(target, slot, applied));
                         target.inventoryMenu.broadcastChanges();
                         target.containerMenu.broadcastChanges();
                         result.complete(true);
                     } catch (RuntimeException failure) {
-                        if (applying) serverOriginals.forEach((slot, stack) -> target.getInventory().setItem(slot, stack.copy()));
+                        if (applying) {
+                            serverOriginals.forEach((slot, stack) -> target.getInventory().setItem(slot, stack.copy()));
+                            target.inventoryMenu.sendAllDataToRemote();
+                            if (target.containerMenu != target.inventoryMenu) {
+                                target.containerMenu.sendAllDataToRemote();
+                            }
+                        }
                         result.complete(false);
                     }
                 });
@@ -198,7 +210,9 @@ public final class ClientInventorySyncService {
                 if (serverPlayer == null) {
                     return;
                 }
-                serverPlayer.getInventory().setItem(slot, copy);
+                ItemStack applied = copy.copy();
+                serverPlayer.getInventory().setItem(slot, applied);
+                syncServerRemoteSlot(serverPlayer, slot, applied);
                 serverPlayer.inventoryMenu.broadcastChanges();
                 serverPlayer.containerMenu.broadcastChanges();
             });
@@ -209,5 +223,12 @@ public final class ClientInventorySyncService {
             return true;
         }
         return false;
+    }
+
+    private static void syncServerRemoteSlot(ServerPlayer target, int slot, ItemStack applied) {
+        target.inventoryMenu.findSlot(target.getInventory(), slot).ifPresent(menuSlot -> target.inventoryMenu.setRemoteSlot(menuSlot, applied.copy()));
+        if (target.containerMenu != target.inventoryMenu) {
+            target.containerMenu.findSlot(target.getInventory(), slot).ifPresent(menuSlot -> target.containerMenu.setRemoteSlot(menuSlot, applied.copy()));
+        }
     }
 }
